@@ -16,6 +16,8 @@ exclude_globs = [
 exclude_re = [
     "impl .*Debug for",
     "impl .*Display for",
+    # Only skips work: an empty pattern set matches nothing either way.
+    "replace Patterns::is_empty -> bool with false",
 ]
 
 # Give the suite extra wall-clock budget under mutation; minimums prevent flaky

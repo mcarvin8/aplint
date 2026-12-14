@@ -83,6 +83,45 @@ fn suppress_next_line_comment() {
 }
 
 #[test]
+fn suppress_next_line_on_line_two() {
+    let src = format!(
+        "// aplint-disable-next-line
+{EMPTY_CATCH}"
+    );
+    let src = format!("public class Foo {{ void m() {{ {src} }} }}");
+    assert!(!lint_all(&src).iter().any(|(c, _)| *c == "AL401"));
+}
+
+#[test]
+fn complexity_messages_name_the_member() {
+    let ifs = "if (a) { } ".repeat(9);
+    let src =
+        format!("public class C {{ C(Boolean a) {{ {ifs} }} void m(Boolean a) {{ {ifs} }} }}");
+    let msgs: Vec<String> = Linter::new(rules::all())
+        .lint("C.cls", &src)
+        .into_iter()
+        .filter(|d| d.code == "AL303")
+        .map(|d| d.message)
+        .collect();
+    assert!(
+        msgs.contains(&"The constructor 'C' has a cyclomatic complexity of 10".to_string()),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.contains(&"The method 'm' has a cyclomatic complexity of 10".to_string()),
+        "{msgs:?}"
+    );
+}
+
+#[test]
+fn severity_names() {
+    use aplint::diagnostic::Severity;
+    assert_eq!(Severity::Error.as_str(), "error");
+    assert_eq!(Severity::Warning.as_str(), "warning");
+    assert_eq!(Severity::Info.as_str(), "info");
+}
+
+#[test]
 fn suppress_nopmd() {
     let src =
         format!("public class Foo {{ void m() {{\n{EMPTY_CATCH} // NOPMD\n{EMPTY_CATCH}\n}} }}");
@@ -107,13 +146,17 @@ fn suppress_warnings_annotation() {
   void d() {{ {EMPTY_CATCH} }}
   @SuppressWarnings('PMD.AvoidDebugStatements')
   void e() {{ {EMPTY_CATCH} }}
+  @SuppressWarnings('other:AL401')
+  void f() {{ {EMPTY_CATCH} }}
+  @SuppressWarnings('aplint:AL999')
+  void g() {{ {EMPTY_CATCH} }}
 }}"
     );
     let got: Vec<_> = lint_all(&src)
         .into_iter()
         .filter(|(c, _)| *c == "AL401")
         .collect();
-    assert_eq!(got, vec![("AL401", 11)]);
+    assert_eq!(got, vec![("AL401", 11), ("AL401", 13), ("AL401", 15)]);
 }
 
 #[test]

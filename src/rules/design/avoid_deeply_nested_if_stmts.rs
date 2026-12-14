@@ -9,17 +9,11 @@ pub(crate) fn if_depth(node: Node) -> usize {
     let mut depth = 1;
     let mut cur = node;
     for p in ancestors(node) {
-        match p.kind() {
-            "if_statement"
-                if p.child_by_field_name("consequence")
-                    .is_some_and(|c| c.id() == cur.id()) =>
-            {
-                depth += 1;
-            }
-            "method_declaration" | "constructor_declaration" | "class_body" | "trigger_body" => {
-                break;
-            }
-            _ => {}
+        let in_then = p.kind() == "if_statement"
+            && p.child_by_field_name("consequence")
+                .is_some_and(|c| c.id() == cur.id());
+        if in_then {
+            depth += 1;
         }
         cur = p;
     }
