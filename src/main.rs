@@ -1,5 +1,7 @@
 use anyhow::{Result, bail};
-use aplint::{Linter, config::Config, diagnostic::Diagnostic, diagnostic::Severity, rules};
+use aplint::{
+    Linter, config::Config, diagnostic::Diagnostic, diagnostic::Severity, manifest::Manifest, rules,
+};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rayon::prelude::*;
 use std::io::{self, Write};
@@ -64,6 +66,10 @@ enum Command {
         /// Exit with code 0 even when issues are found
         #[arg(long)]
         exit_zero: bool,
+        /// Only lint the Apex classes and triggers listed in this package.xml
+        /// (repeat to combine manifests)
+        #[arg(long, value_name = "PATH")]
+        manifest: Vec<PathBuf>,
     },
     /// List available rules
     Rules {
@@ -105,12 +111,27 @@ fn main() -> Result<ExitCode> {
             format,
             stats,
             exit_zero,
+            manifest,
         } => {
             let config = selection.config()?;
             let linter =
                 Linter::with_options(select_rules(&selection, &config)?, config.options.clone());
+            let manifest = (!manifest.is_empty())
+                .then(|| Manifest::load(&manifest))
+                .transpose()?;
             let start = Instant::now();
-            let files = collect_files(&paths, &config);
+            let mut files = collect_files(&paths, &config);
+            if let Some(m) = &manifest {
+                files.retain(|f| m.includes(f));
+                if m.is_empty() {
+                    eprintln!("aplint: the manifest lists no Apex classes or triggers");
+                }
+                for member in m.missing(&files) {
+                    eprintln!(
+                        "aplint: warning: {member} is in the manifest but has no file under the given paths"
+                    );
+                }
+            }
             let mut diags: Vec<Diagnostic> = files
                 .par_iter()
                 .flat_map_iter(|p| {

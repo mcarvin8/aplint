@@ -14,6 +14,8 @@ rules mirror PMD's Apex rules by name, so results can be compared with PMD.
 - `src/config.rs`: `aplint.toml` (select/ignore, exclude, per-file-ignores,
   `[rules.<Name>]` options). Rule options live in `src/rules/options.rs` and
   reach rules through `ctx.options`.
+- `src/manifest.rs`: `--manifest package.xml` scoping (ApexClass/ApexTrigger
+  members, `*`).
 - `src/main.rs`: CLI only (file walking, rule selection, output formats).
 - `tests/fixtures/rules/ALxxx*.cls|trigger`: per-rule fixtures with
   `// expect: ALxxx` markers, run by `tests/rules.rs`.

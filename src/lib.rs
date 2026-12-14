@@ -10,6 +10,7 @@
 
 pub mod config;
 pub mod diagnostic;
+pub mod manifest;
 pub mod rules;
 pub mod sarif;
 mod suppress;
