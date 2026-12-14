@@ -56,3 +56,14 @@ metadata:
    struct to `src/rules/options.rs` with the PMD property names and defaults,
    match the rule name in `Options::set`, and read it from `ctx.options`. Test
    it in `tests/config.rs` and list it in the README's Configuration example.
+10. Keep it fast (CodSpeed fails a PR on a regression of about 10%; see
+    CONTRIBUTING.md, "Performance"):
+
+    - `Node::parent()` searches down from the root, so it is slow under wide
+      class bodies; pass the context down or use `child_with_descendant`.
+    - `Node::kind()` measures and checks the name string on every call; in a
+      walk over every node, use `FastKind::k()` (in `helpers.rs`).
+    - `Node::walk()` allocates a cursor; a recursive walk can reuse a pool of
+      cursors with `TreeCursor::reset`.
+    - A cheap text check on the source (for `[`, a method name or
+      `SuppressWarnings`) can skip a file before any tree walk.
