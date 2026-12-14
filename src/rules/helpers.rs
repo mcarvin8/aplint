@@ -182,7 +182,7 @@ pub fn is_test_method(method: Node, ctx: &Ctx) -> bool {
 }
 
 /// The `name` field's text.
-pub fn name_of<'a>(n: Node, ctx: &Ctx<'a>) -> Option<&'a str> {
+pub fn name_of<'a>(n: Node, ctx: &Ctx<'a, '_>) -> Option<&'a str> {
     n.child_by_field_name("name").map(|x| ctx.text(x))
 }
 
@@ -198,7 +198,7 @@ pub fn args<'t>(call: Node<'t>) -> Vec<Node<'t>> {
 }
 
 /// `(object, method name)` of a `method_invocation`; object is `None` for bare calls.
-pub fn call<'a>(n: Node, ctx: &Ctx<'a>) -> Option<(Option<&'a str>, &'a str)> {
+pub fn call<'a>(n: Node, ctx: &Ctx<'a, '_>) -> Option<(Option<&'a str>, &'a str)> {
     if n.kind() != "method_invocation" {
         return None;
     }
@@ -213,7 +213,7 @@ pub fn is_call(n: Node, ctx: &Ctx, obj: &str, names: &[&str]) -> bool {
 }
 
 /// The operator token of a binary expression (`+`, `&&`, ...).
-pub fn binary_op<'a>(n: Node, ctx: &Ctx<'a>) -> Option<&'a str> {
+pub fn binary_op<'a>(n: Node, ctx: &Ctx<'a, '_>) -> Option<&'a str> {
     n.child_by_field_name("operator").map(|o| ctx.text(o))
 }
 
@@ -228,7 +228,7 @@ pub fn contains_dml(root: Node, ctx: &Ctx) -> bool {
 }
 
 /// Inner text of a string literal (quotes removed).
-pub fn string_value<'a>(n: Node, ctx: &Ctx<'a>) -> Option<&'a str> {
+pub fn string_value<'a>(n: Node, ctx: &Ctx<'a, '_>) -> Option<&'a str> {
     if n.kind() != "string_literal" {
         return None;
     }
@@ -319,7 +319,7 @@ pub fn find_var<'t>(at: Node<'t>, name: &str, ctx: &Ctx) -> Option<VarDecl<'t>> 
 
 /// Value of a string expression when it is known statically: a literal, a
 /// concatenation that starts with one, or a variable initialised with one.
-pub fn literal_prefix<'a>(n: Node, ctx: &Ctx<'a>, depth: u8) -> Option<&'a str> {
+pub fn literal_prefix<'a>(n: Node, ctx: &Ctx<'a, '_>, depth: u8) -> Option<&'a str> {
     match n.kind() {
         "string_literal" => string_value(n, ctx),
         "parenthesized_expression" => literal_prefix(n.named_child(0)?, ctx, depth),
