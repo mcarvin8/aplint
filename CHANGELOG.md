@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/mcarvin8/aplint/compare/v0.2.0...v0.3.0) - 2026-12-14
+
+### ⛰️ Features
+
+
+- *(design)* Add StdCyclomaticComplexity rule (AL305) ([#10](https://github.com/mcarvin8/aplint/pull/10)) - ([d099e4a](https://github.com/mcarvin8/aplint/commit/d099e4aff6199336b8f47cfd5e87341fb0672d7d))
+- *(design)* Add CognitiveComplexity rule (AL304) ([#9](https://github.com/mcarvin8/aplint/pull/9)) - ([a201e96](https://github.com/mcarvin8/aplint/commit/a201e96a6304b9c6d42949f6c1c1bab38fae5718))
+- *(security)* Add ApexCRUDViolation rule (AL607) ([#7](https://github.com/mcarvin8/aplint/pull/7)) - ([2ab8304](https://github.com/mcarvin8/aplint/commit/2ab8304cb1d23712b260e8c808bfe2413ad5f6c5))
+- Scope a run to a package.xml manifest with --manifest ([#11](https://github.com/mcarvin8/aplint/pull/11)) - ([cead68b](https://github.com/mcarvin8/aplint/commit/cead68b88991d0acfac2746fbd55ecfe5dfcf32d))
+- Add SARIF output ([#5](https://github.com/mcarvin8/aplint/pull/5)) - ([bf78be9](https://github.com/mcarvin8/aplint/commit/bf78be9f54d8b7031fb3d70a8023c8b1b08f2274))
+- Add aplint.toml config file ([#3](https://github.com/mcarvin8/aplint/pull/3)) - ([16f0f79](https://github.com/mcarvin8/aplint/commit/16f0f7992b2c391327e23f5f0400c72b07b103dc))
+
+### 🐛 Bug Fixes
+
+
+- *(security)* Match PMD in AL601 and AL605; kill surviving mutants ([#8](https://github.com/mcarvin8/aplint/pull/8)) - ([d1dccbf](https://github.com/mcarvin8/aplint/commit/d1dccbf2f95dd1ab4dd4e928615e98048b2de370))
+
+### 🧪 Testing
+
+
+- Kill surviving mutants ([#6](https://github.com/mcarvin8/aplint/pull/6)) - ([85ab639](https://github.com/mcarvin8/aplint/commit/85ab639fc0c6c1a54863b685aed194ba857bd41f))
+
+
 ## [0.2.0](https://github.com/mcarvin8/aplint/compare/v0.1.0...v0.2.0) - 2026-12-14
 
 ### ⛰️ Features
