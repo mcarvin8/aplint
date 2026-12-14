@@ -317,40 +317,14 @@ pub fn find_var<'t>(at: Node<'t>, name: &str, ctx: &Ctx) -> Option<VarDecl<'t>> 
     None
 }
 
-/// Assignments `name = x` / `name += x` inside the member enclosing `at`:
-/// `(is_compound, right-hand side)`.
-pub fn assignments_to<'t>(at: Node<'t>, name: &str, ctx: &Ctx) -> Vec<(bool, Node<'t>)> {
-    let Some(member) = enclosing_member(at) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for_each_descendant(member, true, |n| {
-        if n.kind() != "assignment_expression" {
-            return;
-        }
-        let (Some(l), Some(r)) = (
-            n.child_by_field_name("left"),
-            n.child_by_field_name("right"),
-        ) else {
-            return;
-        };
-        if l.kind() == "identifier" && eq_ci(ctx.text(l), name) {
-            let op = n.child_by_field_name("operator").map(|o| ctx.text(o));
-            out.push((op != Some("="), r));
-        }
-    });
-    out
-}
-
 /// Value of a string expression when it is known statically: a literal, a
 /// concatenation that starts with one, or a variable initialised with one.
 pub fn literal_prefix<'a>(n: Node, ctx: &Ctx<'a>, depth: u8) -> Option<&'a str> {
     match n.kind() {
         "string_literal" => string_value(n, ctx),
         "parenthesized_expression" => literal_prefix(n.named_child(0)?, ctx, depth),
-        "binary_expression" if binary_op(n, ctx) == Some("+") => {
-            literal_prefix(n.child_by_field_name("left")?, ctx, depth)
-        }
+        // Strings only concatenate with `+`.
+        "binary_expression" => literal_prefix(n.child_by_field_name("left")?, ctx, depth),
         "identifier" if depth < 4 => {
             let v = find_var(n, ctx.text(n), ctx)?.value?;
             literal_prefix(v, ctx, depth + 1)

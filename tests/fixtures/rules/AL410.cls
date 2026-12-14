@@ -4,4 +4,5 @@ public with sharing class AL410 {
     public void init() { Database.update(records); } // expect: AL410
     { delete stale; } // expect: AL410
     public void save() { update records; }
+    public AL410(Integer x) { this.x = x; }
 }

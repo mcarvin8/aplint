@@ -150,7 +150,8 @@ jobs:
           tool: cargo-mutants@27.1.0
 
       - name: Run full mutation testing
-        run: cargo mutants --no-shuffle
+        # ubuntu-latest has 4 cores; one mutant at a time takes about an hour.
+        run: cargo mutants --no-shuffle --jobs 4
 
       - name: Upload mutation report
         if: always()

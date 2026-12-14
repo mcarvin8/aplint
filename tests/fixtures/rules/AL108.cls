@@ -10,6 +10,8 @@ public class AL108 {
         update accs;
         String dyn = 'q';
         Database.query('SELECT Id FROM Account WHERE Name = :dyn');
+        String pre = 'q'; // expect: AL108
+        Database.query('SELECT Id FROM Account WHERE Name = :pre_fix');
         Id Name = null; // expect: AL108
         List<Account> soqlFieldOnly = [SELECT Name FROM Account LIMIT 1]; // expect: AL108
         for (Integer i = 0; i < 3; i++) { }
@@ -17,5 +19,7 @@ public class AL108 {
         acc.Name = 'x';
         Integer viaField = 1; // expect: AL108
         acc.viaField = 2;
+        Integer helper = 1; // expect: AL108
+        helper();
     }
 }

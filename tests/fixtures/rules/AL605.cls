@@ -8,4 +8,9 @@ public with sharing class AL605 {
         Crypto.encryptWithManagedIV('AES128', goodKey, data);
         Crypto.encrypt('AES128', Crypto.generateAesKey(128), Crypto.generateAesKey(128), data);
     }
+    private static Blob shadow = Blob.valueOf('4444444444444444');
+    void n(Blob shadow, Blob data) {
+        // The parameter, not the hardcoded field.
+        Crypto.encryptWithManagedIV('AES128', shadow, data);
+    }
 }

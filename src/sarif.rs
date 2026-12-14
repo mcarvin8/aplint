@@ -81,7 +81,7 @@ fn uri(path: &str) -> String {
         p = rest;
     }
     // `C:/x` is absolute on Windows; it becomes `file:///C:/x`.
-    let windows_abs = p.len() > 2 && p.as_bytes()[1] == b':' && p.as_bytes()[2] == b'/';
+    let windows_abs = matches!(p.as_bytes(), [d, b':', b'/', ..] if d.is_ascii_alphabetic());
     let prefix = if windows_abs {
         "file:///"
     } else if p.starts_with('/') {

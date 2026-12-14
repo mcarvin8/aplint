@@ -21,9 +21,9 @@ impl Rule for ApexCSRF {
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
         let applies = match node.kind() {
-            "constructor_declaration" | "static_initializer" => true,
             "method_declaration" => name_of(node, ctx).is_some_and(|n| eq_ci(n, "init")),
-            // Instance initializer: a bare block directly in a class body.
+            // Constructors, static initializers and instance initializers (a
+            // bare block) directly in a class body.
             _ => node.parent().is_some_and(|p| p.kind() == "class_body"),
         };
         if !applies || top_level_class(node).is_some_and(|c| is_test_class(c, ctx)) {

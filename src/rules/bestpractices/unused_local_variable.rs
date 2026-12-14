@@ -20,7 +20,6 @@ fn is_reference(id: Node) -> bool {
         match a.kind() {
             "bound_apex_expression" => return true,
             "query_expression" => return false,
-            "block" | "method_declaration" | "constructor_declaration" => return true,
             _ => {}
         }
     }

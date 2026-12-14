@@ -111,7 +111,7 @@ fn rule_options() {
         1
     );
 
-    let split = "class A { void m() { Integer a = 1,\n b = 2; for (Integer i = 0, j = 0; i < j; i++) { } } }";
+    let split = "class A { void m() { Integer a = 1,\n b = 2; Integer c = 3; for (Integer i = 0, j = 0; i < j; i++) { } } }";
     let count = |cfg: &Config| codes(cfg, split).iter().filter(|c| **c == "AL207").count();
     assert_eq!(count(&parse("").unwrap()), 1);
     assert_eq!(
@@ -127,6 +127,10 @@ fn rule_options() {
     assert!(!codes(&parse("").unwrap(), debug).contains(&"AL107"));
     let cfg = parse("[rules.DebugsShouldUseLoggingLevel]\nstrictMode = true").unwrap();
     assert!(codes(&cfg, debug).contains(&"AL107"));
+    let bare = "class A { void m() { System.debug(DEBUG, 'x'); } }";
+    assert!(codes(&cfg, bare).contains(&"AL107"));
+    let info = "class A { void m() { System.debug(LoggingLevel.INFO, 'x'); } }";
+    assert!(!codes(&cfg, info).contains(&"AL107"));
 }
 
 /// A fresh project directory for a CLI test.
