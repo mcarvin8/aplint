@@ -70,10 +70,12 @@ for name in "${NAMES[@]}"; do
   $(aplint_cmd "$dir") > "$OUT/$name.aplint.json"
   $(pmd_cmd "$dir" "$OUT/$name.pmd.json") 2> "$OUT/$name.pmd.log" || true
 
-  # Wall time.
+  # Wall time. --shell=none runs each tool directly (no shell startup in the
+  # timing); --output=null discards stdout without shell redirection.
   hyperfine --warmup 1 --runs "$RUNS" --ignore-failure --style basic \
+    --shell=none --output=null \
     --export-json "$OUT/$name.hyperfine.json" \
-    -n aplint "$(aplint_cmd "$dir") > /dev/null" \
+    -n aplint "$(aplint_cmd "$dir")" \
     -n pmd "$(pmd_cmd "$dir" /dev/null)"
 
   # Peak memory.
