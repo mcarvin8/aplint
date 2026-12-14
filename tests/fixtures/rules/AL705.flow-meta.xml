@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata"> <!-- expect: AL705 -->
+    <decisions> <!-- expect: AL705 -->
+        <name>Check</name>
+        <label>Check</label>
+        <rules>
+            <name>Yes</name>
+        </rules>
+    </decisions>
+    <variables>
+        <name>count</name>
+        <description>Records seen so far.</description>
+    </variables>
+    <label>No description</label>
+    <startElementReference>Begin</startElementReference>
+</Flow>

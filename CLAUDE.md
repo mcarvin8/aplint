@@ -2,6 +2,8 @@
 
 A fast Salesforce Apex linter in Rust: a single binary (`aplint check`) whose
 rules mirror PMD's Apex rules by name, so results can be compared with PMD.
+Flow rules (`AL7xx`) mirror Code Analyzer's Flow Scanner rules by name, with
+Lightning Flow Scanner names as selector aliases (`src/rules/flow/mod.rs`).
 
 - `src/lib.rs`: `Linter` parses a file once with tree-sitter-sfapex and walks
   the tree once; each node is dispatched only to the rules that listed its kind
@@ -11,14 +13,17 @@ rules mirror PMD's Apex rules by name, so results can be compared with PMD.
   encode the category: `AL1xx` bestpractices, `AL2xx` codestyle, `AL3xx`
   design, `AL4xx` errorprone, `AL5xx` performance, `AL6xx` security. Shared AST
   helpers are in `src/rules/helpers.rs`.
+- `src/flow.rs`: flows (`.flow-meta.xml`) are parsed with roxmltree, not
+  tree-sitter; flow rules implement `Rule::check_flow` and get a `FlowCtx`.
 - `src/config.rs`: `aplint.toml` (select/ignore, exclude, per-file-ignores,
   `[rules.<Name>]` options). Rule options live in `src/rules/options.rs` and
   reach rules through `ctx.options`.
 - `src/manifest.rs`: `--manifest package.xml` scoping (ApexClass/ApexTrigger
   members, `*`).
 - `src/main.rs`: CLI only (file walking, rule selection, output formats).
-- `tests/fixtures/rules/ALxxx*.cls|trigger`: per-rule fixtures with
-  `// expect: ALxxx` markers, run by `tests/rules.rs`.
+- `tests/fixtures/rules/ALxxx*.cls|trigger|flow-meta.xml`: per-rule fixtures
+  with `// expect: ALxxx` (`<!-- expect: ALxxx -->` in flows) markers, run by
+  `tests/rules.rs`.
 - `benches/lint.rs`: CPU benches (CodSpeed in CI). `scripts/compare.sh`: speed
   and per-rule parity against PMD on real projects (`compare.yml`).
 - `cargo run --example dump_ast -- Foo.cls` prints node kinds and field names.

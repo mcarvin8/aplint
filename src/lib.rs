@@ -1,4 +1,4 @@
-//! aplint: a fast Salesforce Apex linter written in Rust.
+//! aplint: a fast Salesforce Apex and Flow linter written in Rust.
 //!
 //! ```
 //! use aplint::{Linter, rules};
@@ -10,6 +10,7 @@
 
 pub mod config;
 pub mod diagnostic;
+pub mod flow;
 pub mod manifest;
 pub mod rules;
 pub mod sarif;
@@ -84,9 +85,23 @@ impl<'r> Linter<'r> {
         &self.rules
     }
 
-    /// Lint one Apex source file. `path` is only used to label diagnostics.
+    /// True if any selected rule checks flows.
+    pub fn has_flow_rules(&self) -> bool {
+        self.rules.iter().any(|r| r.meta().is_flow())
+    }
+
+    /// True if any selected rule checks Apex.
+    pub fn has_apex_rules(&self) -> bool {
+        self.rules.iter().any(|r| !r.meta().is_flow())
+    }
+
+    /// Lint one file: a flow (`.flow-meta.xml` or `.flow`) or Apex source.
+    /// `path` labels the diagnostics and tells flows from Apex.
     pub fn lint(&self, path: &str, src: &str) -> Vec<Diagnostic> {
-        if self.rules.is_empty() {
+        if flow::is_flow_path(path) {
+            return self.lint_flow(path, src);
+        }
+        if !self.has_apex_rules() {
             return Vec::new();
         }
         let Some(tree) = parse(src) else {
@@ -115,6 +130,38 @@ impl<'r> Linter<'r> {
                 path: path.to_string(),
                 line: f.position.row + 1,
                 column: columns.get(f.position) + 1,
+                code: f.meta.code,
+                rule: f.meta.name,
+                category: f.meta.category.as_str(),
+                severity: f.meta.severity,
+                message: f.message,
+            })
+            .collect();
+        out.sort_by(|a, b| (a.line, a.column, a.code).cmp(&(b.line, b.column, b.code)));
+        out
+    }
+}
+
+impl Linter<'_> {
+    fn lint_flow(&self, path: &str, src: &str) -> Vec<Diagnostic> {
+        if !self.has_flow_rules() {
+            return Vec::new();
+        }
+        let Some(parsed) = flow::Flow::parse(src).filter(|f| f.has_start()) else {
+            return Vec::new();
+        };
+        let mut ctx = flow::FlowCtx::new(&parsed, &self.options, self.rules[0].meta());
+        for rule in self.rules.iter().filter(|r| r.meta().is_flow()) {
+            ctx.rule = rule.meta();
+            rule.check_flow(&mut ctx);
+        }
+        let mut out: Vec<Diagnostic> = ctx
+            .findings
+            .into_iter()
+            .map(|f| Diagnostic {
+                path: path.to_string(),
+                line: f.line,
+                column: f.column,
                 code: f.meta.code,
                 rule: f.meta.name,
                 category: f.meta.category.as_str(),
