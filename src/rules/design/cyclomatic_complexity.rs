@@ -55,82 +55,100 @@ impl Rule for CyclomaticComplexity {
             category: Category::Design,
             severity: Severity::Warning,
             description: "Methods (10+) and classes (40+ in total) with many decision points are hard to test and maintain.",
-            kinds: &[
-                "method_declaration",
-                "constructor_declaration",
-                "class_declaration",
-                "trigger_declaration",
-                "accessor_declaration",
-            ],
+            // Each class is scored in one pass (members and total together), so
+            // no method body is walked twice.
+            kinds: &["class_declaration", "trigger_declaration"],
         }
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
         let name = name_of(node, ctx).unwrap_or("?");
         let anchor = node.child_by_field_name("name").unwrap_or(node);
-        match node.kind() {
-            "class_declaration" => {
-                let Some(body) = node.child_by_field_name("body") else {
-                    return;
-                };
-                // PMD sums the class's methods, constructors and static
-                // initializer (compiled to a method), but not property accessors.
-                let mut c = body.walk();
-                let scores: Vec<usize> = body
-                    .named_children(&mut c)
-                    .filter_map(|m| match m.kind() {
-                        "method_declaration" | "constructor_declaration" => {
-                            Some(cyclomatic(m.child_by_field_name("body"), ctx))
-                        }
-                        "static_initializer" => Some(cyclomatic(m.named_child(0), ctx)),
-                        _ => None,
-                    })
-                    .collect();
-                let total: usize = scores.iter().sum();
-                if total >= CLASS_REPORT_LEVEL {
-                    let highest = scores.iter().max().copied().unwrap_or(0);
-                    ctx.report(
-                        anchor,
-                        format!(
-                            "The class '{name}' has a total cyclomatic complexity of {total} (highest {highest})"
-                        ),
-                    );
-                }
+        if node.kind() == "trigger_declaration" {
+            let cc = cyclomatic(node.child_by_field_name("body"), ctx);
+            if cc >= METHOD_REPORT_LEVEL {
+                ctx.report(
+                    anchor,
+                    format!("The trigger '{name}' has a cyclomatic complexity of {cc}"),
+                );
             }
-            "accessor_declaration" => {
-                let Some(body) = node.child_by_field_name("body") else {
-                    return;
-                };
-                let cc = cyclomatic(Some(body), ctx);
-                if cc >= METHOD_REPORT_LEVEL {
-                    // Report on the accessor (`get {`), which is where PMD puts it.
-                    let field = enclosing(node, &["field_declaration"]);
-                    let prop = field
-                        .and_then(|f| f.child_by_field_name("declarator"))
-                        .and_then(|d| d.child_by_field_name("name"));
-                    let pname = prop.map_or("?", |p| ctx.text(p));
-                    ctx.report(
-                        node,
-                        format!(
-                            "The property accessor of '{pname}' has a cyclomatic complexity of {cc}"
-                        ),
-                    );
+            return;
+        }
+        let Some(body) = node.child_by_field_name("body") else {
+            return;
+        };
+        // PMD's class total sums methods, constructors and the static
+        // initializer (compiled to a method), but not property accessors,
+        // which are still reported on their own.
+        let mut total = 0;
+        let mut highest = 0;
+        let mut c = body.walk();
+        let members: Vec<Node> = body.named_children(&mut c).collect();
+        for m in members {
+            match m.kind() {
+                "method_declaration" | "constructor_declaration" => {
+                    let cc = cyclomatic(m.child_by_field_name("body"), ctx);
+                    total += cc;
+                    highest = highest.max(cc);
+                    if cc >= METHOD_REPORT_LEVEL {
+                        let what = if m.kind() == "constructor_declaration" {
+                            "constructor"
+                        } else {
+                            "method"
+                        };
+                        let mname = name_of(m, ctx).unwrap_or("?");
+                        ctx.report(
+                            m.child_by_field_name("name").unwrap_or(m),
+                            format!("The {what} '{mname}' has a cyclomatic complexity of {cc}"),
+                        );
+                    }
                 }
-            }
-            kind => {
-                let cc = cyclomatic(node.child_by_field_name("body"), ctx);
-                if cc >= METHOD_REPORT_LEVEL {
-                    let what = match kind {
-                        "trigger_declaration" => "trigger",
-                        "constructor_declaration" => "constructor",
-                        _ => "method",
-                    };
-                    ctx.report(
-                        anchor,
-                        format!("The {what} '{name}' has a cyclomatic complexity of {cc}"),
-                    );
+                "static_initializer" => {
+                    let cc = cyclomatic(m.named_child(0), ctx);
+                    total += cc;
+                    highest = highest.max(cc);
                 }
+                "field_declaration" => check_accessors(m, ctx),
+                _ => {}
             }
+        }
+        if total >= CLASS_REPORT_LEVEL {
+            ctx.report(
+                anchor,
+                format!(
+                    "The class '{name}' has a total cyclomatic complexity of {total} (highest {highest})"
+                ),
+            );
+        }
+    }
+}
+
+/// Reports a property's `get { ... }` / `set { ... }` bodies that reach the
+/// method level, on the accessor itself (where PMD puts it).
+fn check_accessors(field: Node, ctx: &mut Ctx) {
+    let mut c = field.walk();
+    let Some(list) = field
+        .named_children(&mut c)
+        .find(|n| n.kind() == "accessor_list")
+    else {
+        return;
+    };
+    let pname = field
+        .child_by_field_name("declarator")
+        .and_then(|d| d.child_by_field_name("name"))
+        .map_or("?", |p| ctx.text(p));
+    let mut c = list.walk();
+    let accessors: Vec<Node> = list.named_children(&mut c).collect();
+    for acc in accessors {
+        let Some(body) = acc.child_by_field_name("body") else {
+            continue;
+        };
+        let cc = cyclomatic(Some(body), ctx);
+        if cc >= METHOD_REPORT_LEVEL {
+            ctx.report(
+                acc,
+                format!("The property accessor of '{pname}' has a cyclomatic complexity of {cc}"),
+            );
         }
     }
 }

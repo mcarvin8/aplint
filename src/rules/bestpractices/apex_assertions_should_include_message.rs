@@ -4,22 +4,32 @@ pub struct ApexAssertionsShouldIncludeMessage;
 
 /// Number of arguments an assertion takes *without* its optional message.
 fn required_args(obj: &str, name: &str) -> Option<usize> {
-    let name = name.to_ascii_lowercase();
+    let is = |names: &[&str]| names.iter().any(|n| eq_ci(name, n));
     if eq_ci_ws(obj, "System") {
-        return match name.as_str() {
-            "assert" => Some(1),
-            "assertequals" | "assertnotequals" => Some(2),
-            _ => None,
-        };
+        if eq_ci(name, "assert") {
+            return Some(1);
+        }
+        if is(&["assertEquals", "assertNotEquals"]) {
+            return Some(2);
+        }
+        return None;
     }
     // Like PMD, which compares full method names, `System.Assert.x` doesn't match.
     if eq_ci_ws(obj, "Assert") {
-        return match name.as_str() {
-            "areequal" | "arenotequal" | "isinstanceoftype" | "isnotinstanceoftype" => Some(2),
-            "istrue" | "isfalse" | "isnull" | "isnotnull" => Some(1),
-            "fail" => Some(0),
-            _ => None,
-        };
+        if is(&[
+            "areEqual",
+            "areNotEqual",
+            "isInstanceOfType",
+            "isNotInstanceOfType",
+        ]) {
+            return Some(2);
+        }
+        if is(&["isTrue", "isFalse", "isNull", "isNotNull"]) {
+            return Some(1);
+        }
+        if eq_ci(name, "fail") {
+            return Some(0);
+        }
     }
     None
 }
@@ -40,17 +50,19 @@ impl Rule for ApexAssertionsShouldIncludeMessage {
         let Some((Some(obj), name)) = call(node, ctx) else {
             return;
         };
+        // Cheap name check first; the class lookup walks up the tree.
+        let Some(req) = required_args(obj, name) else {
+            return;
+        };
         // PMD only visits classes annotated @IsTest (the nearest enclosing class).
         if !enclosing(node, &["class_declaration"]).is_some_and(|c| is_test_class(c, ctx)) {
             return;
         }
-        if let Some(req) = required_args(obj, name) {
-            if args(node).len() == req {
-                ctx.report(
-                    node,
-                    format!("Add a message to {obj}.{name} to explain failures"),
-                );
-            }
+        if args(node).len() == req {
+            ctx.report(
+                node,
+                format!("Add a message to {obj}.{name} to explain failures"),
+            );
         }
     }
 }
