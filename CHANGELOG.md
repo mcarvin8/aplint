@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/mcarvin8/aplint/compare/v0.3.0...v0.4.0) - 2026-12-14
+
+### ⛰️ Features
+
+
+- *(flow)* Add DbInLoop, TriggerCallout, TriggerWaitEvent, UnreachableElement, UnusedResource ([#14](https://github.com/mcarvin8/aplint/pull/14)) - ([35b5e42](https://github.com/mcarvin8/aplint/commit/35b5e42910d824da5b7e225cd9bd9720265ef878))
+- *(flow)* Add flow linting with six Code Analyzer Flow Scanner rules ([#12](https://github.com/mcarvin8/aplint/pull/12)) - ([508892e](https://github.com/mcarvin8/aplint/commit/508892e228aa315324b17d9812e179a6a8e5bcc2))
+
+### 📚 Documentation
+
+
+- Compare performance with PMD and Code Analyzer's Flow Scanner ([#15](https://github.com/mcarvin8/aplint/pull/15)) - ([a959b1c](https://github.com/mcarvin8/aplint/commit/a959b1cf65e39a6c43832061f202a9a8eab906a6))
+
+
 ## [0.3.0](https://github.com/mcarvin8/aplint/compare/v0.2.0...v0.3.0) - 2026-12-14
 
 ### ⛰️ Features
