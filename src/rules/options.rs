@@ -7,6 +7,7 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Default)]
 pub struct Options {
     pub cyclomatic_complexity: CyclomaticComplexity,
+    pub cognitive_complexity: CognitiveComplexity,
     pub avoid_deeply_nested_if_stmts: AvoidDeeplyNestedIfStmts,
     pub excessive_parameter_list: ExcessiveParameterList,
     pub one_declaration_per_line: OneDeclarationPerLine,
@@ -22,6 +23,7 @@ impl Options {
         }
         match rule {
             "CyclomaticComplexity" => self.cyclomatic_complexity = parse(table)?,
+            "CognitiveComplexity" => self.cognitive_complexity = parse(table)?,
             "AvoidDeeplyNestedIfStmts" => self.avoid_deeply_nested_if_stmts = parse(table)?,
             "ExcessiveParameterList" => self.excessive_parameter_list = parse(table)?,
             "OneDeclarationPerLine" => self.one_declaration_per_line = parse(table)?,
@@ -46,6 +48,24 @@ impl Default for CyclomaticComplexity {
         Self {
             class_report_level: 40,
             method_report_level: 10,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct CognitiveComplexity {
+    /// Report a class whose total is at least this much.
+    pub class_report_level: usize,
+    /// Report a method at least this complex.
+    pub method_report_level: usize,
+}
+
+impl Default for CognitiveComplexity {
+    fn default() -> Self {
+        Self {
+            class_report_level: 50,
+            method_report_level: 15,
         }
     }
 }

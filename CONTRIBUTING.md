@@ -99,6 +99,18 @@ cargo nextest run --all-features --workspace
 - `scripts/compare.sh` compares speed and findings with PMD on real projects
   (`compare.yml`). It needs Java 17+, hyperfine and python3.
 
+CodSpeed fails a PR on a regression of about 10%. In rules that visit many
+nodes:
+
+- `Node::parent()` searches down from the root, so it is slow under wide
+  class bodies; pass the context down or use `child_with_descendant`.
+- `Node::kind()` measures and checks the name string on every call; in a
+  walk over every node, use `FastKind::k()` (in `helpers.rs`).
+- `Node::walk()` allocates a cursor; a recursive walk can reuse a pool of
+  cursors with `TreeCursor::reset`.
+- A cheap text check on the source (for `[`, a method name or
+  `SuppressWarnings`) can skip a file before any tree walk.
+
 ## Git hooks
 
 This repository uses cargo-husky to install a pre-commit hook from

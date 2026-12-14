@@ -356,3 +356,24 @@ pub fn is_system_level(class: Node, ctx: &Ctx) -> bool {
         SYSTEM_LEVEL.iter().any(|s| eq_ci_ws(ctx.text(t), s))
     })
 }
+
+/// `Node::kind` measures and validates the C string on every call; rules that
+/// ask for kinds on every node read them from a table by kind id instead.
+pub trait FastKind {
+    fn k(&self) -> &'static str;
+}
+
+impl FastKind for Node<'_> {
+    fn k(&self) -> &'static str {
+        static NAMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        let names = NAMES.get_or_init(|| {
+            let lang = crate::language();
+            (0..lang.node_kind_count() as u16)
+                .map(|id| lang.node_kind_for_id(id).unwrap_or("").to_string())
+                .collect()
+        });
+        names
+            .get(usize::from(self.kind_id()))
+            .map_or("", String::as_str)
+    }
+}

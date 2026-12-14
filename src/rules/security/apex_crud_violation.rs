@@ -15,7 +15,6 @@
 //! rest: fields and properties are mapped when the class is entered.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
 
 use crate::rules::prelude::*;
 use tree_sitter::TreeCursor;
@@ -751,27 +750,6 @@ impl<'t> CrudState<'t> {
         });
         let key = (dt, name.to_string(), arity);
         self.methods.get(&key).copied()
-    }
-}
-
-/// `Node::kind` measures and validates the C string on every call; this rule
-/// asks for kinds on every node, so it reads them from a table by kind id.
-trait FastKind {
-    fn k(&self) -> &'static str;
-}
-
-impl FastKind for Node<'_> {
-    fn k(&self) -> &'static str {
-        static NAMES: OnceLock<Vec<String>> = OnceLock::new();
-        let names = NAMES.get_or_init(|| {
-            let lang = crate::language();
-            (0..lang.node_kind_count() as u16)
-                .map(|id| lang.node_kind_for_id(id).unwrap_or("").to_string())
-                .collect()
-        });
-        names
-            .get(usize::from(self.kind_id()))
-            .map_or("", String::as_str)
     }
 }
 

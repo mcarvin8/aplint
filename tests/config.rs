@@ -220,3 +220,35 @@ exclude = ['legacy']",
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Every score in `tests/fixtures/cognitive`, as PMD 7.30.0 reports it with
+/// both thresholds at 1 (the class's "highest" of no methods aside).
+#[test]
+fn cognitive_complexity_scores_match_pmd() {
+    let cfg =
+        parse("[rules.CognitiveComplexity]\nmethodReportLevel = 1\nclassReportLevel = 1").unwrap();
+    for file in ["Scores.cls", "Scores.trigger"] {
+        let dir = Path::new("tests/fixtures/cognitive");
+        let src = std::fs::read_to_string(dir.join(file)).unwrap();
+        let want = std::fs::read_to_string(dir.join(format!("{file}.expected"))).unwrap();
+        let mut got: Vec<(usize, String)> = Linter::with_options(rules::all(), cfg.options.clone())
+            .lint(file, &src)
+            .into_iter()
+            .filter(|d| d.code == "AL304")
+            .map(|d| (d.line, d.message))
+            .collect();
+        got.sort();
+        let got: Vec<String> = got.into_iter().map(|(l, m)| format!("{l}: {m}")).collect();
+        let want: Vec<&str> = want.lines().collect();
+        assert_eq!(got, want, "{file}");
+    }
+
+    // Defaults: methods at 15, classes at 50.
+    let ifs = "if (a) { } ".repeat(15);
+    let src = format!("class A {{ void m() {{ {ifs} }} }}");
+    let cfg = parse("").unwrap();
+    assert_eq!(
+        codes(&cfg, &src).iter().filter(|c| **c == "AL304").count(),
+        1
+    );
+}
