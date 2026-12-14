@@ -55,7 +55,20 @@ fn generate_class(methods: usize) -> String {
 
 /// A flow with `elements` groups of the elements flow rules look at: record
 /// updates, loops, decisions with rules, and variables with string values.
-fn generate_flow(elements: usize) -> String {
+/// `connected` links them into one triggered path from the start element
+/// (decision -> loop -> update -> loop -> next decision), so the rules that
+/// crawl the flow's connectors have the whole flow to walk; otherwise
+/// nothing is reachable.
+fn generate_flow(elements: usize, connected: bool) -> String {
+    let link = |tag: &str, target: String| {
+        if connected {
+            format!(
+                "\n        <{tag}>\n            <targetReference>{target}</targetReference>\n        </{tag}>"
+            )
+        } else {
+            String::new()
+        }
+    };
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <Flow xmlns=\"http://soap.sforce.com/2006/04/metadata\">
@@ -63,13 +76,13 @@ fn generate_flow(elements: usize) -> String {
     );
     for i in 0..elements {
         let next = i + 1;
+        let default = link("defaultConnector", format!("Check_{next}"));
+        let no_more = link("noMoreValuesConnector", format!("Check_{next}"));
+        let back = link("connector", format!("Loop_{i}"));
         s.push_str(&format!(
             r#"    <decisions>
         <name>Check_{i}</name>
-        <label>Copy {i} of Check</label>
-        <defaultConnector>
-            <targetReference>Check_{next}</targetReference>
-        </defaultConnector>
+        <label>Copy {i} of Check</label>{default}
         <rules>
             <name>Yes_{i}</name>
             <conditions>
@@ -89,17 +102,11 @@ fn generate_flow(elements: usize) -> String {
         <description>Loop {i}</description>
         <nextValueConnector>
             <targetReference>Update_{i}</targetReference>
-        </nextValueConnector>
-        <noMoreValuesConnector>
-            <targetReference>Check_{next}</targetReference>
-        </noMoreValuesConnector>
+        </nextValueConnector>{no_more}
     </loops>
     <recordUpdates>
         <name>Update_{i}</name>
-        <inputReference>var_{i}</inputReference>
-        <connector>
-            <targetReference>Loop_{i}</targetReference>
-        </connector>
+        <inputReference>var_{i}</inputReference>{back}
     </recordUpdates>
     <variables>
         <name>var_{i}</name>
@@ -111,19 +118,26 @@ fn generate_flow(elements: usize) -> String {
 "#
         ));
     }
-    s.push_str(
-        "    <label>Generated</label>
-    <start>
-        <connector>
-            <targetReference>Check_0</targetReference>
-        </connector>
-        <object>Account</object>
-        <recordTriggerType>Update</recordTriggerType>
-        <triggerType>RecordAfterSave</triggerType>
-    </start>
-</Flow>
-",
-    );
+    s.push_str("    <label>Generated</label>\n");
+    if connected {
+        s.push_str(concat!(
+            "    <start>\n",
+            "        <connector>\n",
+            "            <targetReference>Check_0</targetReference>\n",
+            "        </connector>\n",
+            "        <object>Account</object>\n",
+            "        <recordTriggerType>Update</recordTriggerType>\n",
+            "        <triggerType>RecordAfterSave</triggerType>\n",
+            "    </start>\n",
+        ));
+    } else {
+        s.push_str(concat!(
+            "    <start>\n",
+            "        <recordTriggerType>Update</recordTriggerType>\n",
+            "    </start>\n",
+        ));
+    }
+    s.push_str("</Flow>\n");
     s
 }
 
@@ -176,15 +190,19 @@ fn bench_categories(c: &mut Criterion) {
 /// Flow rules, on generated flows.
 fn bench_flow(c: &mut Criterion) {
     let linter = Linter::new(rules::all());
-    let mut g = c.benchmark_group("lint_flow");
-    for n in SIZES {
-        let src = generate_flow(n);
-        g.throughput(Throughput::Bytes(src.len() as u64));
-        g.bench_with_input(BenchmarkId::from_parameter(n), &src, |b, src| {
-            b.iter(|| linter.lint("Generated.flow-meta.xml", black_box(src)))
-        });
+    // Unconnected elements, and the same elements on one connected path that
+    // the crawl-based rules (DbInLoop, UnreachableElement, ...) walk.
+    for (group, connected) in [("lint_flow", false), ("lint_flow_crawl", true)] {
+        let mut g = c.benchmark_group(group);
+        for n in SIZES {
+            let src = generate_flow(n, connected);
+            g.throughput(Throughput::Bytes(src.len() as u64));
+            g.bench_with_input(BenchmarkId::from_parameter(n), &src, |b, src| {
+                b.iter(|| linter.lint("Generated.flow-meta.xml", black_box(src)))
+            });
+        }
+        g.finish();
     }
-    g.finish();
 }
 
 criterion_group!(

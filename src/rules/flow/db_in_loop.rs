@@ -1,5 +1,5 @@
-use crate::flow::FlowCtx;
 use crate::flow::crawl::ConnKind;
+use crate::flow::{FlowCtx, tag};
 use crate::rules::prelude::*;
 use std::collections::BTreeSet;
 
@@ -25,6 +25,13 @@ impl Rule for DbInLoop {
     }
 
     fn check_flow(&self, ctx: &mut FlowCtx) {
+        // Only a loop puts the crawl inside a loop body, so without a loop
+        // and a database element there is nothing to find (and no need for
+        // the crawl, which is the costly part).
+        let els = || ctx.flow.root().descendants().map(tag);
+        if !els().any(|t| t.ends_with("loops")) || !els().any(|t| DB_TAGS.contains(&t)) {
+            return;
+        }
         let Some(graph) = ctx.graph() else { return };
         // Element name -> innermost loop, for each database element the
         // crawl reaches directly inside a loop body (not on a fault path).
