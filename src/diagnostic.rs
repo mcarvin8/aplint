@@ -24,7 +24,7 @@ pub struct Diagnostic {
     pub path: String,
     /// 1-based line
     pub line: usize,
-    /// 1-based column
+    /// 1-based column, in characters (Unicode code points)
     pub column: usize,
     pub code: &'static str,
     pub rule: &'static str,
