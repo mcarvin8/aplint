@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <actionCalls>
+        <name>Async_Call</name>
+        <actionName>Weather.getForecast</actionName>
+        <actionType>externalService</actionType>
+    </actionCalls>
+    <actionCalls> <!-- expect: AL711 -->
+        <name>Sync_Call</name>
+        <actionName>Weather.getForecast</actionName>
+        <actionType>externalService</actionType>
+    </actionCalls>
+    <assignments>
+        <name>Set_Flag</name>
+        <connector>
+            <targetReference>Sync_Call</targetReference>
+        </connector>
+    </assignments>
+    <start>
+        <connector>
+            <targetReference>Set_Flag</targetReference>
+        </connector>
+        <object>Account</object>
+        <recordTriggerType>Create</recordTriggerType>
+        <scheduledPaths>
+            <name>Later</name>
+            <connector>
+                <targetReference>Async_Call</targetReference>
+            </connector>
+            <offsetNumber>1</offsetNumber>
+            <offsetUnit>Hours</offsetUnit>
+            <timeSource>RecordTriggerEvent</timeSource>
+        </scheduledPaths>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+    <label>Fixture</label>
+</Flow>

@@ -25,4 +25,5 @@
         <name>Get_Account</name>
     </recordLookups>
     <startElementReference>Begin</startElementReference>
+    <label>Fixture</label>
 </Flow>

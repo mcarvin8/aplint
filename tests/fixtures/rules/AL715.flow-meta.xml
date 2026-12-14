@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <assignments>
+        <name>Set</name>
+        <assignmentItems>
+            <assignToReference>count</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>step</elementReference>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>label</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <stringValue>Total: {!total}</stringValue>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <constants>
+        <name>step</name>
+        <dataType>Number</dataType>
+    </constants>
+    <constants> <!-- expect: AL715 -->
+        <name>unused_constant</name>
+        <dataType>Number</dataType>
+    </constants>
+    <formulas>
+        <name>total</name>
+        <dataType>Number</dataType>
+        <expression>{!count} * {!rate}</expression>
+    </formulas>
+    <startElementReference>Set</startElementReference>
+    <textTemplates> <!-- expect: AL715 -->
+        <name>unused_template</name>
+        <text>Hello {!$User.FirstName}</text>
+    </textTemplates>
+    <variables>
+        <name>count</name>
+        <dataType>Number</dataType>
+    </variables>
+    <variables>
+        <name>label</name>
+        <dataType>String</dataType>
+    </variables>
+    <variables>
+        <name>rate</name>
+        <dataType>Number</dataType>
+    </variables>
+    <label>Fixture</label>
+</Flow>

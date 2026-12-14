@@ -6,6 +6,8 @@
 
 use crate::rules::{Meta, options::Options};
 
+pub mod crawl;
+
 pub use roxmltree::Node;
 
 /// True if `path` names a flow file.
@@ -38,13 +40,14 @@ impl<'a> Flow<'a> {
         })
     }
 
-    /// True if the flow has one `<start>` or one `<startElementReference>`.
-    /// Flow Scanner rejects a flow without one (an unfinished draft) and
-    /// reports nothing for it, so aplint skips it too.
-    pub fn has_start(&self) -> bool {
-        ["start", "startElementReference"]
-            .iter()
-            .any(|&s| children(self.root(), s).count() == 1)
+    /// True if Flow Scanner would scan the flow: it has a `<label>` and one
+    /// `<start>` or one `<startElementReference>`. Flow Scanner reports
+    /// nothing for other flows (unfinished drafts), so aplint skips them too.
+    pub fn is_scannable(&self) -> bool {
+        child(self.root(), "label").is_some()
+            && ["start", "startElementReference"]
+                .iter()
+                .any(|&s| children(self.root(), s).count() == 1)
     }
 
     /// The `<Flow>` element.
@@ -128,6 +131,7 @@ pub struct FlowCtx<'f, 'a> {
     pub options: &'f Options,
     pub(crate) rule: &'static Meta,
     pub(crate) findings: Vec<FlowFinding>,
+    graph: std::cell::OnceCell<Option<crawl::Graph<'f, 'a>>>,
 }
 
 impl<'f, 'a> FlowCtx<'f, 'a> {
@@ -137,7 +141,16 @@ impl<'f, 'a> FlowCtx<'f, 'a> {
             options,
             rule,
             findings: Vec::new(),
+            graph: std::cell::OnceCell::new(),
         }
+    }
+
+    /// The flow's control-flow graph, built on first use; `None` if Flow
+    /// Scanner could not build it either.
+    pub fn graph(&self) -> Option<&crawl::Graph<'f, 'a>> {
+        self.graph
+            .get_or_init(|| crawl::Graph::build(self.flow))
+            .as_ref()
     }
 
     /// Report a finding for the current rule at element `n`.

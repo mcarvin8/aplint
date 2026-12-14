@@ -6,4 +6,5 @@
         <recordTriggerType>Update</recordTriggerType>
         <triggerType>RecordAfterSave</triggerType>
     </start>
+    <label>Fixture</label>
 </Flow>

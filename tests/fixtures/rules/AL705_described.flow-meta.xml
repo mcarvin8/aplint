@@ -9,4 +9,5 @@
         <name>BuilderType</name>
     </processMetadataValues>
     <startElementReference>Begin</startElementReference>
+    <label>Fixture</label>
 </Flow>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <assignments>
+        <name>First</name>
+        <connector>
+            <targetReference>Check</targetReference>
+        </connector>
+    </assignments>
+    <decisions>
+        <name>Check</name>
+        <defaultConnector>
+            <targetReference>Second</targetReference>
+        </defaultConnector>
+        <rules>
+            <name>Yes</name>
+            <connector>
+                <targetReference>Third</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+    <assignments>
+        <name>Second</name>
+    </assignments>
+    <assignments>
+        <name>Third</name>
+    </assignments>
+    <assignments> <!-- expect: AL714 -->
+        <name>Orphan</name>
+        <connector>
+            <targetReference>Orphan_Child</targetReference>
+        </connector>
+    </assignments>
+    <recordUpdates> <!-- expect: AL714 -->
+        <name>Orphan_Child</name>
+    </recordUpdates>
+    <startElementReference>First</startElementReference>
+    <label>Fixture</label>
+</Flow>

@@ -6,23 +6,44 @@
 //! warnings, Low info.
 
 use super::Rule;
+use crate::flow::{Flow, children};
 
+mod db_in_loop;
 mod default_copy;
 mod hardcoded_id;
 mod missing_description;
 mod missing_fault_handler;
 mod missing_next_value_connector;
+mod trigger_callout;
 mod trigger_entry_criteria;
+mod trigger_wait_event;
+mod unreachable_element;
+mod unused_resource;
 
 pub(crate) fn rules() -> Vec<&'static dyn Rule> {
     vec![
+        &db_in_loop::DbInLoop,
         &default_copy::DefaultCopy,
         &hardcoded_id::HardcodedId,
         &missing_description::MissingDescription,
         &missing_fault_handler::MissingFaultHandler,
         &missing_next_value_connector::MissingNextValueConnector,
+        &trigger_callout::TriggerCallout,
         &trigger_entry_criteria::TriggerEntryCriteria,
+        &trigger_wait_event::TriggerWaitEvent,
+        &unreachable_element::UnreachableElement,
+        &unused_resource::UnusedResource,
     ]
+}
+
+/// True for a triggered flow (record, scheduled, platform event, ...): one
+/// `<start>` with one `<triggerType>`, as Flow Scanner decides.
+fn is_triggered(flow: &Flow) -> bool {
+    let mut starts = children(flow.root(), "start");
+    match (starts.next(), starts.next()) {
+        (Some(s), None) => children(s, "triggerType").count() == 1,
+        _ => false,
+    }
 }
 
 /// Codes for Code Analyzer's Flow Scanner rules, with Lightning Flow
