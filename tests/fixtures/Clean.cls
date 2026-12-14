@@ -5,12 +5,12 @@ public with sharing class Clean {
     private static final Integer MAX_RETRIES = 3;
 
     public static void bulk(List<Account> accs) {
-        List<Contact> cs = [SELECT Id FROM Contact WHERE AccountId IN :accs];
+        List<Contact> cs = [SELECT Id FROM Contact WHERE AccountId IN :accs WITH USER_MODE];
         for (Account a : accs) {
             a.Name = a.Name.trim();
         }
-        update accs;
-        update cs;
+        update as user accs;
+        update as user cs;
         try {
             doWork();
         } catch (Exception e) {
