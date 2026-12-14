@@ -1,0 +1,7 @@
+/target
+/mutants.out*
+/lcov.info
+/compare-out
+# Salesforce CLI local state
+.sf/
+.sfdx/

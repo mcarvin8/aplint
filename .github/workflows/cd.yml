@@ -1,0 +1,57 @@
+name: CD # Continuous Deployment
+
+on:
+  release:
+    types: [published]
+
+jobs:
+
+  upload-assets:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    if: github.repository_owner == 'mcarvin8'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every major 64-bit platform, x64 and arm64. arm64 Linux and Windows
+        # build on GitHub's native arm runners; macos-latest is arm64 and
+        # cross-compiles the x64 build.
+        include:
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+          # Static builds for Alpine and other musl distros.
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+      - name: Upload Rust binary
+        uses: taiki-e/upload-rust-binary-action@v1
+        with:
+          bin: aplint
+          target: ${{ matrix.target }}
+          archive: aplint-$tag-$target
+          tar: all
+          zip: windows
+          checksum: sha256
+          locked: true
+          ref: refs/tags/${{ github.event.release.tag_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}

@@ -1,0 +1,10 @@
+# Normalize every text file to LF, in the repo and in working trees.
+* text=auto eol=lf
+
+# Binary files: never touch.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.gz binary

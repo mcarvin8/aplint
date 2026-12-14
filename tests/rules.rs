@@ -1,0 +1,75 @@
+//! Fixture tests for every rule.
+//!
+//! Each file in `tests/fixtures/rules/` is named after the rule it tests
+//! (`AL401.cls`, or `AL401_<variant>.cls`) and is linted with that rule only.
+//! Lines that should produce a finding end with `// expect: AL401` (repeat the
+//! code, comma-separated, for several findings on one line). The test fails on
+//! any missing or unexpected finding.
+
+use aplint::{Linter, rules};
+use std::fs;
+use std::path::Path;
+
+fn expected(src: &str, code: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, line) in src.lines().enumerate() {
+        if let Some((_, rest)) = line.split_once("expect:") {
+            for c in rest.split(',').map(str::trim) {
+                if c == code {
+                    out.push(i + 1);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn rule_fixtures() {
+    let dir = Path::new("tests/fixtures/rules");
+    let all = rules::all();
+    let mut failures = Vec::new();
+    let mut tested = std::collections::BTreeSet::new();
+
+    let mut entries: Vec<_> = fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        let stem = path.file_stem().unwrap().to_str().unwrap();
+        let code = stem.split('_').next().unwrap();
+        let rule = all
+            .iter()
+            .find(|r| r.meta().code == code)
+            .unwrap_or_else(|| panic!("{}: no rule with code {code}", path.display()));
+        let src = fs::read_to_string(&path).unwrap();
+        let want = expected(&src, code);
+        if !want.is_empty() {
+            tested.insert(code.to_string());
+        }
+        let got: Vec<usize> = Linter::new(vec![*rule])
+            .lint(stem, &src)
+            .into_iter()
+            .map(|d| d.line)
+            .collect();
+        if got != want {
+            failures.push(format!(
+                "{}: expected findings on lines {want:?}, got {got:?}",
+                path.display()
+            ));
+        }
+    }
+
+    for r in &all {
+        if !tested.contains(r.meta().code) {
+            failures.push(format!(
+                "{} ({}) has no fixture with an expected finding",
+                r.meta().code,
+                r.meta().name
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}\n", failures.join("\n"));
+}

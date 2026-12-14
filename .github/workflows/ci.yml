@@ -1,0 +1,55 @@
+name: CI # Continuous Integration
+
+on:
+  pull_request:
+
+jobs:
+
+  test:
+    name: Test Suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # x64 and arm64 on each OS (macos-latest is arm64).
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          # Defer caching to the dedicated `Swatinem/rust-cache@v2`
+          # step below; this action's bundled cache is coarser-grained
+          # and would just race the rust-cache one for the same paths.
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Do not cache `~/.cargo/bin/` — its rustup proxy detection
+          # is unreliable on macos-arm64 runners and can occasionally
+          # restore a stale `rustup-init` binary on top of the freshly
+          # installed `cargo`, which then fails with
+          # `error: unexpected argument 'test' found / Usage: rustup-init`.
+          cache-bin: false
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@cargo-nextest
+      - name: Run tests
+        if: matrix.os != 'ubuntu-latest'
+        run: cargo nextest run --all-features --workspace
+      - name: Run doctests
+        if: matrix.os != 'ubuntu-latest'
+        run: cargo test --doc --all-features --workspace
+      - name: Install cargo-llvm-cov
+        if: matrix.os == 'ubuntu-latest'
+        uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Generate code coverage
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo llvm-cov --all-features --workspace --lcov --output-path lcov.info --ignore-filename-regex 'main\.rs' nextest
+      - name: Upload coverage to Codecov
+        if: matrix.os == 'ubuntu-latest'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
+          fail_ci_if_error: true

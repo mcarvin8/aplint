@@ -1,0 +1,54 @@
+---
+name: add-rule
+description: Add or change an aplint lint rule. Use when porting a PMD Apex rule, adding a new rule, or fixing a rule's false positives or negatives.
+metadata:
+  internal: true
+---
+
+# Adding a rule
+
+1. Find the PMD rule: name, category (`bestpractices`, `codestyle`, `design`,
+   `errorprone`, `performance`, `security`) and default properties. Use the
+   exact PMD name: `compare.yml` matches findings by it, and
+   `aplint rules --format pmd-ruleset` builds `category/apex/<cat>.xml/<Name>`
+   from it.
+2. Pick the next free code in the category's range (`AL1xx` ... `AL6xx`).
+   Codes are never reused or renumbered once released.
+3. Create `src/rules/<category>/<snake_name>.rs`:
+
+   ```rust
+   use crate::rules::prelude::*;
+
+   pub struct MyRule;
+
+   impl Rule for MyRule {
+       fn meta(&self) -> &'static Meta {
+           &Meta {
+               code: "AL4xx",
+               name: "MyRule",
+               category: Category::ErrorProne,
+               severity: Severity::Warning,
+               description: "One sentence on why this matters.",
+               kinds: &["method_invocation"],
+           }
+       }
+
+       fn check(&self, node: Node, ctx: &mut Ctx) {
+           // ctx.report(node, "message");
+       }
+   }
+   ```
+
+   `kinds` are the tree-sitter node kinds `check` is called for. Find them with
+   `cargo run --example dump_ast -- Sample.cls`. Prefer helpers in
+   `src/rules/helpers.rs` (`call`, `is_call`, `args`, `annotation`,
+   `has_modifier`, `find_var`, `any_descendant`, ...). Apex is
+   case-insensitive: compare names with `eq_ci` / `eq_ci_ws`.
+4. Register it in `src/rules/<category>/mod.rs`.
+5. Add `tests/fixtures/rules/AL4xx.cls` (more variants as `AL4xx_<what>.cls`)
+   with positive cases marked `// expect: AL4xx` and negative cases unmarked.
+   Mirror PMD's own test cases where possible.
+6. Add the rule to the table in `README.md`.
+7. Run the `verify` skill, then check for false positives on real code (see
+   `verify`, "Real code and PMD").
+8. If the rule deliberately differs from PMD, say so in `description`.

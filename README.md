@@ -1,0 +1,127 @@
+# aplint
+
+[![Crates.io](https://img.shields.io/crates/v/aplint.svg)](https://crates.io/crates/aplint)
+[![CI](https://github.com/mcarvin8/aplint/workflows/CI/badge.svg)](https://github.com/mcarvin8/aplint/actions)
+[![codecov](https://codecov.io/gh/mcarvin8/aplint/graph/badge.svg)](https://codecov.io/gh/mcarvin8/aplint)
+[![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/mcarvin8/aplint)
+
+An extremely fast Salesforce Apex linter, written in Rust.
+
+- **No Java.** A single native binary. No JDK, PMD install or Code Analyzer setup.
+- **Fast.** Parses with [tree-sitter-sfapex](https://github.com/aheber/tree-sitter-sfapex), walks each tree once for all rules, and lints files in parallel. It checks ~1,500 classes from apex-recipes, NebulaLogger, fflib-apex-common and NPSP in about 1.4 s.
+- **PMD-compatible.** Every rule has the same name as the PMD Apex rule it mirrors, and PMD's `@SuppressWarnings('PMD.<Rule>')` and `// NOPMD` suppressions work unchanged. The [Compare with PMD](.github/workflows/compare.yml) workflow measures speed and per-rule parity against PMD on real projects.
+
+## Installation
+
+```sh
+cargo install aplint
+```
+
+Prebuilt binaries for macOS, Linux and Windows are attached to each [GitHub release](https://github.com/mcarvin8/aplint/releases).
+
+## Usage
+
+```sh
+aplint check force-app                 # lint all .cls / .trigger files (respects .gitignore)
+aplint check . --select security       # a category
+aplint check . --select AL5,AL401      # a code prefix and a single rule
+aplint check . --ignore AvoidDebugStatements
+aplint check . --format json           # machine-readable output
+aplint check . --format github         # GitHub Actions annotations
+aplint check . --stats                 # timing
+aplint rules                           # list rules
+aplint rules --format pmd-ruleset      # the equivalent PMD ruleset XML
+```
+
+Selectors (`--select`, `--ignore`) accept a rule code (`AL401`), a code prefix (`AL4`), a rule name (`EmptyCatchBlock`), a category (`errorprone`) or `ALL`.
+
+The exit code is `1` when any issue is found (`--exit-zero` turns that off), so you can use it directly as a CI gate.
+
+### Suppressing findings
+
+```apex
+@SuppressWarnings('PMD.AvoidDebugStatements, PMD.EmptyCatchBlock')  // class, method, constructor or field
+public class Foo { }
+
+@SuppressWarnings('PMD')            // all rules
+@SuppressWarnings('aplint:AL401')   // one aplint rule
+
+System.debug('x'); // NOPMD
+
+// aplint-disable-next-line AL502,EmptyCatchBlock
+// aplint-disable-next-line          (all rules)
+```
+
+## Rules
+
+Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security. Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
+
+| Code | Rule (= PMD rule) | Category | Severity |
+|------|-------------------|----------|----------|
+| AL101 | ApexUnitTestClassShouldHaveAsserts | bestpractices | warning |
+| AL102 | ApexAssertionsShouldIncludeMessage | bestpractices | info |
+| AL103 | ApexUnitTestMethodShouldHaveIsTestAnnotation | bestpractices | warning |
+| AL104 | ApexUnitTestShouldNotUseSeeAllDataTrue | bestpractices | warning |
+| AL105 | AvoidGlobalModifier | bestpractices | warning |
+| AL106 | AvoidLogicInTrigger | bestpractices | warning |
+| AL107 | DebugsShouldUseLoggingLevel | bestpractices | info |
+| AL108 | UnusedLocalVariable | bestpractices | warning |
+| AL201 | ClassNamingConventions | codestyle | info |
+| AL202 | MethodNamingConventions | codestyle | info |
+| AL203 | IfStmtsMustUseBraces | codestyle | info |
+| AL204 | IfElseStmtsMustUseBraces | codestyle | info |
+| AL205 | ForLoopsMustUseBraces | codestyle | info |
+| AL206 | WhileLoopsMustUseBraces | codestyle | info |
+| AL207 | OneDeclarationPerLine | codestyle | info |
+| AL301 | AvoidDeeplyNestedIfStmts | design | warning |
+| AL302 | ExcessiveParameterList | design | info |
+| AL303 | CyclomaticComplexity | design | warning |
+| AL401 | EmptyCatchBlock | errorprone | warning |
+| AL402 | AvoidHardcodingId | errorprone | error |
+| AL403 | AvoidDirectAccessTriggerMap | errorprone | error |
+| AL404 | EmptyIfStmt | errorprone | warning |
+| AL405 | EmptyWhileStmt | errorprone | warning |
+| AL406 | EmptyTryOrFinallyBlock | errorprone | warning |
+| AL407 | MethodWithSameNameAsEnclosingClass | errorprone | error |
+| AL408 | OverrideBothEqualsAndHashcode | errorprone | error |
+| AL409 | TestMethodsMustBeInTestClasses | errorprone | error |
+| AL501 | OperationWithLimitsInLoop | performance | error |
+| AL502 | AvoidDebugStatements | performance | info |
+| AL503 | EagerlyLoadedDescribeSObjectResult | performance | warning |
+| AL504 | AvoidNonRestrictiveQueries | performance | warning |
+| AL601 | ApexSOQLInjection | security | error |
+| AL602 | ApexSharingViolations | security | error |
+| AL603 | ApexInsecureEndpoint | security | error |
+| AL604 | ApexSuggestUsingNamedCred | security | warning |
+| AL605 | ApexBadCrypto | security | error |
+| AL606 | ApexDangerousMethods | security | error |
+| AL607 | ApexCSRF | security | error |
+
+Known differences from PMD:
+
+- `AvoidLogicInTrigger` flags loops, SOQL/SOSL and DML in a trigger body; delegating to a handler, including inside `if (Trigger.isBefore)`, is allowed.
+- `ApexSOQLInjection` tracks variables within one method; it trusts `String.escapeSingleQuotes`, `final` variables, non-String types (`Id`, `Integer`, ...) and `record.Id`.
+
+The comparison workflow reports the rest, rule by rule.
+
+## Performance and parity
+
+- [`bench.yml`](.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
+- [`compare.yml`](.github/workflows/compare.yml): runs aplint and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3).
+
+## Roadmap
+
+- [ ] More PMD Apex rules: `ApexCRUDViolation`, `ApexOpenRedirect`, `ApexXSSFromURLParam`, `ApexXSSFromEscapeFalse`, `CognitiveComplexity`, `ApexDoc`, `FieldNamingConventions`, ...
+- [ ] `aplint.toml` config file (rule selection, thresholds)
+- [ ] SARIF output for GitHub code scanning
+- [ ] `--fix` for autofixable rules
+- [ ] npm distribution via napi-rs plus a Salesforce CLI plugin wrapper
+- [ ] LSP / VS Code extension
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT

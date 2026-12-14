@@ -1,0 +1,131 @@
+//! End-to-end tests of the library entry points, suppressions and rule selection.
+
+use aplint::{Linter, lint_source, rules};
+
+fn lint_all(src: &str) -> Vec<(&'static str, usize)> {
+    Linter::new(rules::all())
+        .lint("Test.cls", src)
+        .into_iter()
+        .map(|d| (d.code, d.line))
+        .collect()
+}
+
+#[test]
+fn clean_fixture_has_no_findings() {
+    let src = std::fs::read_to_string("tests/fixtures/Clean.cls").unwrap();
+    assert_eq!(lint_all(&src), vec![]);
+}
+
+#[test]
+fn codes_are_unique_and_match_category() {
+    let all = rules::all();
+    let mut codes: Vec<_> = all.iter().map(|r| r.meta().code).collect();
+    codes.dedup();
+    assert_eq!(codes.len(), all.len(), "duplicate rule codes");
+    for r in &all {
+        let m = r.meta();
+        let digit = match m.category {
+            rules::Category::BestPractices => '1',
+            rules::Category::CodeStyle => '2',
+            rules::Category::Design => '3',
+            rules::Category::ErrorProne => '4',
+            rules::Category::Performance => '5',
+            rules::Category::Security => '6',
+        };
+        assert_eq!(
+            m.code.chars().nth(2),
+            Some(digit),
+            "{} is in the wrong range",
+            m.code
+        );
+        assert!(!m.kinds.is_empty(), "{} listens to no node kinds", m.code);
+        assert_eq!(
+            m.pmd_ref(),
+            format!("category/apex/{}.xml/{}", m.category, m.name)
+        );
+    }
+}
+
+#[test]
+fn selectors() {
+    let all = rules::all();
+    let pick = |s: &str| -> Vec<&str> {
+        all.iter()
+            .filter(|r| rules::matches(r.meta(), s))
+            .map(|r| r.meta().code)
+            .collect()
+    };
+    assert_eq!(pick("AL401"), vec!["AL401"]);
+    assert_eq!(pick("emptycatchblock"), vec!["AL401"]);
+    assert!(pick("AL4").iter().all(|c| c.starts_with("AL4")));
+    assert!(pick("AL4").len() > 1);
+    assert!(pick("security").iter().all(|c| c.starts_with("AL6")));
+    assert_eq!(pick("all").len(), all.len());
+    assert!(pick("nope").is_empty());
+}
+
+const EMPTY_CATCH: &str = "try { x(); } catch (Exception e) { }";
+
+#[test]
+fn suppress_next_line_comment() {
+    let src = format!(
+        "public with sharing class Foo {{ void m() {{\n// aplint-disable-next-line AL401\n{EMPTY_CATCH}\n// aplint-disable-next-line EmptyCatchBlock\n{EMPTY_CATCH}\n// aplint-disable-next-line AL999\n{EMPTY_CATCH}\n// aplint-disable-next-line\n{EMPTY_CATCH}\n}} }}"
+    );
+    let rule = rules::all()
+        .into_iter()
+        .filter(|r| r.meta().code == "AL401")
+        .collect::<Vec<_>>();
+    let got: Vec<usize> = lint_source("Foo.cls", &src, &rule)
+        .into_iter()
+        .map(|d| d.line)
+        .collect();
+    assert_eq!(got, vec![7]);
+}
+
+#[test]
+fn suppress_nopmd() {
+    let src =
+        format!("public class Foo {{ void m() {{\n{EMPTY_CATCH} // NOPMD\n{EMPTY_CATCH}\n}} }}");
+    let got: Vec<_> = lint_all(&src)
+        .into_iter()
+        .filter(|(c, _)| *c == "AL401")
+        .collect();
+    assert_eq!(got, vec![("AL401", 3)]);
+}
+
+#[test]
+fn suppress_warnings_annotation() {
+    let src = format!(
+        "public class Foo {{
+  @SuppressWarnings('PMD.EmptyCatchBlock')
+  void a() {{ {EMPTY_CATCH} }}
+  @SuppressWarnings('PMD.AvoidDebugStatements, PMD.EmptyCatchBlock')
+  void b() {{ {EMPTY_CATCH} }}
+  @SuppressWarnings('PMD')
+  void c() {{ {EMPTY_CATCH} }}
+  @SuppressWarnings('aplint:AL401')
+  void d() {{ {EMPTY_CATCH} }}
+  @SuppressWarnings('PMD.AvoidDebugStatements')
+  void e() {{ {EMPTY_CATCH} }}
+}}"
+    );
+    let got: Vec<_> = lint_all(&src)
+        .into_iter()
+        .filter(|(c, _)| *c == "AL401")
+        .collect();
+    assert_eq!(got, vec![("AL401", 11)]);
+}
+
+#[test]
+fn class_level_suppression_covers_members() {
+    let src = format!(
+        "@SuppressWarnings('PMD')\npublic class Foo {{ void m() {{ {EMPTY_CATCH} System.debug('x'); }} }}"
+    );
+    assert_eq!(lint_all(&src), vec![]);
+}
+
+#[test]
+fn syntax_errors_do_not_panic() {
+    let _ = lint_all("public class { void ( { try catch");
+    let _ = lint_all("");
+}

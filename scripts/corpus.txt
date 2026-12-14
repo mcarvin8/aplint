@@ -1,0 +1,5 @@
+# Open-source Apex projects used to compare aplint with PMD: <name> <github owner/repo>
+apex-recipes trailheadapps/apex-recipes
+NebulaLogger jongpie/NebulaLogger
+fflib-apex-common apex-enterprise-patterns/fflib-apex-common
+NPSP SalesforceFoundation/NPSP

@@ -1,0 +1,98 @@
+name: Compare with PMD
+
+# Runs aplint and PMD side by side on real open-source Apex code and reports:
+#
+#   - speed: hyperfine wall time (mean ± stddev) and max RSS for each tool,
+#     with PMD restricted to the same rules aplint implements
+#     (`aplint rules --format pmd-ruleset`), so the comparison is like for like.
+#   - parity: per rule, how many findings both tools report on the same
+#     file+line, and how many only one of them reports (scripts/parity.py).
+#
+# Everything is in scripts/compare.sh, which also runs locally (needs Java 17+,
+# hyperfine, python3 and git). Results go to the job summary and an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pmd_version:
+        description: PMD version (e.g. 7.20.0), or "latest"
+        type: string
+        default: latest
+      runs:
+        description: hyperfine runs per tool and corpus
+        type: string
+        default: '5'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'Cargo.lock'
+      - '.github/workflows/compare.yml'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/compare.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compare-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: aplint vs PMD
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - name: Setup Java (for PMD)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install hyperfine
+        uses: taiki-e/install-action@v2
+        with:
+          tool: hyperfine
+
+      - name: Build aplint
+        run: cargo build --release --locked
+
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PMD_VERSION: ${{ inputs.pmd_version || 'latest' }}
+          RUNS: ${{ inputs.runs || '5' }}
+          OUT: ${{ runner.temp }}/compare-out
+          WORK: ${{ runner.temp }}/compare-work
+        run: |
+          scripts/compare.sh
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compare-pmd
+          path: ${{ runner.temp }}/compare-out/
+          retention-days: 30
+          if-no-files-found: warn
