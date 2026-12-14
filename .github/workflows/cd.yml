@@ -34,8 +34,10 @@ jobs:
           # Static builds for Alpine and other musl distros.
           - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
+          # Built with `cross`, whose images are x86_64-only, so this one
+          # cross-compiles on an x64 runner.
           - target: aarch64-unknown-linux-musl
-            os: ubuntu-24.04-arm
+            os: ubuntu-latest
 
     steps:
       - name: Checkout repository

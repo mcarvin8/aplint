@@ -83,6 +83,23 @@ def count_files(root):
     )
 
 
+def timing(result):
+    """(mean, stddev) wall time in seconds from a hyperfine result, for both
+    the 1.x export (`mean`, `stddev`) and the 2.x one (`measurements`)."""
+    if "mean" in result:
+        return result["mean"], result.get("stddev") or 0.0
+    values = [
+        m["time_wall_clock"]["value"]
+        for m in result.get("measurements", [])
+        if "time_wall_clock" in m
+    ]
+    if not values:
+        return None
+    mean = sum(values) / len(values)
+    var = sum((v - mean) ** 2 for v in values) / (len(values) - 1) if len(values) > 1 else 0.0
+    return mean, var**0.5
+
+
 def read_text(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -111,17 +128,19 @@ def main():
     for name in names:
         root = f"{corpus_dir}/{name}"
         hf = load(f"{out}/{name}.hyperfine.json", {"results": []})
-        t = {r["command"]: r for r in hf["results"]}
+        t = {r.get("name") or r["command"]: timing(r) for r in hf["results"]}
 
         def fmt(r):
-            return f"{r['mean']:.2f} s ± {r['stddev'] or 0:.2f}" if r else "n/a"
+            return f"{r[0]:.2f} s ± {r[1]:.2f}" if r else "n/a"
 
         a, p = t.get("aplint"), t.get("pmd")
-        speedup = f"{p['mean'] / a['mean']:.0f}×" if a and p and a["mean"] else "n/a"
+        speedup = f"{p[0] / a[0]:.0f}×" if a and p and a[0] else "n/a"
 
         def rss(tool):
-            v = read_text(f"{out}/{name}.{tool}.rss")
-            return f"{int(v) / 1024:.0f} MiB" if v and v.isdigit() else "n/a"
+            # GNU time may write "Command exited with non-zero status N" first.
+            v = (read_text(f"{out}/{name}.{tool}.rss") or "").splitlines()
+            v = v[-1].strip() if v else ""
+            return f"{int(v) / 1024:.0f} MiB" if v.isdigit() else "n/a"
 
         repo, sha = shas.get(name, (name, "?"))
         print(f"| [{name}](https://github.com/{repo}/tree/{sha}) | {count_files(root)} | {fmt(a)} | {fmt(p)} "

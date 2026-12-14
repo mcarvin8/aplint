@@ -69,6 +69,13 @@ for name in "${NAMES[@]}"; do
   # Findings (one untimed run each).
   $(aplint_cmd "$dir") > "$OUT/$name.aplint.json"
   $(pmd_cmd "$dir" "$OUT/$name.pmd.json") 2> "$OUT/$name.pmd.log" || true
+  # PMD reports a bad ruleset as "[ERROR] ... Found no violations." and an
+  # empty report; fail instead of publishing a comparison against nothing.
+  if grep -q '^\[ERROR\]' "$OUT/$name.pmd.log"; then
+    cat "$OUT/$name.pmd.log" >&2
+    echo "PMD failed on $name; see above" >&2
+    exit 1
+  fi
 
   # Wall time. --shell=none runs each tool directly (no shell startup in the
   # timing); --output=null discards stdout without shell redirection.
