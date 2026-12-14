@@ -24,11 +24,7 @@ pub fn to_sarif(diags: &[Diagnostic], rules: &[&dyn Rule]) -> Value {
                 "id": m.code,
                 "name": m.name,
                 "shortDescription": { "text": m.description },
-                "helpUri": format!(
-                    "https://docs.pmd-code.org/latest/pmd_rules_apex_{}.html#{}",
-                    m.category,
-                    m.name.to_ascii_lowercase()
-                ),
+                "helpUri": m.help_url(),
                 "defaultConfiguration": { "level": level(m.severity) },
                 "properties": { "tags": [m.category.as_str()] },
             })

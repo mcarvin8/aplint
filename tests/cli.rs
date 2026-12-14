@@ -31,6 +31,7 @@ fn codes_are_unique_and_match_category() {
             rules::Category::ErrorProne => '4',
             rules::Category::Performance => '5',
             rules::Category::Security => '6',
+            rules::Category::Flow => '7',
         };
         assert_eq!(
             m.code.chars().nth(2),
@@ -38,11 +39,16 @@ fn codes_are_unique_and_match_category() {
             "{} is in the wrong range",
             m.code
         );
-        assert!(!m.kinds.is_empty(), "{} listens to no node kinds", m.code);
-        assert_eq!(
-            m.pmd_ref(),
-            format!("category/apex/{}.xml/{}", m.category, m.name)
-        );
+        if m.is_flow() {
+            assert!(m.kinds.is_empty(), "flow rule {} lists node kinds", m.code);
+            assert_eq!(m.pmd_ref(), None);
+        } else {
+            assert!(!m.kinds.is_empty(), "{} listens to no node kinds", m.code);
+            assert_eq!(
+                m.pmd_ref(),
+                Some(format!("category/apex/{}.xml/{}", m.category, m.name))
+            );
+        }
     }
 }
 
@@ -62,6 +68,36 @@ fn selectors() {
     assert!(pick("security").iter().all(|c| c.starts_with("AL6")));
     assert_eq!(pick("all").len(), all.len());
     assert!(pick("nope").is_empty());
+    assert!(pick("flow").iter().all(|c| c.starts_with("AL7")));
+    // Lightning Flow Scanner's names and ids select the same rules.
+    assert_eq!(pick("MissingFaultPath"), vec!["AL706"]);
+    assert_eq!(pick("missing-fault-path"), vec!["AL706"]);
+    assert_eq!(pick("hardcodedid"), vec!["AL704"]);
+}
+
+const FLOW: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <loops>
+        <name>L</name>
+    </loops>
+</Flow>
+"#;
+
+#[test]
+fn flows_get_flow_rules_only() {
+    let got: Vec<(&str, usize)> = Linter::new(rules::all())
+        .lint("force-app/flows/F.flow-meta.xml", FLOW)
+        .into_iter()
+        .map(|d| (d.code, d.line))
+        .collect();
+    assert_eq!(got, vec![("AL705", 2), ("AL705", 3), ("AL707", 3)]);
+    // Apex rules see no flows, flow rules no Apex, and broken XML is skipped.
+    assert_eq!(lint_all(FLOW), vec![]);
+    assert!(
+        Linter::new(rules::all())
+            .lint("F.flow", "<Flow>")
+            .is_empty()
+    );
 }
 
 const EMPTY_CATCH: &str = "try { x(); } catch (Exception e) { }";
@@ -223,7 +259,8 @@ fn rules_exist_in_pmd() {
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .filter_map(|l| l.split_once(' '))
         .collect();
-    for r in rules::all() {
+    // Flow rules are named after Code Analyzer's Flow Scanner, not PMD.
+    for r in rules::all().into_iter().filter(|r| !r.meta().is_flow()) {
         let m = r.meta();
         assert!(
             known.contains(&(m.category.as_str(), m.name)),

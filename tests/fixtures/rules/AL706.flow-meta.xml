@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <recordUpdates> <!-- expect: AL706 -->
+        <name>Update_Account</name>
+    </recordUpdates>
+    <recordCreates>
+        <name>Create_Task</name>
+        <faultConnector>
+            <targetReference>Log_Error</targetReference>
+        </faultConnector>
+    </recordCreates>
+    <actionCalls> <!-- expect: AL706 -->
+        <name>Send_Email</name>
+    </actionCalls>
+    <subflows> <!-- expect: AL706 -->
+        <name>Child</name>
+        <connector>
+            <faultConnector />
+        </connector>
+    </subflows>
+    <recordDeletes> <!-- expect: AL706 -->
+        <name>Delete_Old</name>
+    </recordDeletes>
+    <recordLookups>
+        <name>Get_Account</name>
+    </recordLookups>
+</Flow>

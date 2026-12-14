@@ -1,10 +1,11 @@
 //! Fixture tests for every rule.
 //!
 //! Each file in `tests/fixtures/rules/` is named after the rule it tests
-//! (`AL401.cls`, or `AL401_<variant>.cls`) and is linted with that rule only.
-//! Lines that should produce a finding end with `// expect: AL401` (repeat the
-//! code, comma-separated, for several findings on one line). The test fails on
-//! any missing or unexpected finding.
+//! (`AL401.cls`, or `AL401_<variant>.cls`; flows are `AL7xx.flow-meta.xml`) and
+//! is linted with that rule only. Lines that should produce a finding contain
+//! `expect: AL401` (`// expect: AL401` in Apex, `<!-- expect: AL701 -->` in a
+//! flow; repeat the code, comma-separated, for several findings on one line).
+//! The test fails on any missing or unexpected finding.
 
 use aplint::{Linter, rules};
 use std::fs;
@@ -14,6 +15,7 @@ fn expected(src: &str, code: &str) -> Vec<usize> {
     let mut out = Vec::new();
     for (i, line) in src.lines().enumerate() {
         if let Some((_, rest)) = line.split_once("expect:") {
+            let rest = rest.split("-->").next().unwrap();
             for c in rest.split(',').map(str::trim) {
                 if c == code {
                     out.push(i + 1);
@@ -38,8 +40,8 @@ fn rule_fixtures() {
         .collect();
     entries.sort();
     for path in entries {
-        let stem = path.file_stem().unwrap().to_str().unwrap();
-        let code = stem.split('_').next().unwrap();
+        let file = path.file_name().unwrap().to_str().unwrap();
+        let code = file.split(['_', '.']).next().unwrap();
         let rule = all
             .iter()
             .find(|r| r.meta().code == code)
@@ -50,7 +52,7 @@ fn rule_fixtures() {
             tested.insert(code.to_string());
         }
         let got: Vec<usize> = Linter::new(vec![*rule])
-            .lint(stem, &src)
+            .lint(file, &src)
             .into_iter()
             .map(|d| d.line)
             .collect();

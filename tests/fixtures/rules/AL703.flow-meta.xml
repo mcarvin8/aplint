@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <assignments> <!-- expect: AL703 -->
+        <name>Copy_1_of_Set_Status</name>
+        <label>Set Status</label>
+    </assignments>
+    <assignments> <!-- expect: AL703 -->
+        <name>Set_Owner</name>
+        <label>Copy 2 of Set Owner</label>
+    </assignments>
+    <assignments>
+        <name>Set_Copy_1_of_Name</name>
+        <label>Copy of Set Name</label>
+    </assignments>
+    <decisions>
+        <name>Copy_1_of_2</name>
+        <label>Check</label>
+        <rules> <!-- expect: AL703 -->
+            <name>Copy_3_of_Outcome</name>
+            <label>Outcome</label>
+        </rules>
+    </decisions>
+    <processMetadataValues>
+        <name>Copy_1_of_Meta</name>
+    </processMetadataValues>
+</Flow>

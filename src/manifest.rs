@@ -1,9 +1,9 @@
-//! Scoping a run to the Apex classes and triggers in a `package.xml` manifest,
-//! such as one sfdx-git-delta writes for a pull request.
+//! Scoping a run to the Apex classes, triggers and flows in a `package.xml`
+//! manifest, such as one sfdx-git-delta writes for a pull request.
 //!
-//! Only `ApexClass` and `ApexTrigger` members matter: a member matches a
-//! `.cls` or `.trigger` file with the same name (case-insensitive, like Apex),
-//! and `*` matches every file of that type.
+//! Only `ApexClass`, `ApexTrigger` and `Flow` members matter: a member matches
+//! a `.cls`, `.trigger` or `.flow-meta.xml` (`.flow`) file with the same name
+//! (case-insensitive, like Apex), and `*` matches every file of that type.
 
 use anyhow::{Context, Result, bail};
 use std::collections::{HashMap, HashSet};
@@ -24,11 +24,28 @@ impl Members {
     }
 }
 
-/// The Apex members of one or more manifests.
+/// Metadata types the manifest is read for, in `Manifest::members` order.
+const TYPES: [&str; 3] = ["ApexClass", "ApexTrigger", "Flow"];
+
+/// The index in [`TYPES`] of the file at `path`, and its member name.
+fn member(path: &Path) -> Option<(usize, &str)> {
+    let file = path.file_name()?.to_str()?;
+    if let Some(name) = crate::flow::flow_name(file) {
+        return Some((2, name));
+    }
+    let stem = path.file_stem()?.to_str()?;
+    match path.extension()?.to_str()? {
+        "cls" => Some((0, stem)),
+        "trigger" => Some((1, stem)),
+        _ => None,
+    }
+}
+
+/// The Apex and flow members of one or more manifests.
 #[derive(Debug, Default, Clone)]
 pub struct Manifest {
-    classes: Members,
-    triggers: Members,
+    /// One per [`TYPES`] entry.
+    members: [Members; 3],
 }
 
 impl Manifest {
@@ -75,11 +92,13 @@ impl Manifest {
             .children()
             .filter(|c| c.is_element() && c.tag_name().name() == "types")
         {
-            let members = match children(types, "name").first() {
-                Some(&"ApexClass") => &mut self.classes,
-                Some(&"ApexTrigger") => &mut self.triggers,
-                _ => continue,
+            let Some(i) = children(types, "name")
+                .first()
+                .and_then(|n| TYPES.iter().position(|t| t == n))
+            else {
+                continue;
             };
+            let members = &mut self.members[i];
             for name in children(types, "members") {
                 if name == "*" {
                     members.all = true;
@@ -93,53 +112,31 @@ impl Manifest {
     }
 
     fn merge(&mut self, other: Manifest) {
-        for (mine, theirs) in [
-            (&mut self.classes, other.classes),
-            (&mut self.triggers, other.triggers),
-        ] {
+        for (mine, theirs) in self.members.iter_mut().zip(other.members) {
             mine.all |= theirs.all;
             mine.names.extend(theirs.names);
         }
     }
 
-    /// True if the manifest lists no Apex classes or triggers.
+    /// True if the manifest lists no Apex classes, triggers or flows.
     pub fn is_empty(&self) -> bool {
-        [&self.classes, &self.triggers]
-            .iter()
-            .all(|m| !m.all && m.names.is_empty())
+        self.members.iter().all(|m| !m.all && m.names.is_empty())
     }
 
-    /// True if the file at `path` is a class or trigger the manifest lists.
+    /// True if the file at `path` is a class, trigger or flow the manifest
+    /// lists.
     pub fn includes(&self, path: &Path) -> bool {
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-            return false;
-        };
-        match path.extension().and_then(|e| e.to_str()) {
-            Some("cls") => self.classes.matches(stem),
-            Some("trigger") => self.triggers.matches(stem),
-            _ => false,
-        }
+        member(path).is_some_and(|(i, name)| self.members[i].matches(name))
     }
 
     /// Named members with no file among `files`, as `ApexClass Foo`, sorted.
     pub fn missing(&self, files: &[impl AsRef<Path>]) -> Vec<String> {
-        let mut found: [HashSet<String>; 2] = Default::default();
-        for f in files {
-            let f = f.as_ref();
-            let i = match f.extension().and_then(|e| e.to_str()) {
-                Some("cls") => 0,
-                Some("trigger") => 1,
-                _ => continue,
-            };
-            if let Some(stem) = f.file_stem().and_then(|s| s.to_str()) {
-                found[i].insert(stem.to_ascii_lowercase());
-            }
+        let mut found: [HashSet<String>; 3] = Default::default();
+        for (i, name) in files.iter().filter_map(|f| member(f.as_ref())) {
+            found[i].insert(name.to_ascii_lowercase());
         }
         let mut out = vec![];
-        for (members, kind, found) in [
-            (&self.classes, "ApexClass", &found[0]),
-            (&self.triggers, "ApexTrigger", &found[1]),
-        ] {
+        for ((members, kind), found) in self.members.iter().zip(TYPES).zip(&found) {
             let mut names: Vec<&String> = members
                 .names
                 .iter()
@@ -173,6 +170,11 @@ mod tests {
         <members>Bar</members>
         <name>ApexPage</name>
     </types>
+    <types>
+        <members>Order_Flow</members>
+        <members>Other_Flow</members>
+        <name>Flow</name>
+    </types>
     <version>62.0</version>
 </Package>"#;
 
@@ -189,14 +191,23 @@ mod tests {
         assert!(m.includes(Path::new("AnyTrigger.trigger")));
         assert!(!m.includes(Path::new("AccountService.cls-meta.xml")));
         assert!(!m.includes(Path::new("AccountService")));
+        assert!(m.includes(Path::new("flows/order_flow.flow-meta.xml")));
+        assert!(m.includes(Path::new("flows/Order_Flow.flow")));
+        assert!(!m.includes(Path::new("flows/Order_Flow.cls")));
+        assert!(!m.includes(Path::new("flows/Third.flow-meta.xml")));
     }
 
     #[test]
     fn reports_missing_members() {
         let m = Manifest::parse(XML).unwrap();
         assert_eq!(
-            m.missing(&[Path::new("a/ACCOUNTSERVICE.cls"), Path::new("t.trigger")]),
-            vec!["ApexClass Foo_Test"]
+            m.missing(&[
+                Path::new("a/ACCOUNTSERVICE.cls"),
+                Path::new("t.trigger"),
+                Path::new("f/Order_Flow.flow-meta.xml"),
+                Path::new("Other_Flow.cls"),
+            ]),
+            vec!["ApexClass Foo_Test", "Flow Other_Flow"]
         );
     }
 

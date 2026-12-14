@@ -67,3 +67,17 @@ metadata:
       cursors with `TreeCursor::reset`.
     - A cheap text check on the source (for `[`, a method name or
       `SuppressWarnings`) can skip a file before any tree walk.
+
+## Flow rules (`AL7xx`)
+
+Flow rules mirror Code Analyzer's Flow Scanner rules (Python, in
+`@salesforce/code-analyzer-flow-engine`, `FlowScanner/queries/`) by name and
+severity (Critical/High error, Moderate warning, Low info). Their code and
+Lightning Flow Scanner aliases are in `ALIASES` in `src/rules/flow/mod.rs`.
+They use `category: Category::Flow` and `kinds: &[]`, implement
+`check_flow(&self, ctx: &mut FlowCtx)` instead of `check`, and use the helpers
+in `src/flow.rs` (`children`, `child`, `descendants`, `named_elements`, ...),
+which mirror Flow Scanner's `parse_utils` (direct children vs. descendants
+matters). Fixtures are `tests/fixtures/rules/AL7xx.flow-meta.xml` with
+`<!-- expect: AL7xx -->` on the reported element's start-tag line, and the
+README's flow rules table lists them.

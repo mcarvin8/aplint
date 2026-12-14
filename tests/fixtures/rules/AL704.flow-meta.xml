@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <recordLookups>
+        <name>Get_Account</name>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>0015g00000ABCDE</stringValue> <!-- expect: AL704 -->
+            </value>
+        </filters>
+        <filters>
+            <field>OwnerId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>005000000000001AAA</stringValue> <!-- expect: AL704 -->
+            </value>
+        </filters>
+    </recordLookups>
+    <variables>
+        <name>Not_Ids</name>
+        <value>
+            <stringValue>005000000000001ZZZ</stringValue>
+        </value>
+        <value>
+            <stringValue>Account_Name_1</stringValue>
+        </value>
+        <value>
+            <stringValue>abcdefghijklmno</stringValue>
+        </value>
+    </variables>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>0015g00000ABCDE</stringValue>
+        </value>
+    </processMetadataValues>
+</Flow>

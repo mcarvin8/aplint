@@ -5,11 +5,12 @@
 [![codecov](https://codecov.io/gh/mcarvin8/aplint/graph/badge.svg)](https://codecov.io/gh/mcarvin8/aplint)
 [![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/mcarvin8/aplint)
 
-An extremely fast Salesforce Apex linter, written in Rust.
+An extremely fast Salesforce Apex and Flow linter, written in Rust.
 
 - **No Java.** A single native binary. No JDK, PMD install or Code Analyzer setup.
 - **Fast.** Parses with [tree-sitter-sfapex](https://github.com/aheber/tree-sitter-sfapex), walks each tree once for all rules, and lints files in parallel. It checks ~1,500 classes from apex-recipes, NebulaLogger, fflib-apex-common and NPSP in about 1.4 s.
 - **PMD-compatible.** Every rule has the same name as the PMD Apex rule it mirrors, and PMD's `@SuppressWarnings('PMD.<Rule>')` and `// NOPMD` suppressions work unchanged. The [Compare with PMD](.github/workflows/compare.yml) workflow measures speed and per-rule parity against PMD on real projects.
+- **Flows too.** Flow rules are named after [Code Analyzer's Flow Scanner](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html) rules, and [Lightning Flow Scanner](https://github.com/Flow-Scanner/lightning-flow-scanner) rule names select the matching rule.
 
 ## Installation
 
@@ -22,7 +23,8 @@ Prebuilt binaries for macOS, Linux and Windows are attached to each [GitHub rele
 ## Usage
 
 ```sh
-aplint check force-app                 # lint all .cls / .trigger files (respects .gitignore)
+aplint check force-app                 # lint all .cls / .trigger / .flow-meta.xml files (respects .gitignore)
+aplint check . --select flow           # only flow rules
 aplint check . --select security       # a category
 aplint check . --select AL5,AL401      # a code prefix and a single rule
 aplint check . --ignore AvoidDebugStatements
@@ -30,25 +32,25 @@ aplint check . --format json           # machine-readable output
 aplint check . --format github         # GitHub Actions annotations
 aplint check . --format sarif          # SARIF 2.1.0, for GitHub code scanning
 aplint check . --stats                 # timing
-aplint check force-app --manifest package.xml  # only the classes and triggers in a manifest
+aplint check force-app --manifest package.xml  # only the classes, triggers and flows in a manifest
 aplint rules                           # list rules
 aplint rules --format pmd-ruleset      # the equivalent PMD ruleset XML
 ```
 
-Selectors (`--select`, `--ignore`) accept a rule code (`AL401`), a code prefix (`AL4`), a rule name (`EmptyCatchBlock`), a category (`errorprone`) or `ALL`.
+Selectors (`--select`, `--ignore`) accept a rule code (`AL401`), a code prefix (`AL4`), a rule name (`EmptyCatchBlock`, or for flow rules a Lightning Flow Scanner name such as `MissingFaultPath` or `missing-fault-path`), a category (`errorprone`) or `ALL`.
 
 The exit code is `1` when any issue is found (`--exit-zero` turns that off), so you can use it directly as a CI gate.
 
 ### Linting only what a pull request changes
 
-`--manifest` limits a run to the `ApexClass` and `ApexTrigger` members of a `package.xml` (`*` means all of that type; other metadata types are ignored). Repeat it to combine manifests. With [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta), a pull request's checks can lint just the classes and triggers it changes:
+`--manifest` limits a run to the `ApexClass`, `ApexTrigger` and `Flow` members of a `package.xml` (`*` means all of that type; other metadata types are ignored). Repeat it to combine manifests. With [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta), a pull request's checks can lint just the classes, triggers and flows it changes:
 
 ```sh
 sf sgd source delta --from origin/main --to HEAD --output-dir changes
 aplint check force-app --manifest changes/package/package.xml
 ```
 
-Pass the deployment manifest, not `destructiveChanges.xml`: deleted files have nothing to lint. A manifest with no Apex members lints nothing and exits `0`, so a pull request that changes no Apex passes. A member with no matching file under the given paths prints a warning, not an error.
+Pass the deployment manifest, not `destructiveChanges.xml`: deleted files have nothing to lint. A manifest with no Apex or Flow members lints nothing and exits `0`, so a pull request that changes no Apex passes. A member with no matching file under the given paths prints a warning, not an error.
 
 ### GitHub code scanning
 
@@ -71,7 +73,7 @@ steps:
       category: aplint
 ```
 
-Run aplint from the repository root so file paths in the SARIF log are relative to it. Each rule links to PMD's documentation for the rule.
+Run aplint from the repository root so file paths in the SARIF log are relative to it. Each rule links to PMD's documentation for the rule (flow rules to Code Analyzer's).
 
 ### Configuration
 
@@ -138,7 +140,7 @@ System.debug('x'); // NOPMD
 
 ## Rules
 
-Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security. Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
+Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security. `AL7xx` are [flow rules](#flow-rules). Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
 
 | Code | Rule (= PMD rule) | Category | Severity |
 |------|-------------------|----------|----------|
@@ -196,6 +198,23 @@ Known differences from PMD:
 
 The comparison workflow reports the rest, rule by rule.
 
+### Flow rules
+
+Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API format). Each has the name of the Code Analyzer Flow Scanner rule it mirrors and Code Analyzer's severity (Critical and High are errors, Moderate warnings, Low info). Lightning Flow Scanner's names and ids for the same check select it too.
+
+| Code | Rule (= Code Analyzer rule) | Lightning Flow Scanner | Severity |
+|------|-----------------------------|------------------------|----------|
+| AL703 | DefaultCopy | CopyAPIName (`unclear-api-naming`) | warning |
+| AL704 | HardcodedId | HardcodedId (`hardcoded-id`) | warning |
+| AL705 | MissingDescription | FlowDescription (`missing-flow-description`), MissingMetadataDescription (`missing-metadata-description`) | info |
+| AL706 | MissingFaultHandler | MissingFaultPath (`missing-fault-path`) | error |
+| AL707 | MissingNextValueConnector | | error |
+| AL712 | TriggerEntryCriteria | MissingFilterRecordTrigger (`missing-record-trigger-filter`) | error |
+
+The remaining Code Analyzer flow rules have their codes reserved: AL701 `CyclicSubflow`, AL702 `DbInLoop`, AL708 `PreventPassingUserDataIntoElementWithSharing`, AL709 `PreventPassingUserDataIntoElementWithoutSharing`, AL710 `SameRecordUpdate`, AL711 `TriggerCallout`, AL713 `TriggerWaitEvent`, AL714 `UnreachableElement`, AL715 `UnusedResource`.
+
+Findings are reported at the element's start tag, with its real column; Code Analyzer always reports column 1. Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in `aplint.toml`.
+
 ## Performance and parity
 
 - [`bench.yml`](.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
@@ -206,6 +225,7 @@ The comparison workflow reports the rest, rule by rule.
 - [ ] More PMD Apex rules: `ApexOpenRedirect`, `ApexXSSFromURLParam`, `ApexXSSFromEscapeFalse`, `ApexDoc`, `FieldNamingConventions`, ...
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [x] SARIF output for GitHub code scanning
+- [ ] More flow rules: the rest of Code Analyzer's Flow Scanner rules (control-flow and cross-flow checks), then Lightning Flow Scanner's
 - [x] Scope a run to the Apex classes and triggers listed in a `package.xml` manifest (for example one generated by sfdx-git-delta), for PR-focused scans
 - [ ] Performance comparison with PMD in this README (honest, including any rule or project where aplint is slower), from the `compare.yml` results on `main`
 - [ ] `--fix` for autofixable rules

@@ -53,6 +53,64 @@ fn generate_class(methods: usize) -> String {
     s
 }
 
+/// A flow with `elements` groups of the elements flow rules look at: record
+/// updates, loops, decisions with rules, and variables with string values.
+fn generate_flow(elements: usize) -> String {
+    let mut s = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<Flow xmlns=\"http://soap.sforce.com/2006/04/metadata\">
+",
+    );
+    for i in 0..elements {
+        s.push_str(&format!(
+            r#"    <decisions>
+        <name>Check_{i}</name>
+        <label>Copy {i} of Check</label>
+        <rules>
+            <name>Yes_{i}</name>
+            <conditions>
+                <leftValueReference>var_{i}</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>001000000000{i:03}</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Loop_{i}</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+    <loops>
+        <name>Loop_{i}</name>
+        <description>Loop {i}</description>
+        <nextValueConnector>
+            <targetReference>Update_{i}</targetReference>
+        </nextValueConnector>
+    </loops>
+    <recordUpdates>
+        <name>Update_{i}</name>
+        <inputReference>var_{i}</inputReference>
+    </recordUpdates>
+    <variables>
+        <name>var_{i}</name>
+        <dataType>String</dataType>
+        <value>
+            <stringValue>value {i}</stringValue>
+        </value>
+    </variables>
+"#
+        ));
+    }
+    s.push_str(
+        "    <start>
+        <recordTriggerType>Update</recordTriggerType>
+    </start>
+</Flow>
+",
+    );
+    s
+}
+
 fn bench_parse(c: &mut Criterion) {
     let mut g = c.benchmark_group("parse");
     for n in SIZES {
@@ -82,7 +140,11 @@ fn bench_lint(c: &mut Criterion) {
 fn bench_categories(c: &mut Criterion) {
     let src = generate_class(SIZES[0]);
     let mut g = c.benchmark_group("lint_category");
-    for cat in rules::Category::ALL {
+    // Flow rules have their own bench.
+    for cat in rules::Category::ALL
+        .into_iter()
+        .filter(|c| *c != rules::Category::Flow)
+    {
         let rules: Vec<_> = rules::all()
             .into_iter()
             .filter(|r| r.meta().category == cat)
@@ -95,5 +157,25 @@ fn bench_categories(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, bench_parse, bench_lint, bench_categories);
+/// Flow rules, on generated flows.
+fn bench_flow(c: &mut Criterion) {
+    let linter = Linter::new(rules::all());
+    let mut g = c.benchmark_group("lint_flow");
+    for n in SIZES {
+        let src = generate_flow(n);
+        g.throughput(Throughput::Bytes(src.len() as u64));
+        g.bench_with_input(BenchmarkId::from_parameter(n), &src, |b, src| {
+            b.iter(|| linter.lint("Generated.flow-meta.xml", black_box(src)))
+        });
+    }
+    g.finish();
+}
+
+criterion_group!(
+    benches,
+    bench_parse,
+    bench_lint,
+    bench_categories,
+    bench_flow
+);
 criterion_main!(benches);

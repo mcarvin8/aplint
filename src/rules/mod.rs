@@ -1,9 +1,12 @@
 //! Lint rules, grouped by PMD category (`bestpractices`, `codestyle`, `design`,
-//! `errorprone`, `performance`, `security`). Every rule has the same name as the
-//! PMD Apex rule it mirrors, so results can be checked for parity against PMD.
+//! `errorprone`, `performance`, `security`). Every Apex rule has the same name
+//! as the PMD Apex rule it mirrors, so results can be checked for parity against
+//! PMD. Flow rules (`flow`) are named after Salesforce Code Analyzer's Flow
+//! Scanner rules, with Lightning Flow Scanner's names as aliases.
 //!
 //! Codes encode the category: `AL1xx` best practices, `AL2xx` code style,
-//! `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security.
+//! `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security,
+//! `AL7xx` flow.
 //!
 //! To add a rule: create `src/rules/<category>/<rule_name>.rs`, implement [`Rule`],
 //! register it in that category's `rules()`, and add a fixture under
@@ -20,6 +23,7 @@ mod bestpractices;
 mod codestyle;
 mod design;
 mod errorprone;
+pub(crate) mod flow;
 mod performance;
 mod security;
 
@@ -31,7 +35,8 @@ pub(crate) mod prelude {
     pub use tree_sitter::Node;
 }
 
-/// PMD rule category. The PMD rule reference is `category/apex/<category>.xml/<Name>`.
+/// Rule category: a PMD category for Apex rules (the PMD rule reference is
+/// `category/apex/<category>.xml/<Name>`), or `Flow` for flow rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
     BestPractices,
@@ -40,19 +45,21 @@ pub enum Category {
     ErrorProne,
     Performance,
     Security,
+    Flow,
 }
 
 impl Category {
-    pub const ALL: [Category; 6] = [
+    pub const ALL: [Category; 7] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
         Category::ErrorProne,
         Category::Performance,
         Category::Security,
+        Category::Flow,
     ];
 
-    /// PMD's name for the category (also its ruleset file name).
+    /// The category's name: PMD's (also its ruleset file name), or `flow`.
     pub fn as_str(self) -> &'static str {
         match self {
             Category::BestPractices => "bestpractices",
@@ -61,6 +68,7 @@ impl Category {
             Category::ErrorProne => "errorprone",
             Category::Performance => "performance",
             Category::Security => "security",
+            Category::Flow => "flow",
         }
     }
 }
@@ -76,7 +84,8 @@ impl fmt::Display for Category {
 pub struct Meta {
     /// Stable short code, e.g. `AL401`.
     pub code: &'static str,
-    /// Rule name; identical to the PMD rule name.
+    /// Rule name; identical to the PMD rule name (or, for flow rules, the
+    /// Code Analyzer Flow Scanner rule name).
     pub name: &'static str,
     pub category: Category,
     pub severity: Severity,
@@ -87,9 +96,35 @@ pub struct Meta {
 }
 
 impl Meta {
-    /// The PMD rule reference, usable in a PMD ruleset XML file.
-    pub fn pmd_ref(&self) -> String {
-        format!("category/apex/{}.xml/{}", self.category, self.name)
+    /// True for rules that check flows rather than Apex.
+    pub fn is_flow(&self) -> bool {
+        self.category == Category::Flow
+    }
+
+    /// The PMD rule reference, usable in a PMD ruleset XML file (Apex rules
+    /// only).
+    pub fn pmd_ref(&self) -> Option<String> {
+        (!self.is_flow()).then(|| format!("category/apex/{}.xml/{}", self.category, self.name))
+    }
+
+    /// Other names that select the rule: Lightning Flow Scanner's rule names
+    /// and ids for flow rules.
+    pub fn aliases(&self) -> &'static [&'static str] {
+        flow::aliases(self.code)
+    }
+
+    /// Documentation for the rule.
+    pub fn help_url(&self) -> String {
+        if self.is_flow() {
+            "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html"
+                .to_string()
+        } else {
+            format!(
+                "https://docs.pmd-code.org/latest/pmd_rules_apex_{}.html#{}",
+                self.category,
+                self.name.to_ascii_lowercase()
+            )
+        }
     }
 }
 
@@ -97,7 +132,9 @@ pub trait Rule: Sync + Send {
     fn meta(&self) -> &'static Meta;
     /// Called for every node whose kind is listed in `meta().kinds`,
     /// during a single traversal of the tree shared by all rules.
-    fn check<'t>(&self, node: Node<'t>, ctx: &mut Ctx<'_, 't>);
+    fn check<'t>(&self, _node: Node<'t>, _ctx: &mut Ctx<'_, 't>) {}
+    /// Called once per flow file, for flow rules.
+    fn check_flow(&self, _ctx: &mut crate::flow::FlowCtx) {}
 }
 
 /// A finding produced by a rule, before it is tied to a file path.
@@ -169,16 +206,19 @@ pub fn all() -> Vec<&'static dyn Rule> {
     v.extend(errorprone::rules());
     v.extend(performance::rules());
     v.extend(security::rules());
+    v.extend(flow::rules());
     v.sort_by_key(|r| r.meta().code);
     v
 }
 
 /// True if `selector` picks `meta`. A selector is a rule code (`AL401`), a code
-/// prefix (`AL4`), a rule name (`EmptyCatchBlock`), a category (`security`) or `ALL`.
+/// prefix (`AL4`), a rule name (`EmptyCatchBlock`) or alias, a category
+/// (`security`) or `ALL`.
 pub fn matches(meta: &Meta, selector: &str) -> bool {
     let s = selector.trim();
     s.eq_ignore_ascii_case("all")
         || s.eq_ignore_ascii_case(meta.name)
+        || meta.aliases().iter().any(|a| s.eq_ignore_ascii_case(a))
         || s.eq_ignore_ascii_case(meta.category.as_str())
         || (s.len() >= 2
             && s[..2].eq_ignore_ascii_case("AL")

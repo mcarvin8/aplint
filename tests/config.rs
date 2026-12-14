@@ -370,7 +370,10 @@ fn cli_manifest_scopes_the_run() {
     assert!(err.contains("ApexTrigger A is in the manifest"), "{err}");
     let pages = manifest("pages.xml", &[("Home", "ApexPage")]);
     let (err, code) = run_err(&["--manifest", &pages]);
-    assert!(err.contains("lists no Apex classes or triggers"), "{err}");
+    assert!(
+        err.contains("lists no Apex classes, triggers or flows"),
+        "{err}"
+    );
     assert_eq!(code, 0);
 
     // A missing or malformed manifest is an error.

@@ -77,8 +77,9 @@ cargo nextest run --all-features --workspace
 ```
 
 - **Rule fixtures** - `tests/rules.rs` lints each file in
-  `tests/fixtures/rules/` (named `ALxxx.cls` or `ALxxx_<variant>.cls`) with
-  that one rule and checks the findings against `// expect: ALxxx` markers.
+  `tests/fixtures/rules/` (named `ALxxx.cls` or `ALxxx_<variant>.cls`, or
+  `AL7xx.flow-meta.xml` for flow rules) with that one rule and checks the
+  findings against `// expect: ALxxx` (`<!-- expect: AL7xx -->`) markers.
   Every rule needs at least one fixture with an expected finding.
 - **Integration tests** - `tests/cli.rs` covers suppressions, rule selectors,
   rule metadata, and a clean fixture that must produce no findings.
