@@ -167,6 +167,7 @@ Known differences from PMD:
 - `OperationWithLimitsInLoop` also flags `EventBus.publish`, which counts against the DML statement limit.
 - `UnusedLocalVariable` treats a `:name` bind in any string literal in scope as a use, since dynamic SOQL often reaches `Database.query` through `String.format`, `+=` or a query builder. PMD only counts binds in literals passed directly to `Database.query`, `getQueryLocator` or `countQuery`. It also counts `this.name` as using a local `name`; aplint doesn't.
 - `ApexCRUDViolation` does not support PMD's `<operation>AuthMethodPattern` properties for custom authorization methods yet.
+- `ApexBadCrypto` resolves a key or IV variable in scope; PMD matches it by name anywhere in the class, so it also flags a parameter that shares a name with a hardcoded field.
 - `AvoidLogicInTrigger` flags loops, SOQL/SOSL and DML in a trigger body; delegating to a handler, including inside `if (Trigger.isBefore)`, is allowed.
 
 The comparison workflow reports the rest, rule by rule.

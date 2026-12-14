@@ -2,18 +2,18 @@ use crate::rules::prelude::*;
 
 pub struct ApexBadCrypto;
 
-/// `Blob.valueOf('literal')`, directly or through a variable.
-fn hardcoded_blob(e: Node, ctx: &Ctx, depth: u8) -> bool {
+/// Like PMD: a call whose first argument is a string literal
+/// (`Blob.valueOf('...')`, `EncodingUtil.base64Decode('...')`), or a variable
+/// initialized with `Blob.valueOf(...)`. Unlike PMD, which matches variables by
+/// name across the class, the variable is resolved in scope.
+fn hardcoded_blob(e: Node, ctx: &Ctx) -> bool {
     match e.kind() {
-        "method_invocation" => {
-            is_call(e, ctx, "Blob", &["valueOf"])
-                && args(e)
-                    .first()
-                    .is_some_and(|a| a.kind() == "string_literal")
-        }
-        "identifier" if depth < 4 => find_var(e, ctx.text(e), ctx)
+        "method_invocation" => args(e)
+            .first()
+            .is_some_and(|a| a.kind() == "string_literal"),
+        "identifier" => find_var(e, ctx.text(e), ctx)
             .and_then(|v| v.value)
-            .is_some_and(|v| hardcoded_blob(v, ctx, depth + 1)),
+            .is_some_and(|v| is_call(v, ctx, "Blob", &["valueOf"])),
         _ => false,
     }
 }
@@ -45,7 +45,7 @@ impl Rule for ApexBadCrypto {
         };
         let a = args(node);
         for &(i, what) in positions {
-            if a.get(i).is_some_and(|x| hardcoded_blob(*x, ctx, 0)) {
+            if a.get(i).is_some_and(|x| hardcoded_blob(*x, ctx)) {
                 ctx.report(a[i], format!("Hardcoded {what} passed to Crypto.{name}"));
             }
         }
