@@ -9,8 +9,10 @@
 //! a name as written, compared case-sensitively like PMD's hash maps.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use crate::rules::prelude::*;
+use tree_sitter::TreeCursor;
 
 pub struct ApexCRUDViolation;
 
@@ -37,6 +39,15 @@ const METHOD_KINDS: &[&str] = &[
     "static_initializer",
 ];
 
+const SKIP_KINDS: &[&str] = &[
+    "modifiers",
+    "generic_type",
+    "array_type",
+    "scoped_type_identifier",
+    "type_arguments",
+    "string_literal",
+];
+
 /// Defining type id for keys that PMD builds without one (never matches).
 const NO_TYPE: usize = usize::MAX;
 
@@ -56,15 +67,28 @@ impl Rule for ApexCRUDViolation {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        let mut st = State::default();
+        if !may_access_data(ctx.src) {
+            return;
+        }
+        let mut st = State {
+            ix: Index { stack: Vec::new() },
+            cursors: Vec::new(),
+            vars: HashMap::new(),
+            checks: HashMap::new(),
+            esapi: HashMap::new(),
+            methods: HashMap::new(),
+            ctors: HashMap::new(),
+        };
         // An anonymous script: its own methods resolve like a class's.
+        st.ix.push(node);
         st.register_methods(node, ctx);
+        st.ix.pop();
         st.visit_children(node, ctx);
     }
 }
 
-#[derive(Default)]
 struct State<'t> {
+    ix: Index<'t>,
     /// `T:var` -> simple type name.
     vars: HashMap<Key, String>,
     /// `T:Object` -> method names called on its describe result.
@@ -72,15 +96,152 @@ struct State<'t> {
     /// `T:Object` -> operation authorized through ESAPI.
     esapi: HashMap<Key, &'static str>,
     /// `T:name:arity` -> method, constructor (`<init>`) or static block (`<clinit>`).
-    methods: HashMap<(usize, String, usize), Node<'t>>,
+    methods: HashMap<(usize, String, usize), (Node<'t>, usize)>,
+    /// The constructors and static blocks among `methods`.
+    ctors: HashMap<(usize, String, usize), (Node<'t>, usize)>,
+    /// Spare cursors: `Node::walk` allocates.
+    cursors: Vec<TreeCursor<'t>>,
 }
 
-/// Id of the type declaration that contains `n` (or `n` itself).
-fn dt(n: Node) -> usize {
-    std::iter::once(n)
-        .chain(ancestors(n))
-        .find(|a| TYPE_KINDS.contains(&a.kind()))
-        .map_or(0, |a| a.id())
+/// False if the source cannot contain DML or SOQL (no `[` and no DML keyword).
+fn may_access_data(src: &str) -> bool {
+    let s = src.as_bytes();
+    s.contains(&b'[')
+        || ["insert", "update", "delete", "upsert", "merge"]
+            .iter()
+            .any(|w| {
+                s.windows(w.len())
+                    .any(|x| x.eq_ignore_ascii_case(w.as_bytes()))
+            })
+}
+
+/// Ancestry for the nodes the rule asks about. tree-sitter's `Node::parent`
+/// searches down from the root, which is slow under a wide class body, so
+/// ancestors come from the visitor's path (`stack`, with each node's
+/// defining type) plus a short descent from the nearest node on it.
+struct Index<'t> {
+    stack: Vec<(Node<'t>, usize)>,
+}
+
+/// `Node::kind` measures and validates the C string on every call; this rule
+/// asks for kinds on every node, so it reads them from a table by kind id.
+trait FastKind {
+    fn k(&self) -> &'static str;
+}
+
+impl FastKind for Node<'_> {
+    fn k(&self) -> &'static str {
+        static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+        let names = NAMES.get_or_init(|| {
+            let lang = crate::language();
+            (0..lang.node_kind_count() as u16)
+                .map(|id| lang.node_kind_for_id(id).unwrap_or("").to_string())
+                .collect()
+        });
+        names
+            .get(usize::from(self.kind_id()))
+            .map_or("", String::as_str)
+    }
+}
+
+impl<'t> Index<'t> {
+    fn push(&mut self, n: Node<'t>) {
+        let outer = self.stack.last().map_or(0, |s| s.1);
+        let dt = if TYPE_KINDS.contains(&n.k()) {
+            n.id()
+        } else {
+            outer
+        };
+        self.stack.push((n, dt));
+    }
+
+    fn pop(&mut self) {
+        self.stack.pop();
+    }
+
+    /// Walks from the deepest path node containing `n` down to `n`, calling
+    /// `f` on each node passed (not `n`). Returns that node's stack index and
+    /// `n`'s defining type.
+    fn descend(&self, n: Node<'t>, mut f: impl FnMut(Node<'t>)) -> (usize, usize) {
+        'anchor: for i in (0..self.stack.len()).rev() {
+            let (s, sdt) = self.stack[i];
+            if s.id() == n.id() {
+                return (i, sdt);
+            }
+            if s.start_byte() > n.start_byte() || n.end_byte() > s.end_byte() {
+                continue;
+            }
+            let mut down = Vec::new();
+            let mut cur = s;
+            while cur.id() != n.id() {
+                match cur.child_with_descendant(n) {
+                    Some(c) if c.id() != cur.id() => {
+                        down.push(cur);
+                        cur = c;
+                    }
+                    _ => continue 'anchor,
+                }
+            }
+            let mut dt = sdt;
+            for (k, d) in down.iter().enumerate() {
+                if k > 0 && TYPE_KINDS.contains(&d.k()) {
+                    dt = d.id();
+                }
+                f(*d);
+            }
+            if TYPE_KINDS.contains(&n.k()) {
+                dt = n.id();
+            }
+            return (i, dt);
+        }
+        (0, 0)
+    }
+
+    /// Ancestors of `n`, nearest first.
+    fn ancestors(&self, n: Node<'t>) -> std::vec::IntoIter<Node<'t>> {
+        let mut down = Vec::new();
+        let (i, _) = self.descend(n, |d| down.push(d));
+        // `down` starts at the anchor, `stack[i]`.
+        let mut up: Vec<Node<'t>> = down.into_iter().rev().collect();
+        up.extend(self.stack[..i].iter().rev().map(|s| s.0));
+        up.into_iter()
+    }
+
+    fn parent(&self, n: Node<'t>) -> Option<Node<'t>> {
+        self.ancestors(n).next()
+    }
+
+    fn enclosing(&self, n: Node<'t>, kinds: &[&str]) -> Option<Node<'t>> {
+        self.ancestors(n).find(|a| kinds.contains(&a.k()))
+    }
+
+    /// Id of the type declaration that contains `n` (or `n` itself).
+    fn dt(&self, n: Node<'t>) -> usize {
+        self.descend(n, |_| {}).1
+    }
+
+    /// `Name = 'x'` inside `new Account(...)` is a name/value pair, not an assignment.
+    fn is_assignment(&self, n: Node<'t>) -> bool {
+        if n.k() != "assignment_expression" {
+            return false;
+        }
+        let mut up = self.ancestors(n);
+        !(up.next().is_some_and(|p| p.k() == "argument_list")
+            && up
+                .next()
+                .is_some_and(|g| g.k() == "object_creation_expression"))
+    }
+
+    /// PMD's `getFQVariableName` for a variable expression.
+    fn fq_var(&self, n: Node<'t>, ctx: &Ctx) -> Option<Key> {
+        let (names, image) = var_expr(n, ctx)?;
+        let name = if names.len() == 1 {
+            format!("{}.{image}", names[0])
+        } else {
+            image.to_string()
+        };
+        Some((self.dt(n), name))
+    }
 }
 
 fn first_desc<'t>(n: Node<'t>, pred: impl Fn(Node<'t>) -> bool) -> Option<Node<'t>> {
@@ -97,23 +258,11 @@ fn first_desc<'t>(n: Node<'t>, pred: impl Fn(Node<'t>) -> bool) -> Option<Node<'
 }
 
 fn is_soql(n: Node) -> bool {
-    n.kind() == "query_expression"
-        && n.named_child(0)
-            .is_some_and(|b| b.kind() == "soql_query_body")
+    n.k() == "query_expression" && n.named_child(0).is_some_and(|b| b.k() == "soql_query_body")
 }
 
 fn first_soql(n: Node) -> Option<Node> {
     first_desc(n, is_soql)
-}
-
-/// `Name = 'x'` inside `new Account(...)` is a name/value pair, not an assignment.
-fn is_assignment(n: Node) -> bool {
-    n.kind() == "assignment_expression"
-        && !n.parent().is_some_and(|p| {
-            p.kind() == "argument_list"
-                && p.parent()
-                    .is_some_and(|g| g.kind() == "object_creation_expression")
-        })
 }
 
 /// Type text without whitespace, as PMD prints it.
@@ -139,7 +288,7 @@ fn simple_type(t: &str) -> String {
 
 /// Names of a reference chain `a.b.c` (`this` contributes nothing).
 fn chain<'a>(n: Node, ctx: &Ctx<'a>) -> Option<Vec<&'a str>> {
-    match n.kind() {
+    match n.k() {
         "identifier" => Some(vec![ctx.text(n)]),
         "this" => Some(Vec::new()),
         "field_access" => {
@@ -160,7 +309,7 @@ fn receiver<'a>(call: Node, ctx: &Ctx<'a>) -> Vec<&'a str> {
 
 /// A `VariableExpression`: `(qualifier names, name)`.
 fn var_expr<'a>(n: Node, ctx: &Ctx<'a>) -> Option<(Vec<&'a str>, &'a str)> {
-    match n.kind() {
+    match n.k() {
         "identifier" => Some((Vec::new(), ctx.text(n))),
         "field_access" => {
             let names = n
@@ -173,38 +322,27 @@ fn var_expr<'a>(n: Node, ctx: &Ctx<'a>) -> Option<(Vec<&'a str>, &'a str)> {
     }
 }
 
-/// PMD's `getFQVariableName` for a variable expression.
-fn fq_var(n: Node, ctx: &Ctx) -> Option<Key> {
-    let (names, image) = var_expr(n, ctx)?;
-    let name = if names.len() == 1 {
-        format!("{}.{image}", names[0])
-    } else {
-        image.to_string()
-    };
-    Some((dt(n), name))
-}
-
 fn call_name<'a>(call: Node, ctx: &Ctx<'a>) -> &'a str {
     call.child_by_field_name("name").map_or("", |n| ctx.text(n))
 }
 
 /// `new X(Name = ...)`.
 fn is_key_value(n: Node) -> bool {
-    n.kind() == "object_creation_expression"
-        && args(n).iter().any(|a| a.kind() == "assignment_expression")
+    n.k() == "object_creation_expression"
+        && args(n).iter().any(|a| a.k() == "assignment_expression")
 }
 
 /// `new X()` / `new X(a, b)`; collections are list/set/map inits instead.
 fn is_new_object(n: Node) -> bool {
-    n.kind() == "object_creation_expression"
+    n.k() == "object_creation_expression"
         && !is_key_value(n)
         && n.child_by_field_name("type")
-            .is_some_and(|t| t.kind() != "generic_type")
+            .is_some_and(|t| t.k() != "generic_type")
 }
 
 /// `new List<X>{...}` / `new X[]{...}`.
 fn list_literal(n: Node) -> Option<Node> {
-    (n.kind() == "array_creation_expression")
+    (n.k() == "array_creation_expression")
         .then(|| n.child_by_field_name("value"))
         .flatten()
 }
@@ -290,63 +428,99 @@ fn security_mode(q: Node, ctx: &Ctx) -> bool {
         .any(|m| with_mode(t, m))
 }
 
-/// True inside a test class or test method.
-fn in_test(n: Node, ctx: &Ctx) -> bool {
-    enclosing(n, &["class_declaration"]).is_some_and(|c| is_test_class(c, ctx))
-        || enclosing(n, METHOD_KINDS).is_some_and(|m| is_test_method(m, ctx))
-}
-
 fn method_body(m: Node) -> Option<Node> {
     m.child_by_field_name("body")
-        .or_else(|| named(m).into_iter().find(|c| c.kind() == "block"))
+        .or_else(|| named(m).into_iter().find(|c| c.k() == "block"))
 }
 
 impl<'t> State<'t> {
+    /// The method on the visit path, with its defining type. DML and queries
+    /// are checked from the visit, so this is their enclosing method.
+    fn path_method(&self) -> Option<(Node<'t>, usize)> {
+        self.ix
+            .stack
+            .iter()
+            .rev()
+            .find(|s| METHOD_KINDS.contains(&s.0.k()))
+            .copied()
+    }
+
+    /// PMD skips checks in test classes and methods. Test classes are never
+    /// visited, so only the enclosing method can be one.
+    fn in_test_method(&self, ctx: &Ctx) -> bool {
+        self.path_method()
+            .is_some_and(|(m, _)| is_test_method(m, ctx))
+    }
+
+    /// Parent of the node being visited: the top of the visit path.
+    fn on_path_parent(&self) -> Option<Node<'t>> {
+        self.ix.stack.last().map(|s| s.0)
+    }
+
+    /// Defining type of the (non-type) node being visited.
+    fn on_path_dt(&self) -> usize {
+        self.ix.stack.last().map_or(0, |s| s.1)
+    }
+
+    /// `Index::is_assignment` for the node being visited.
+    fn on_path_assignment(&self) -> bool {
+        let s = &self.ix.stack;
+        !(s.len() >= 2
+            && s[s.len() - 1].0.k() == "argument_list"
+            && s[s.len() - 2].0.k() == "object_creation_expression")
+    }
+
     fn visit(&mut self, n: Node<'t>, ctx: &mut Ctx) {
-        match n.kind() {
+        match n.k() {
             "class_declaration" => self.visit_class(n, ctx),
             "method_invocation" => self.visit_call(n, ctx),
             "dml_expression" => self.visit_dml(n, ctx),
-            "assignment_expression" if is_assignment(n) => {
+            "assignment_expression" if self.on_path_assignment() => {
                 if let Some(q) = first_soql(n) {
                     self.check_access(q, ctx);
                 }
             }
             "variable_declarator"
-                if n.parent().is_some_and(|p| {
-                    matches!(p.kind(), "local_variable_declaration" | "field_declaration")
+                if self.on_path_parent().is_some_and(|p| {
+                    matches!(p.k(), "local_variable_declaration" | "field_declaration")
                 }) =>
             {
-                let decl = n.parent().unwrap();
+                let decl = self.on_path_parent().unwrap();
                 if let (Some(t), Some(name)) = (
                     decl.child_by_field_name("type"),
                     n.child_by_field_name("name"),
                 ) {
                     let ty = simple_type(&type_text(t, ctx));
-                    self.vars.insert((dt(n), ctx.text(name).to_string()), ty);
+                    self.vars
+                        .insert((self.on_path_dt(), ctx.text(name).to_string()), ty);
                 }
                 if let Some(q) = first_soql(n) {
                     self.check_access(q, ctx);
                 }
             }
             // A property: its type is mapped, its accessors never visited.
-            "field_declaration" if named(n).iter().any(|c| c.kind() == "accessor_list") => {
+            "field_declaration" if named(n).iter().any(|c| c.k() == "accessor_list") => {
                 if let Some(t) = n.child_by_field_name("type") {
                     let ty = simple_type(&type_text(t, ctx));
                     for d in named(n)
                         .into_iter()
-                        .filter(|c| c.kind() == "variable_declarator")
+                        .filter(|c| c.k() == "variable_declarator")
                     {
                         if let Some(name) = d.child_by_field_name("name") {
-                            self.vars
-                                .insert((dt(n), ctx.text(name).to_string()), ty.clone());
+                            self.vars.insert(
+                                (self.on_path_dt(), ctx.text(name).to_string()),
+                                ty.clone(),
+                            );
                         }
                     }
                 }
             }
             "formal_parameter" => {
                 // PMD does not map catch parameters.
-                if n.parent().is_some_and(|p| p.kind() != "catch_clause") {
+                if self
+                    .on_path_parent()
+                    .is_some_and(|p| p.k() != "catch_clause")
+                {
                     self.map_var(n, ctx);
                 }
             }
@@ -361,20 +535,31 @@ impl<'t> State<'t> {
                     self.check_access(q, ctx);
                 }
                 self.map_var(n, ctx);
+                self.ix.push(n);
                 for c in [value, n.child_by_field_name("body")].into_iter().flatten() {
                     self.visit(c, ctx);
                 }
+                self.ix.pop();
             }
             _ => self.visit_children(n, ctx),
         }
     }
 
     fn visit_children(&mut self, n: Node<'t>, ctx: &mut Ctx) {
-        let mut c = n.walk();
-        let kids: Vec<_> = n.named_children(&mut c).collect();
-        for k in kids {
-            self.visit(k, ctx);
+        if n.child_count() == 0 {
+            return;
         }
+        let mut c = self.cursors.pop().unwrap_or_else(|| n.walk());
+        self.ix.push(n);
+        for k in n.named_children(&mut c) {
+            // Leaves, types, modifiers and string literals hold nothing the
+            // rule visits.
+            if k.child_count() > 0 && !SKIP_KINDS.contains(&k.k()) {
+                self.visit(k, ctx);
+            }
+        }
+        self.ix.pop();
+        self.cursors.push(c);
     }
 
     /// Maps a parameter or for-each variable (`type` and `name` fields).
@@ -383,7 +568,8 @@ impl<'t> State<'t> {
             (n.child_by_field_name("type"), n.child_by_field_name("name"))
         {
             let ty = simple_type(&type_text(t, ctx));
-            self.vars.insert((dt(n), ctx.text(name).to_string()), ty);
+            self.vars
+                .insert((self.on_path_dt(), ctx.text(name).to_string()), ty);
         }
     }
 
@@ -397,57 +583,75 @@ impl<'t> State<'t> {
         };
         // PMD's tree lists fields first, then properties, then the rest.
         let members = named(body);
-        let is_prop = |m: &Node| named(*m).iter().any(|c| c.kind() == "accessor_list");
+        let is_prop = |m: &Node| named(*m).iter().any(|c| c.k() == "accessor_list");
         let fields = members
             .iter()
-            .filter(|m| m.kind() == "field_declaration" && !is_prop(m));
+            .filter(|m| m.k() == "field_declaration" && !is_prop(m));
         let props = members
             .iter()
-            .filter(|m| m.kind() == "field_declaration" && is_prop(m));
-        let rest = members.iter().filter(|m| m.kind() != "field_declaration");
+            .filter(|m| m.k() == "field_declaration" && is_prop(m));
+        let rest = members.iter().filter(|m| m.k() != "field_declaration");
         let order: Vec<Node<'t>> = fields.chain(props).chain(rest).copied().collect();
+        self.ix.push(class);
+        self.ix.push(body);
         for m in order {
             self.visit(m, ctx);
         }
+        self.ix.pop();
+        self.ix.pop();
     }
 
     /// Registers the methods, constructors and static blocks below `root`;
     /// for a script (`parser_output`) only its own, not those of its types.
     fn register_methods(&mut self, root: Node<'t>, ctx: &Ctx) {
-        let skip_types = root.kind() == "parser_output";
-        for_each_descendant(root, skip_types, |m| {
-            let (name, arity) = match m.kind() {
-                "method_declaration" => (
-                    name_of(m, ctx).unwrap_or("").to_string(),
-                    m.child_by_field_name("parameters").map_or(0, |p| {
-                        named(p)
-                            .iter()
-                            .filter(|x| x.kind() == "formal_parameter")
-                            .count()
-                    }),
-                ),
-                "constructor_declaration" => (
-                    "<init>".to_string(),
-                    m.child_by_field_name("parameters").map_or(0, |p| {
-                        named(p)
-                            .iter()
-                            .filter(|x| x.kind() == "formal_parameter")
-                            .count()
-                    }),
-                ),
-                "static_initializer" => ("<clinit>".to_string(), 0),
-                _ => return,
+        let skip_types = root.k() == "parser_output";
+        let dt = self.ix.dt(root);
+        self.register_in(root, dt, skip_types, ctx);
+    }
+
+    fn register_in(&mut self, n: Node<'t>, dt: usize, skip_types: bool, ctx: &Ctx) {
+        let mut c = n.walk();
+        for m in n.named_children(&mut c) {
+            let is_type = TYPE_KINDS.contains(&m.k());
+            if is_type && skip_types {
+                continue;
+            }
+            let params = |m: Node| {
+                m.child_by_field_name("parameters").map_or(0, |p| {
+                    named(p)
+                        .iter()
+                        .filter(|x| x.k() == "formal_parameter")
+                        .count()
+                })
             };
-            self.methods.insert((dt(m), name, arity), m);
-        });
+            let entry = match m.k() {
+                "method_declaration" => {
+                    Some((name_of(m, ctx).unwrap_or("").to_string(), params(m)))
+                }
+                "constructor_declaration" => Some(("<init>".to_string(), params(m))),
+                "static_initializer" => Some(("<clinit>".to_string(), 0)),
+                _ => None,
+            };
+            if let Some((name, arity)) = entry {
+                if m.k() != "method_declaration" {
+                    self.ctors.insert((dt, name.clone(), arity), (m, dt));
+                }
+                self.methods.insert((dt, name, arity), (m, dt));
+            }
+            // Methods only sit in type bodies: no need to enter their code.
+            if is_type || matches!(m.k(), "class_body" | "interface_body" | "enum_body") {
+                self.register_in(m, if is_type { m.id() } else { dt }, skip_types, ctx);
+            }
+        }
     }
 
     fn visit_call(&mut self, call: Node<'t>, ctx: &mut Ctx) {
         let is_database = call
             .child_by_field_name("object")
-            .is_some_and(|o| o.kind() == "identifier" && eq_ci(ctx.text(o), "Database"));
+            .is_some_and(|o| o.k() == "identifier" && eq_ci(ctx.text(o), "Database"));
         if !is_database {
-            self.collect(call, ctx);
+            let dt = self.ix.stack.last().map_or(0, |s| s.1);
+            self.collect(call, dt, ctx);
             return;
         }
         let has_access_level = args(call).iter().any(|a| {
@@ -479,7 +683,7 @@ impl<'t> State<'t> {
         if dml.child_by_field_name("security_mode").is_some() {
             return;
         }
-        let Some(kind) = named(dml).into_iter().find(|c| c.kind() == "dml_type") else {
+        let Some(kind) = named(dml).into_iter().find(|c| c.k() == "dml_type") else {
             return;
         };
         let ops: &[&str] = match ctx.text(kind).to_ascii_lowercase().as_str() {
@@ -493,7 +697,7 @@ impl<'t> State<'t> {
         };
         let operands: Vec<Node> = named(dml)
             .into_iter()
-            .filter(|c| !matches!(c.kind(), "dml_type" | "dml_security_mode"))
+            .filter(|c| !matches!(c.k(), "dml_type" | "dml_security_mode"))
             .filter(|c| dml.child_by_field_name("upsert_key") != Some(*c))
             .collect();
         for op in ops {
@@ -509,7 +713,8 @@ impl<'t> State<'t> {
     }
 
     /// PMD's `collectCRUDMethodLevelChecks`.
-    fn collect(&mut self, call: Node, ctx: &Ctx) {
+    /// `dt` is the call's defining type.
+    fn collect(&mut self, call: Node, dt: usize, ctx: &Ctx) {
         let method = call_name(call, ctx);
         let names = receiver(call, ctx);
         if !names.is_empty() {
@@ -519,7 +724,7 @@ impl<'t> State<'t> {
                 .rposition(|w| w[0] == "Schema" && w[1] == "sObjectType")
                 && let Some(obj) = names.get(i + 2)
             {
-                self.add_check((dt(call), obj.to_string()), method);
+                self.add_check((dt, obj.to_string()), method);
             }
             return;
         }
@@ -535,13 +740,13 @@ impl<'t> State<'t> {
                 if let Some((names, _)) = first_var
                     && names.len() == 1
                 {
-                    self.esapi.insert((dt(call), names[0].to_string()), op);
+                    self.esapi.insert((dt, names[0].to_string()), op);
                 }
             }
         }
         let Some(nested) = call
             .child_by_field_name("object")
-            .filter(|o| o.kind() == "method_invocation")
+            .filter(|o| o.k() == "method_invocation")
         else {
             return;
         };
@@ -552,13 +757,14 @@ impl<'t> State<'t> {
         }
         if nested_names.last().is_some_and(|l| eq_ci(l, "sObjectType")) {
             // `Account.sObjectType.getDescribe().isCreateable()`
-            self.add_check((dt(nested), nested_names[0].to_string()), method);
-        } else if let Some(get) = nested.child_by_field_name("object").filter(|o| {
-            o.kind() == "method_invocation" && eq_ci(call_name(*o, ctx), "getSObjectType")
-        }) {
+            self.add_check((dt, nested_names[0].to_string()), method);
+        } else if let Some(get) = nested
+            .child_by_field_name("object")
+            .filter(|o| o.k() == "method_invocation" && eq_ci(call_name(*o, ctx), "getSObjectType"))
+        {
             // `Account.getSObjectType().getDescribe().isCreateable()`
             if let Some(obj) = receiver(get, ctx).first() {
-                self.add_check((dt(get), obj.to_string()), method);
+                self.add_check((dt, obj.to_string()), method);
             }
         }
     }
@@ -567,25 +773,25 @@ impl<'t> State<'t> {
     fn is_esapi(&self, call: Node, ctx: &Ctx) -> bool {
         call.child_by_field_name("object")
             .filter(|o| {
-                o.kind() == "method_invocation" && eq_ci(call_name(*o, ctx), "accessController")
+                o.k() == "method_invocation" && eq_ci(call_name(*o, ctx), "accessController")
             })
             .and_then(|ac| ac.child_by_field_name("object"))
-            .is_some_and(|o| o.kind() == "identifier" && eq_ci(ctx.text(o), "ESAPI"))
+            .is_some_and(|o| o.k() == "identifier" && eq_ci(ctx.text(o), "ESAPI"))
     }
 
     /// PMD's `checkForCRUD` for a DML statement or `Database` call.
     fn check_crud(&mut self, node: Node<'t>, operands: &[Node<'t>], op: &str, ctx: &mut Ctx) {
-        for c in self.prev_calls(node, ctx) {
-            self.collect(c, ctx);
+        for (c, dt) in self.prev_calls(node, ctx) {
+            self.collect(c, dt, ctx);
         }
-        if in_test(node, ctx) {
+        if self.in_test_method(ctx) {
             return;
         }
         self.check_inline(node, operands, op, ctx);
         if let Some(v) = operands.iter().find(|o| var_expr(**o, ctx).is_some())
-            && let Some(ty) = fq_var(*v, ctx).and_then(|k| self.vars.get(&k))
+            && let Some(ty) = self.ix.fq_var(*v, ctx).and_then(|k| self.vars.get(&k))
         {
-            let key = (dt(node), ty.clone());
+            let key = (self.ix.dt(node), ty.clone());
             self.validate(node, op, &key, None, ctx);
         }
         if let Some(list) = operands
@@ -602,7 +808,7 @@ impl<'t> State<'t> {
             if let Some(o) = operands.iter().find(|o| pred(**o))
                 && let Some(t) = o.child_by_field_name("type")
             {
-                let key = (dt(*o), type_text(t, ctx));
+                let key = (self.ix.dt(*o), type_text(t, ctx));
                 self.validate(at, op, &key, None, ctx);
             }
         }
@@ -625,15 +831,15 @@ impl<'t> State<'t> {
 
     /// PMD's `checkForAccessibility` for a SOQL query.
     fn check_access(&mut self, q: Node<'t>, ctx: &mut Ctx) {
-        let qdt = dt(q);
+        let qdt = self.ix.dt(q);
         let types: Vec<Key> = from_types(query_text(q, ctx))
             .into_iter()
             .map(|t| (qdt, t.to_string()))
             .collect();
-        for c in self.prev_calls(q, ctx) {
-            self.collect(c, ctx);
+        for (c, dt) in self.prev_calls(q, ctx) {
+            self.collect(c, dt, ctx);
         }
-        if in_test(q, ctx) {
+        if self.in_test_method(ctx) {
             return;
         }
         // Validates every FROM type, or `fallback` when the query names none.
@@ -647,49 +853,54 @@ impl<'t> State<'t> {
             }
         };
         let local_decl = |n: Node<'t>| {
-            ancestors(n).find(|a| {
-                a.kind() == "variable_declarator"
-                    && a.parent()
-                        .is_some_and(|p| p.kind() == "local_variable_declaration")
+            self.ix.ancestors(n).find(|a| {
+                a.k() == "variable_declarator"
+                    && self
+                        .ix
+                        .parent(*a)
+                        .is_some_and(|p| p.k() == "local_variable_declaration")
             })
         };
-        let decl_key = |d: Node, ctx: &Ctx| {
-            let ty = d
-                .parent()
+        let decl_key = |d: Node<'t>, ctx: &Ctx| {
+            let ty = self
+                .ix
+                .parent(d)
                 .and_then(|p| p.child_by_field_name("type"))
                 .map_or(String::new(), |t| simple_type(&type_text(t, ctx)));
-            (dt(d), ty)
+            (self.ix.dt(d), ty)
         };
         if let Some(d) = local_decl(q)
             && run(self, decl_key(d, ctx), ctx)
         {
             return;
         }
-        if let Some(a) = ancestors(q).find(|a| is_assignment(*a)) {
+        if let Some(a) = self.ix.ancestors(q).find(|a| self.ix.is_assignment(*a)) {
             let var = ["left", "right"]
                 .iter()
                 .filter_map(|f| a.child_by_field_name(f))
                 .find(|v| var_expr(*v, ctx).is_some());
             if let Some(ty) = var
-                .and_then(|v| fq_var(v, ctx))
+                .and_then(|v| self.ix.fq_var(v, ctx))
                 .and_then(|k| self.vars.get(&k))
                 && run(self, (NO_TYPE, ty.clone()), ctx)
             {
                 return;
             }
         }
-        if ancestors(q).any(|a| a.kind() == "return_statement") {
-            let ret = enclosing(q, METHOD_KINDS)
+        if self.ix.ancestors(q).any(|a| a.k() == "return_statement") {
+            let ret = self
+                .ix
+                .enclosing(q, METHOD_KINDS)
                 .and_then(|m| {
                     m.child_by_field_name("type")
-                        .map(|t| (dt(m), type_text(t, ctx)))
+                        .map(|t| (self.ix.dt(m), type_text(t, ctx)))
                 })
                 .unwrap_or((NO_TYPE, String::new()));
             if run(self, ret, ctx) {
                 return;
             }
         }
-        if let Some(f) = enclosing(q, &["enhanced_for_statement"]) {
+        if let Some(f) = self.ix.enclosing(q, &["enhanced_for_statement"]) {
             let reported = if types.is_empty() {
                 local_decl(f).is_some_and(|d| run(self, decl_key(d, ctx), ctx))
             } else {
@@ -699,110 +910,122 @@ impl<'t> State<'t> {
                 return;
             }
         }
-        if let Some(fd) = enclosing(q, &["field_declaration"]) {
+        if let Some(fd) = self.ix.enclosing(q, &["field_declaration"]) {
             let ty = fd
                 .child_by_field_name("type")
                 .map_or(String::new(), |t| simple_type(&type_text(t, ctx)));
-            run(self, (dt(fd), ty), ctx);
+            run(self, (self.ix.dt(fd), ty), ctx);
         }
     }
 
     /// PMD's `getPreviousMethodCalls`: calls in local methods invoked before
     /// `node` in its method, plus every call in constructors and static blocks,
     /// resolved one more level.
-    fn prev_calls(&self, node: Node<'t>, ctx: &Ctx) -> Vec<Node<'t>> {
+    fn prev_calls(&self, node: Node<'t>, ctx: &Ctx) -> Vec<(Node<'t>, usize)> {
         let mut calls = Calls::default();
-        let Some(outer) = enclosing(node, METHOD_KINDS) else {
+        let Some((outer, dt)) = self.path_method() else {
             return Vec::new();
         };
+        // A method's calls share its defining type (Apex has no local classes).
         if let Some(body) = method_body(outer) {
-            self.eval_block(node, body, &mut calls, ctx);
+            self.eval_block(node, body, dt, &mut calls, ctx);
         }
-        for m in self.methods.values() {
-            if matches!(m.kind(), "constructor_declaration" | "static_initializer") {
-                calls.extend_calls(*m);
-            }
+        for (m, mdt) in self.ctors.values() {
+            calls.extend_calls(*m, *mdt);
         }
-        for c in calls.list.clone() {
+        for (c, cdt) in calls.list.clone() {
             if c != node
-                && let Some(m) = self.resolve(c, ctx)
+                && let Some((m, mdt)) = self.resolve(c, cdt, ctx)
             {
-                calls.extend_calls(m);
+                calls.extend_calls(m, mdt);
             }
         }
         calls.list
     }
 
-    fn eval_block(&self, node: Node<'t>, block: Node<'t>, calls: &mut Calls<'t>, ctx: &Ctx) {
+    fn eval_block(
+        &self,
+        node: Node<'t>,
+        block: Node<'t>,
+        dt: usize,
+        calls: &mut Calls<'t>,
+        ctx: &Ctx,
+    ) {
         for n in named(block) {
-            if n.kind() == "if_statement" {
+            if n.k() == "if_statement" {
                 let mut blocks = Vec::new();
                 for_each_descendant(n, false, |b| {
-                    if b.kind() == "block" {
+                    if b.k() == "block" {
                         blocks.push(b);
                     }
                 });
                 for b in blocks {
-                    self.eval_block(node, b, calls, ctx);
+                    self.eval_block(node, b, dt, calls, ctx);
                 }
             }
             // In PMD's tree a DML statement is the statement itself, so it is
             // not among its own descendants.
             let stmt = match n.named_child(0) {
-                Some(e) if n.kind() == "expression_statement" && e.kind() == "dml_expression" => e,
+                Some(e) if n.k() == "expression_statement" && e.k() == "dml_expression" => e,
                 _ => n,
             };
-            if first_desc(stmt, |d| same_class(d, node, ctx)) == Some(node) {
+            let holds_node =
+                stmt.start_byte() <= node.start_byte() && node.end_byte() <= stmt.end_byte();
+            if holds_node && first_desc(stmt, |d| same_class(d, node, ctx)) == Some(node) {
                 break;
             }
-            if let Some(c) = first_desc(stmt, |d| d.kind() == "method_invocation")
+            if let Some(c) = first_desc(stmt, |d| d.k() == "method_invocation")
                 && c != node
-                && let Some(m) = self.resolve(c, ctx)
+                && let Some((m, mdt)) = self.resolve(c, dt, ctx)
             {
-                calls.extend_calls(m);
+                calls.extend_calls(m, mdt);
             }
         }
     }
 
     /// The local method a call names: `T:name:argCount`, receiver ignored.
-    fn resolve(&self, call: Node, ctx: &Ctx) -> Option<Node<'t>> {
-        let key = (dt(call), call_name(call, ctx).to_string(), args(call).len());
+    fn resolve(&self, call: Node, dt: usize, ctx: &Ctx) -> Option<(Node<'t>, usize)> {
+        let arity = call.child_by_field_name("arguments").map_or(0, |l| {
+            let mut c = l.walk();
+            l.named_children(&mut c).filter(|a| !is_comment(*a)).count()
+        });
+        let key = (dt, call_name(call, ctx).to_string(), arity);
         self.methods.get(&key).copied()
     }
 }
 
 /// True if `d` is the same PMD node class as `node`.
 fn same_class(d: Node, node: Node, ctx: &Ctx) -> bool {
-    match node.kind() {
+    match node.k() {
         "dml_expression" => {
-            d.kind() == "dml_expression" && {
+            d.k() == "dml_expression" && {
                 let ty = |n: Node| {
                     named(n)
                         .into_iter()
-                        .find(|c| c.kind() == "dml_type")
+                        .find(|c| c.k() == "dml_type")
                         .map(|t| ctx.text(t).to_ascii_lowercase())
                 };
                 ty(d) == ty(node)
             }
         }
         "query_expression" => is_soql(d),
-        k => d.kind() == k,
+        k => d.k() == k,
     }
 }
 
 /// Insertion-ordered set of calls.
 #[derive(Default)]
 struct Calls<'t> {
-    list: Vec<Node<'t>>,
+    list: Vec<(Node<'t>, usize)>,
     seen: HashSet<usize>,
 }
 
 impl<'t> Calls<'t> {
     /// Adds every call inside `m`.
-    fn extend_calls(&mut self, m: Node<'t>) {
+    fn extend_calls(&mut self, m: Node<'t>, dt: usize) {
         for_each_descendant(m, false, |c| {
-            if c.kind() == "method_invocation" && self.seen.insert(c.id()) {
-                self.list.push(c);
+            if c.k() == "method_invocation" && self.seen.insert(c.id()) {
+                self.list.push((c, dt));
             }
         });
     }
