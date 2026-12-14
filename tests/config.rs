@@ -221,20 +221,27 @@ exclude = ['legacy']",
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Every score in `tests/fixtures/cognitive`, as PMD 7.30.0 reports it with
-/// both thresholds at 1 (the class's "highest" of no methods aside).
-#[test]
-fn cognitive_complexity_scores_match_pmd() {
-    let cfg =
-        parse("[rules.CognitiveComplexity]\nmethodReportLevel = 1\nclassReportLevel = 1").unwrap();
-    for file in ["Scores.cls", "Scores.trigger"] {
-        let dir = Path::new("tests/fixtures/cognitive");
-        let src = std::fs::read_to_string(dir.join(file)).unwrap();
-        let want = std::fs::read_to_string(dir.join(format!("{file}.expected"))).unwrap();
+/// Checks each source in `dir` against its `<file>.expected`: the findings of
+/// rule `code` under `toml`, as `line: message`, which are PMD 7.30.0's output
+/// with the thresholds at 1 (taken from PMD, not from aplint).
+fn assert_golden(dir: &str, toml: &str, code: &str) {
+    let cfg = parse(toml).unwrap();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e != "expected"))
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "{dir} has no sources");
+    for path in files {
+        let file = path.file_name().unwrap().to_str().unwrap();
+        let src = std::fs::read_to_string(&path).unwrap();
+        let want =
+            std::fs::read_to_string(path.with_file_name(format!("{file}.expected"))).unwrap();
         let mut got: Vec<(usize, String)> = Linter::with_options(rules::all(), cfg.options.clone())
             .lint(file, &src)
             .into_iter()
-            .filter(|d| d.code == "AL304")
+            .filter(|d| d.code == code)
             .map(|d| (d.line, d.message))
             .collect();
         got.sort();
@@ -242,6 +249,18 @@ fn cognitive_complexity_scores_match_pmd() {
         let want: Vec<&str> = want.lines().collect();
         assert_eq!(got, want, "{file}");
     }
+}
+
+/// PMD's scores, quirks included (the class's "highest" of no methods aside).
+#[test]
+fn cognitive_complexity_scores_match_pmd() {
+    assert_golden(
+        "tests/fixtures/cognitive",
+        "[rules.CognitiveComplexity]
+methodReportLevel = 1
+classReportLevel = 1",
+        "AL304",
+    );
 
     // Defaults: methods at 15, classes at 50.
     let ifs = "if (a) { } ".repeat(15);
@@ -250,5 +269,46 @@ fn cognitive_complexity_scores_match_pmd() {
     assert_eq!(
         codes(&cfg, &src).iter().filter(|c| **c == "AL304").count(),
         1
+    );
+}
+
+#[test]
+fn std_cyclomatic_complexity_scores_match_pmd() {
+    assert_golden(
+        "tests/fixtures/std_cyclomatic",
+        "[rules.StdCyclomaticComplexity]
+reportLevel = 1",
+        "AL305",
+    );
+
+    // Defaults: level 10, both reports on.
+    let ifs = "if (a) { } ".repeat(9);
+    let src = format!("class A {{ void m() {{ {ifs} }} void n() {{ }} }}");
+    let count = |toml: &str| {
+        let cfg = parse(toml).unwrap();
+        codes(&cfg, &src).iter().filter(|c| **c == "AL305").count()
+    };
+    // The method (10) and the class (highest 10).
+    assert_eq!(count(""), 2);
+    assert_eq!(
+        count(
+            "[rules.StdCyclomaticComplexity]
+showClassesComplexity = false"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            "[rules.StdCyclomaticComplexity]
+showMethodsComplexity = false"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            "[rules.StdCyclomaticComplexity]
+reportLevel = 11"
+        ),
+        0
     );
 }

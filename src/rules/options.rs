@@ -8,6 +8,7 @@ use serde::Deserialize;
 pub struct Options {
     pub cyclomatic_complexity: CyclomaticComplexity,
     pub cognitive_complexity: CognitiveComplexity,
+    pub std_cyclomatic_complexity: StdCyclomaticComplexity,
     pub avoid_deeply_nested_if_stmts: AvoidDeeplyNestedIfStmts,
     pub excessive_parameter_list: ExcessiveParameterList,
     pub one_declaration_per_line: OneDeclarationPerLine,
@@ -24,6 +25,7 @@ impl Options {
         match rule {
             "CyclomaticComplexity" => self.cyclomatic_complexity = parse(table)?,
             "CognitiveComplexity" => self.cognitive_complexity = parse(table)?,
+            "StdCyclomaticComplexity" => self.std_cyclomatic_complexity = parse(table)?,
             "AvoidDeeplyNestedIfStmts" => self.avoid_deeply_nested_if_stmts = parse(table)?,
             "ExcessiveParameterList" => self.excessive_parameter_list = parse(table)?,
             "OneDeclarationPerLine" => self.one_declaration_per_line = parse(table)?,
@@ -66,6 +68,27 @@ impl Default for CognitiveComplexity {
         Self {
             class_report_level: 50,
             method_report_level: 15,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct StdCyclomaticComplexity {
+    /// Report a method, or a class's average or highest method, at least this complex.
+    pub report_level: usize,
+    /// Report classes and triggers.
+    pub show_classes_complexity: bool,
+    /// Report methods.
+    pub show_methods_complexity: bool,
+}
+
+impl Default for StdCyclomaticComplexity {
+    fn default() -> Self {
+        Self {
+            report_level: 10,
+            show_classes_complexity: true,
+            show_methods_complexity: true,
         }
     }
 }
