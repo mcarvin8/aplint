@@ -9,4 +9,13 @@ public class AL303 {
         try { } catch (Exception e) { }
         switch on x { when 1 { } when 2 { } when else { } }
     }
+    void nine(Integer x) {
+        switch on x { when 1, 2, 3 { } when 4, 5, 6 { } when else { } }
+        if (x > 0) { throw new MyException(); }
+    }
+    void ten(Integer x) { // expect: AL303
+        switch on x { when 1, 2, 3 { } when 4, 5, 6 { } when else { } }
+        if (x > 0) { throw new MyException(); }
+        if (x < 0) { }
+    }
 }
