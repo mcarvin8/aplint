@@ -18,6 +18,8 @@ exclude_re = [
     "impl .*Display for",
     # Only skips work: an empty pattern set matches nothing either way.
     "replace Patterns::is_empty -> bool with false",
+    # Only skips work: no loop can enclose a method, constructor or class body.
+    'delete match arm "method_declaration" \| "constructor_declaration" \| "class_body" \| "trigger_body" in inside_loop',
 ]
 
 # Give the suite extra wall-clock budget under mutation; minimums prevent flaky

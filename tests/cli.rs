@@ -114,6 +114,48 @@ fn complexity_messages_name_the_member() {
 }
 
 #[test]
+fn query_messages_name_the_language() {
+    let src = "public class C { void m(List<Account> xs) { for (Account x : xs) {
+        List<Account> a = [SELECT Id FROM Account];
+        List<List<SObject>> b = [FIND 'x' IN ALL FIELDS RETURNING Account];
+    } } }";
+    let msgs: Vec<(&str, usize, String)> = Linter::new(rules::all())
+        .lint("C.cls", src)
+        .into_iter()
+        .filter(|d| d.code == "AL501" || d.code == "AL504")
+        .map(|d| (d.code, d.line, d.message))
+        .collect();
+    let want = [
+        (
+            "AL501",
+            2,
+            "SOQL query inside a loop; move it outside the loop and bulkify",
+        ),
+        (
+            "AL501",
+            3,
+            "SOSL query inside a loop; move it outside the loop and bulkify",
+        ),
+        (
+            "AL504",
+            2,
+            "Avoid SOQL queries without a WHERE or LIMIT clause",
+        ),
+        (
+            "AL504",
+            3,
+            "Avoid SOSL queries without a WHERE or LIMIT clause",
+        ),
+    ];
+    for (code, line, msg) in want {
+        assert!(
+            msgs.contains(&(code, line, msg.to_string())),
+            "{code} {line} {msg}: {msgs:?}"
+        );
+    }
+}
+
+#[test]
 fn severity_names() {
     use aplint::diagnostic::Severity;
     assert_eq!(Severity::Error.as_str(), "error");

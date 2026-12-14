@@ -343,7 +343,20 @@ fn collect_uses<'a>(n: Node<'a>, exempt: bool, out: &mut Vec<Use<'a>>, ctx: &Ctx
                 }
             }
         }
-        "query_expression" => {}
+        // Like PMD, an inline query's binds are reads; its field names aren't.
+        "query_expression" => {
+            let mut stack = vec![n];
+            while let Some(q) = stack.pop() {
+                let mut c = q.walk();
+                for ch in q.named_children(&mut c) {
+                    if ch.kind() == "bound_apex_expression" {
+                        collect_uses(ch, exempt, out, ctx);
+                    } else {
+                        stack.push(ch);
+                    }
+                }
+            }
+        }
         _ => {
             let mut c = n.walk();
             for ch in n.named_children(&mut c) {
@@ -405,8 +418,13 @@ impl Rule for ApexSOQLInjection {
         }
         for v in hits {
             let name = ctx.text(v);
+            // PMD places a field read at its field name.
+            let at = match v.kind() {
+                "field_access" => v.child_by_field_name("field").unwrap_or(v),
+                _ => v,
+            };
             ctx.report(
-                v,
+                at,
                 format!(
                     "Possible SOQL injection: '{name}' is concatenated into the query unescaped"
                 ),
