@@ -14,8 +14,8 @@ fn required_args(obj: &str, name: &str) -> Option<usize> {
         }
         return None;
     }
-    // Like PMD, which compares full method names, `System.Assert.x` doesn't match.
-    if eq_ci_ws(obj, "Assert") {
+    // PMD compares the written name, so it misses `System.Assert.x`; we don't.
+    if eq_ci_ws(obj, "Assert") || eq_ci_ws(obj, "System.Assert") {
         if is(&[
             "areEqual",
             "areNotEqual",

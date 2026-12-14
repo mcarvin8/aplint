@@ -99,6 +99,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 
 Known differences from PMD:
 
+- `ApexAssertionsShouldIncludeMessage` also flags `System.Assert.x(...)` calls, which are the same methods as `Assert.x(...)`; PMD only matches the `Assert.x` spelling.
 - `AvoidLogicInTrigger` flags loops, SOQL/SOSL and DML in a trigger body; delegating to a handler, including inside `if (Trigger.isBefore)`, is allowed.
 
 The comparison workflow reports the rest, rule by rule.

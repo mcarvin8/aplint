@@ -10,7 +10,8 @@ private class AL102 {
         Assert.isNotNull(x, 'ok');
         Assert.fail(); // expect: AL102
         Assert.fail('ok');
-        System.Assert.areEqual(1, 1);
+        System.Assert.areEqual(1, 1); // expect: AL102
+        System.Assert.isTrue(true, 'ok');
     }
     public class Helper {
         void h() { System.assert(true); }
