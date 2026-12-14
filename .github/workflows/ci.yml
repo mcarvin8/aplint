@@ -16,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # x64 and arm64 on each OS (macos-latest is arm64) for pull requests;
-        # only ubuntu-latest (the coverage job) for pushes to main.
+        # Pull requests: x64 and arm64 on Linux and Windows, arm64 on macOS.
+        # GitHub is retiring Intel Mac runners; cd.yml still cross-builds the
+        # x86_64 macOS binary. Pushes to main: only ubuntu-latest (coverage).
         os: ${{ fromJSON(github.event_name == 'push'
           && '["ubuntu-latest"]'
-          || '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "windows-11-arm", "macos-latest", "macos-15-intel"]') }}
+          || '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "windows-11-arm", "macos-latest"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
