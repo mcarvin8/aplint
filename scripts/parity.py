@@ -38,8 +38,11 @@ def pmd_findings(out, name, root):
     for f in data.get("files", []):
         for v in f.get("violations", []):
             found.append((norm(f["filename"], root), v["rule"], v["beginline"]))
-    errors = len(data.get("processingErrors", []))
-    return found, errors
+    errors = data.get("processingErrors", [])
+    # Files PMD could not parse have no PMD findings at all; leave them out of
+    # the comparison (an error in one rule only affects that rule).
+    unparsed = {norm(e["filename"], root) for e in errors if "ParseException" in e.get("message", "")}
+    return found, len(errors), unparsed
 
 
 def match(pmd, apl):
@@ -146,9 +149,9 @@ def main():
         print(f"| [{name}](https://github.com/{repo}/tree/{sha}) | {count_files(root)} | {fmt(a)} | {fmt(p)} "
               f"| {speedup} | {rss('aplint')} | {rss('pmd')} |")
 
-        pmd, errors = pmd_findings(out, name, root)
+        pmd, errors, unparsed = pmd_findings(out, name, root)
         pmd_errors += errors
-        apl = aplint_findings(out, name, root)
+        apl = [x for x in aplint_findings(out, name, root) if x[0] not in unparsed]
         exact, near, only_p, only_a = match(pmd, apl)
         for r in set(exact) | set(near) | set(only_p) | set(only_a):
             tt = totals[r]
@@ -170,7 +173,8 @@ def main():
         agree = f"{100 * m / denom:.0f}%" if denom else "–"
         print(f"| {rules.get(r, '—')} | {r} | {m} | {near} | {p} | {a} | {agree} |")
     if pmd_errors:
-        print(f"\nPMD reported {pmd_errors} processing error(s) (files it could not parse).")
+        print(f"\nPMD reported {pmd_errors} processing error(s); aplint findings in files PMD "
+              "could not parse are left out of the parity table.")
 
 
 if __name__ == "__main__":

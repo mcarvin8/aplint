@@ -97,7 +97,7 @@ pub trait Rule: Sync + Send {
     fn meta(&self) -> &'static Meta;
     /// Called for every node whose kind is listed in `meta().kinds`,
     /// during a single traversal of the tree shared by all rules.
-    fn check(&self, node: Node, ctx: &mut Ctx);
+    fn check<'t>(&self, node: Node<'t>, ctx: &mut Ctx<'_, 't>);
 }
 
 /// A finding produced by a rule, before it is tied to a file path.
@@ -107,21 +107,37 @@ pub struct Finding {
     pub message: String,
 }
 
+/// ASCII case-insensitive substring search.
+fn contains_ci(haystack: &str, needle: &str) -> bool {
+    let (h, n) = (haystack.as_bytes(), needle.as_bytes());
+    let first = n[0].to_ascii_lowercase();
+    (0..h.len().saturating_sub(n.len() - 1))
+        .any(|i| h[i].to_ascii_lowercase() == first && h[i..i + n.len()].eq_ignore_ascii_case(n))
+}
+
 /// Per-file state handed to rules.
-pub struct Ctx<'a> {
+pub struct Ctx<'a, 't> {
     pub src: &'a str,
     pub options: &'a options::Options,
     pub(crate) rule: &'static Meta,
     pub(crate) findings: Vec<Finding>,
+    /// False if the source never mentions `SuppressWarnings`, so reports can
+    /// skip the walk up the tree (`Node::parent` is slow in wide classes).
+    may_suppress: bool,
+    /// Per-file state of `ApexCRUDViolation`, the one rule that needs state
+    /// across nodes (it holds nodes, hence the tree lifetime `'t`).
+    pub(crate) crud: Option<Box<security::CrudState<'t>>>,
 }
 
-impl<'a> Ctx<'a> {
+impl<'a> Ctx<'a, '_> {
     pub(crate) fn new(src: &'a str, options: &'a options::Options, rule: &'static Meta) -> Self {
         Ctx {
             src,
             options,
             rule,
             findings: Vec::new(),
+            may_suppress: contains_ci(src, "SuppressWarnings"),
+            crud: None,
         }
     }
 
@@ -133,7 +149,7 @@ impl<'a> Ctx<'a> {
     /// Report a finding for the current rule at `n`, unless an enclosing
     /// `@SuppressWarnings` annotation suppresses it.
     pub fn report(&mut self, n: Node, message: impl Into<String>) {
-        if crate::suppress::by_annotation(n, self.rule, self) {
+        if self.may_suppress && crate::suppress::by_annotation(n, self.rule, self) {
             return;
         }
         self.findings.push(Finding {

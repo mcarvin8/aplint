@@ -54,7 +54,7 @@ fn is_reference(n: Node) -> bool {
     }
 }
 
-fn var_key<'a>(dt: usize, n: Node, ctx: &Ctx<'a>) -> Option<Key<'a>> {
+fn var_key<'a>(dt: usize, n: Node, ctx: &Ctx<'a, '_>) -> Option<Key<'a>> {
     match n.kind() {
         "identifier" => Some((dt, "", ctx.text(n))),
         "field_access" => {
@@ -129,7 +129,7 @@ impl<'a> State<'a> {
         left: Key<'a>,
         init: Option<Node>,
         ty: Option<Node>,
-        ctx: &Ctx<'a>,
+        ctx: &Ctx<'a, '_>,
     ) {
         if let Some(init) = init.map(unparen) {
             if is_safe_number(init, ctx) {
@@ -153,7 +153,7 @@ impl<'a> State<'a> {
 
     /// PMD's `recursivelyCheckForSelect`, which looks at the first operand of
     /// each kind.
-    fn check_select(&mut self, dt: usize, var: Key<'a>, node: Node, ctx: &Ctx<'a>) {
+    fn check_select(&mut self, dt: usize, var: Key<'a>, node: Node, ctx: &Ctx<'a, '_>) {
         let ops: Vec<Node> = ["left", "right"]
             .iter()
             .filter_map(|f| node.child_by_field_name(f).map(unparen))
@@ -246,7 +246,7 @@ fn is_query(n: Node, ctx: &Ctx) -> bool {
 
 /// Builds PMD's per-class state: parameters, then fields, then local
 /// variables, then assignments, each in source order.
-fn build_state<'a>(c: &Collected, ctx: &Ctx<'a>) -> State<'a> {
+fn build_state<'a>(c: &Collected, ctx: &Ctx<'a, '_>) -> State<'a> {
     let mut st = State::default();
     for &(dt, p) in &c.params {
         let (Some(ty), Some(name)) = (p.child_by_field_name("type"), p.child_by_field_name("name"))
