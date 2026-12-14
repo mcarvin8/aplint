@@ -86,6 +86,11 @@ classReportLevel = 40
 methodReportLevel = 15
 classReportLevel = 50
 
+[rules.StdCyclomaticComplexity]
+reportLevel = 10
+showClassesComplexity = true
+showMethodsComplexity = true
+
 [rules.AvoidDeeplyNestedIfStmts]
 problemDepth = 3
 
@@ -144,6 +149,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL302 | ExcessiveParameterList | design | info |
 | AL303 | CyclomaticComplexity | design | warning |
 | AL304 | CognitiveComplexity | design | warning |
+| AL305 | StdCyclomaticComplexity | design | warning |
 | AL401 | EmptyCatchBlock | errorprone | warning |
 | AL402 | AvoidHardcodingId | errorprone | error |
 | AL403 | AvoidDirectAccessTriggerMap | errorprone | error |
