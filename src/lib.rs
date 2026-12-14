@@ -11,6 +11,7 @@
 pub mod config;
 pub mod diagnostic;
 pub mod rules;
+pub mod sarif;
 mod suppress;
 
 use diagnostic::Diagnostic;
@@ -104,6 +105,7 @@ impl<'r> Linter<'r> {
             return Vec::new();
         }
         let comments = suppress::Comments::new(src);
+        let columns = Columns::new(src);
         let mut out: Vec<Diagnostic> = ctx
             .findings
             .into_iter()
@@ -111,7 +113,7 @@ impl<'r> Linter<'r> {
             .map(|f| Diagnostic {
                 path: path.to_string(),
                 line: f.position.row + 1,
-                column: f.position.column + 1,
+                column: columns.get(f.position) + 1,
                 code: f.meta.code,
                 rule: f.meta.name,
                 category: f.meta.category.as_str(),
@@ -128,6 +130,37 @@ impl<'r> Linter<'r> {
 /// linting many files, so the rule dispatch table is built once.
 pub fn lint_source(path: &str, src: &str, rules: &[&dyn Rule]) -> Vec<Diagnostic> {
     Linter::new(rules.to_vec()).lint(path, src)
+}
+
+/// Converts tree-sitter's byte columns to character (code point) columns.
+struct Columns<'a> {
+    src: &'a str,
+    /// Byte offset of each line start; empty for ASCII sources, where bytes
+    /// and characters agree.
+    line_starts: Vec<usize>,
+}
+
+impl<'a> Columns<'a> {
+    fn new(src: &'a str) -> Self {
+        let line_starts = if src.is_ascii() {
+            vec![]
+        } else {
+            std::iter::once(0)
+                .chain(src.match_indices('\n').map(|(i, _)| i + 1))
+                .collect()
+        };
+        Columns { src, line_starts }
+    }
+
+    /// 0-based character column of `p`.
+    fn get(&self, p: tree_sitter::Point) -> usize {
+        let Some(&start) = self.line_starts.get(p.row) else {
+            return p.column;
+        };
+        self.src
+            .get(start..start + p.column)
+            .map_or(p.column, |s| s.chars().count())
+    }
 }
 
 /// Iterative pre-order traversal (avoids stack overflow on deeply nested code).

@@ -28,6 +28,7 @@ aplint check . --select AL5,AL401      # a code prefix and a single rule
 aplint check . --ignore AvoidDebugStatements
 aplint check . --format json           # machine-readable output
 aplint check . --format github         # GitHub Actions annotations
+aplint check . --format sarif          # SARIF 2.1.0, for GitHub code scanning
 aplint check . --stats                 # timing
 aplint rules                           # list rules
 aplint rules --format pmd-ruleset      # the equivalent PMD ruleset XML
@@ -36,6 +37,29 @@ aplint rules --format pmd-ruleset      # the equivalent PMD ruleset XML
 Selectors (`--select`, `--ignore`) accept a rule code (`AL401`), a code prefix (`AL4`), a rule name (`EmptyCatchBlock`), a category (`errorprone`) or `ALL`.
 
 The exit code is `1` when any issue is found (`--exit-zero` turns that off), so you can use it directly as a CI gate.
+
+### GitHub code scanning
+
+Upload SARIF output to show findings in the repository's Security tab and on pull requests:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v7
+  - name: Install aplint
+    run: gh release download --repo mcarvin8/aplint --pattern '*-x86_64-unknown-linux-gnu.tar.gz' -O - | sudo tar xz -C /usr/local/bin
+    env:
+      GH_TOKEN: ${{ github.token }}
+  - run: aplint check force-app --format sarif --exit-zero > aplint.sarif
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: aplint.sarif
+      category: aplint
+```
+
+Run aplint from the repository root so file paths in the SARIF log are relative to it. Each rule links to PMD's documentation for the rule.
 
 ### Configuration
 
@@ -154,7 +178,7 @@ The comparison workflow reports the rest, rule by rule.
 
 - [ ] More PMD Apex rules: `ApexCRUDViolation`, `ApexOpenRedirect`, `ApexXSSFromURLParam`, `ApexXSSFromEscapeFalse`, `CognitiveComplexity`, `ApexDoc`, `FieldNamingConventions`, ...
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
-- [ ] SARIF output for GitHub code scanning
+- [x] SARIF output for GitHub code scanning
 - [ ] `--fix` for autofixable rules
 - [ ] npm distribution via napi-rs plus a Salesforce CLI plugin wrapper
 - [ ] LSP / VS Code extension

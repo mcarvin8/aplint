@@ -80,6 +80,8 @@ enum Format {
     Json,
     /// GitHub Actions workflow commands, shown as PR annotations
     Github,
+    /// SARIF 2.1.0, for GitHub code scanning and other SARIF viewers
+    Sarif,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -131,7 +133,7 @@ fn main() -> Result<ExitCode> {
                 .collect();
             diags.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
             let elapsed = start.elapsed();
-            print_diagnostics(&diags, files.len(), format)?;
+            print_diagnostics(&diags, files.len(), linter.rules(), format)?;
             if stats {
                 eprintln!(
                     "Checked {} files with {} rules in {:.1?}",
@@ -230,10 +232,20 @@ fn print_rules(rules: &[&dyn rules::Rule], format: RulesFormat) -> Result<()> {
     Ok(())
 }
 
-fn print_diagnostics(diags: &[Diagnostic], n_files: usize, format: Format) -> Result<()> {
+fn print_diagnostics(
+    diags: &[Diagnostic],
+    n_files: usize,
+    rules: &[&dyn rules::Rule],
+    format: Format,
+) -> Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     match format {
         Format::Json => writeln!(out, "{}", serde_json::to_string_pretty(diags)?)?,
+        Format::Sarif => writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&aplint::sarif::to_sarif(diags, rules))?
+        )?,
         Format::Text => {
             for d in diags {
                 writeln!(
