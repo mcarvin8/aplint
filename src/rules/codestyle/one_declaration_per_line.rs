@@ -15,10 +15,7 @@ impl Rule for OneDeclarationPerLine {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        // PMD (non-strict mode) ignores for-loop initialisers.
-        if node.parent().is_some_and(|p| p.kind() == "for_statement") {
-            return;
-        }
+        // PMD's defaults: for-loop initializers are checked (reportInForLoopInitializer).
         let mut c = node.walk();
         let rows: Vec<usize> = node
             .children_by_field_name("declarator", &mut c)
