@@ -15,7 +15,12 @@ impl Rule for AvoidGlobalModifier {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        if !has_modifier(node, "global", ctx) || annotation(node, "RestResource", ctx).is_some() {
+        // Like PMD, only the top-level type is checked: a global member needs a
+        // global outer type, so reporting that one is enough.
+        if node.parent().is_some_and(|p| p.kind() != "parser_output")
+            || !has_modifier(node, "global", ctx)
+            || annotation(node, "RestResource", ctx).is_some()
+        {
             return;
         }
         // Like PMD, classes exposing webservice methods need `global`.

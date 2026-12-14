@@ -21,6 +21,10 @@ impl Rule for MethodNamingConventions {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
+        // Top-level methods (anonymous Apex saved as a .cls) aren't checked by PMD.
+        if enclosing(node, TYPE_DECLS).is_none() {
+            return;
+        }
         let Some(name) = node.child_by_field_name("name") else {
             return;
         };
