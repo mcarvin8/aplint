@@ -312,3 +312,74 @@ reportLevel = 11"
         0
     );
 }
+
+#[test]
+fn cli_manifest_scopes_the_run() {
+    let dir = project("manifest", "select = ['AL401']");
+    let manifest = |name: &str, types: &[(&str, &str)]| {
+        let body: String = types
+            .iter()
+            .map(|(m, t)| format!("<types><members>{m}</members><name>{t}</name></types>"))
+            .collect();
+        let path = dir.join(name);
+        std::fs::write(
+            &path,
+            format!("<?xml version=\"1.0\"?><Package xmlns=\"http://soap.sforce.com/2006/04/metadata\">{body}<version>62.0</version></Package>"),
+        )
+        .unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let run_err = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
+            .current_dir(&dir)
+            .args(["check", "--format", "json"])
+            .args(args)
+            .arg(dir.join("src"))
+            .output()
+            .unwrap();
+        (
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+            out.status.code().unwrap_or(-1),
+        )
+    };
+
+    let one = manifest("one.xml", &[("a", "ApexClass"), ("Ghost", "ApexClass")]);
+    let (found, code) = run(&dir, &dir, &["--manifest", &one]);
+    assert_eq!(found, "A.cls AL401");
+    assert_eq!(code, 1);
+    let (err, _) = run_err(&["--manifest", &one]);
+    assert!(err.contains("ApexClass Ghost is in the manifest"), "{err}");
+    assert!(!err.contains("ApexClass a "), "{err}");
+
+    // Manifests combine; `*` matches every class.
+    let two = manifest("two.xml", &[("L", "ApexClass")]);
+    assert_eq!(
+        run(&dir, &dir, &["--manifest", &one, "--manifest", &two]).0,
+        "A.cls AL401,L.cls AL401"
+    );
+    let all = manifest("all.xml", &[("*", "ApexClass")]);
+    assert_eq!(
+        run(&dir, &dir, &["--manifest", &all]).0,
+        "A.cls AL401,A_Test.cls AL401,L.cls AL401"
+    );
+
+    // No Apex in the manifest: nothing to lint, and that's not a failure.
+    let none = manifest("none.xml", &[("Home", "ApexPage"), ("A", "ApexTrigger")]);
+    assert_eq!(run(&dir, &dir, &["--manifest", &none]), (String::new(), 0));
+    let (err, _) = run_err(&["--manifest", &none]);
+    assert!(err.contains("ApexTrigger A is in the manifest"), "{err}");
+    let pages = manifest("pages.xml", &[("Home", "ApexPage")]);
+    let (err, code) = run_err(&["--manifest", &pages]);
+    assert!(err.contains("lists no Apex classes or triggers"), "{err}");
+    assert_eq!(code, 0);
+
+    // A missing or malformed manifest is an error.
+    std::fs::write(dir.join("bad.xml"), "<CustomObject/>").unwrap();
+    let bad = dir.join("bad.xml");
+    let (err, code) = run_err(&["--manifest", bad.to_str().unwrap()]);
+    assert!(err.contains("invalid manifest"), "{err}");
+    assert_eq!(code, 1);
+    let (err, _) = run_err(&["--manifest", "nope.xml"]);
+    assert!(err.contains("cannot read manifest"), "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
