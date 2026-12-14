@@ -21,8 +21,8 @@ impl Rule for IfStmtsMustUseBraces {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        if unbraced(node.child_by_field_name("consequence")).is_some() {
-            ctx.report(node, "Use braces for if statements");
+        if let Some(stmt) = unbraced(node.child_by_field_name("consequence")) {
+            ctx.report(stmt, "Use braces for if statements");
         }
     }
 }
@@ -36,15 +36,22 @@ impl Rule for IfElseStmtsMustUseBraces {
             name: "IfElseStmtsMustUseBraces",
             category: Category::CodeStyle,
             severity: Severity::Info,
-            description: "else branches without braces invite bugs when lines are added.",
+            description: "if/else branches without braces invite bugs when lines are added.",
             kinds: &["if_statement"],
         }
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        // `else if` chains are fine; only a bare `else stmt;` is reported.
-        if let Some(alt) =
-            unbraced(node.child_by_field_name("alternative")).filter(|a| a.kind() != "if_statement")
+        // Like PMD: every unbraced non-empty branch, so the `if` branch is
+        // reported here too (overlapping IfStmtsMustUseBraces), plus a bare
+        // `else stmt;`. `else if` chains are fine.
+        if let Some(stmt) =
+            unbraced(node.child_by_field_name("consequence")).filter(|s| s.is_named())
+        {
+            ctx.report(stmt, "Use braces for if branches");
+        }
+        if let Some(alt) = unbraced(node.child_by_field_name("alternative"))
+            .filter(|a| a.kind() != "if_statement" && a.is_named())
         {
             ctx.report(alt, "Use braces for else branches");
         }
@@ -66,8 +73,8 @@ impl Rule for ForLoopsMustUseBraces {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        if unbraced(node.child_by_field_name("body")).is_some() {
-            ctx.report(node, "Use braces for for loops");
+        if let Some(stmt) = unbraced(node.child_by_field_name("body")) {
+            ctx.report(stmt, "Use braces for for loops");
         }
     }
 }
@@ -87,8 +94,8 @@ impl Rule for WhileLoopsMustUseBraces {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        if unbraced(node.child_by_field_name("body")).is_some() {
-            ctx.report(node, "Use braces for while loops");
+        if let Some(stmt) = unbraced(node.child_by_field_name("body")) {
+            ctx.report(stmt, "Use braces for while loops");
         }
     }
 }

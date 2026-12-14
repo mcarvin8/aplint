@@ -12,7 +12,8 @@ fn required_args(obj: &str, name: &str) -> Option<usize> {
             _ => None,
         };
     }
-    if eq_ci_ws(obj, "Assert") || eq_ci_ws(obj, "System.Assert") {
+    // Like PMD, which compares full method names, `System.Assert.x` doesn't match.
+    if eq_ci_ws(obj, "Assert") {
         return match name.as_str() {
             "areequal" | "arenotequal" | "isinstanceoftype" | "isnotinstanceoftype" => Some(2),
             "istrue" | "isfalse" | "isnull" | "isnotnull" => Some(1),
@@ -30,7 +31,7 @@ impl Rule for ApexAssertionsShouldIncludeMessage {
             name: "ApexAssertionsShouldIncludeMessage",
             category: Category::BestPractices,
             severity: Severity::Info,
-            description: "Assertions without a message make failing tests harder to diagnose.",
+            description: "Assertions without a message make failing tests harder to diagnose. Checked in @IsTest classes only, as in PMD.",
             kinds: &["method_invocation"],
         }
     }
@@ -39,8 +40,12 @@ impl Rule for ApexAssertionsShouldIncludeMessage {
         let Some((Some(obj), name)) = call(node, ctx) else {
             return;
         };
+        // PMD only visits classes annotated @IsTest (the nearest enclosing class).
+        if !enclosing(node, &["class_declaration"]).is_some_and(|c| is_test_class(c, ctx)) {
+            return;
+        }
         if let Some(req) = required_args(obj, name) {
-            if args(node).len() <= req {
+            if args(node).len() == req {
                 ctx.report(
                     node,
                     format!("Add a message to {obj}.{name} to explain failures"),
