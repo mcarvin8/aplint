@@ -113,7 +113,8 @@ def read_text(path):
 
 def main():
     out, corpus_dir, names = sys.argv[1], sys.argv[2], sys.argv[3:]
-    rules = {r["name"]: r["code"] for r in load(f"{out}/rules.json", [])}
+    # Apex rules only: flow rules have no PMD counterpart.
+    rules = {r["name"]: r["code"] for r in load(f"{out}/rules.json", []) if r.get("pmd")}
     shas = {}
     for line in open(f"{out}/corpus.tsv", encoding="utf-8"):
         n, repo, sha = line.rstrip("\n").split("\t")

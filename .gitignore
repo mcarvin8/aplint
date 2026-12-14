@@ -5,3 +5,4 @@
 # Salesforce CLI local state
 .sf/
 .sfdx/
+__pycache__/
