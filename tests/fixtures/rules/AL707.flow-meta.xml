@@ -12,4 +12,5 @@
             <targetReference>Assign</targetReference>
         </nextValueConnector>
     </loops>
+    <startElementReference>Begin</startElementReference>
 </Flow>

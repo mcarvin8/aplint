@@ -24,4 +24,5 @@
     <recordLookups>
         <name>Get_Account</name>
     </recordLookups>
+    <startElementReference>Begin</startElementReference>
 </Flow>

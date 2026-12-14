@@ -38,6 +38,15 @@ impl<'a> Flow<'a> {
         })
     }
 
+    /// True if the flow has one `<start>` or one `<startElementReference>`.
+    /// Flow Scanner rejects a flow without one (an unfinished draft) and
+    /// reports nothing for it, so aplint skips it too.
+    pub fn has_start(&self) -> bool {
+        ["start", "startElementReference"]
+            .iter()
+            .any(|&s| children(self.root(), s).count() == 1)
+    }
+
     /// The `<Flow>` element.
     pub fn root(&self) -> Node<'_, 'a> {
         self.doc.root_element()

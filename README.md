@@ -213,7 +213,11 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 
 The remaining Code Analyzer flow rules have their codes reserved: AL701 `CyclicSubflow`, AL702 `DbInLoop`, AL708 `PreventPassingUserDataIntoElementWithSharing`, AL709 `PreventPassingUserDataIntoElementWithoutSharing`, AL710 `SameRecordUpdate`, AL711 `TriggerCallout`, AL713 `TriggerWaitEvent`, AL714 `UnreachableElement`, AL715 `UnusedResource`.
 
-Findings are reported at the element's start tag, with its real column; Code Analyzer always reports column 1. Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in `aplint.toml`.
+On 362 sample flows (LightningFlowComponents, dreamhouse-lwc, coral-cloud, easy-spaces-lwc and the Code Analyzer and Lightning Flow Scanner test flows), these rules report the same elements as Code Analyzer's Flow Scanner (code-analyzer-flow-engine 0.42.0). Like Flow Scanner, aplint skips a flow with no start element. Differences:
+
+- Findings are reported at the element's start tag, with its real column; Code Analyzer always reports column 1.
+- Flow Scanner reports some flows' findings twice (once per run that reaches them as a subflow); aplint reports each once.
+- Flow Scanner fails on some Orchestrator flows and reports nothing for them; aplint lints them. Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in `aplint.toml`.
 
 ## Performance and parity
 

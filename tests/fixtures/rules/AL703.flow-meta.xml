@@ -23,4 +23,5 @@
     <processMetadataValues>
         <name>Copy_1_of_Meta</name>
     </processMetadataValues>
+    <startElementReference>Begin</startElementReference>
 </Flow>

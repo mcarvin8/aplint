@@ -147,7 +147,7 @@ impl Linter<'_> {
         if !self.has_flow_rules() {
             return Vec::new();
         }
-        let Some(parsed) = flow::Flow::parse(src) else {
+        let Some(parsed) = flow::Flow::parse(src).filter(|f| f.has_start()) else {
             return Vec::new();
         };
         let mut ctx = flow::FlowCtx::new(&parsed, &self.options, self.rules[0].meta());

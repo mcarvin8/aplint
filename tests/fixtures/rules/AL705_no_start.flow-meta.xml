@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An unfinished draft with no start element: Flow Scanner skips it. -->
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <stages>
+        <name>Stage1</name>
+        <label>Stage1</label>
+    </stages>
+</Flow>

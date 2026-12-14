@@ -8,4 +8,5 @@
     <processMetadataValues>
         <name>BuilderType</name>
     </processMetadataValues>
+    <startElementReference>Begin</startElementReference>
 </Flow>

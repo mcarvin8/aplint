@@ -12,4 +12,5 @@
         <description>Records seen so far.</description>
     </variables>
     <label>No description</label>
+    <startElementReference>Begin</startElementReference>
 </Flow>

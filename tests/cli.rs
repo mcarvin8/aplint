@@ -80,6 +80,7 @@ const FLOW: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
     <loops>
         <name>L</name>
     </loops>
+    <startElementReference>L</startElementReference>
 </Flow>
 "#;
 
@@ -96,6 +97,13 @@ fn flows_get_flow_rules_only() {
     assert!(
         Linter::new(rules::all())
             .lint("F.flow", "<Flow>")
+            .is_empty()
+    );
+    // Flow Scanner skips a flow without a start element, and so does aplint.
+    let no_start = FLOW.replace("    <startElementReference>L</startElementReference>\n", "");
+    assert!(
+        Linter::new(rules::all())
+            .lint("F.flow", &no_start)
             .is_empty()
     );
 }
