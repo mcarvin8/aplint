@@ -14,35 +14,40 @@ const RESOURCE_TAGS: &[&str] = &[
     "textTemplates",
 ];
 
-/// Elements whose text is a reference, like `var` or `var.Field`.
-const DIRECT_REF_HOLDERS: &[&str] = &[
-    "assignNextValueToReference",
-    "assignToReference",
-    "assignRecordIdToReference",
-    "choiceReferences",
-    "collectionReference",
-    "defaultSelectedChoiceReference",
-    "elementReference",
-    "eventSource",
-    "field",
-    "inputReference",
-    "leftValueReference",
-    "objectFieldReference",
-    "outputFieldApiName",
-    "outputReference",
-];
+enum Holder {
+    /// The text is a reference, like `var` or `var.Field`.
+    Direct,
+    /// The text may hold `{!var}` merge fields.
+    Expression,
+}
 
-/// Elements whose text may hold `{!var}` merge fields. Flow Scanner's list
-/// is missing two commas, so it never reads `stringValue` or a formula's
-/// `expression`; aplint does, so a resource used only there isn't unused.
-const EXPRESSION_REF_HOLDERS: &[&str] = &[
-    "text",
-    "fieldText",
-    "choiceText",
-    "stringValue",
-    "expression",
-    "formulaExpression",
-];
+/// Which kind of reference holder an element with tag `t` is (Flow
+/// Scanner's `DIRECT_REF_HOLDERS` and `EXPRESSION_REF_HOLDERS`). Flow
+/// Scanner's expression list is missing two commas, so it never reads
+/// `stringValue` or a formula's `expression`; aplint does, so a resource
+/// used only there isn't unused.
+fn holder(t: &str) -> Option<Holder> {
+    let h = match t {
+        "assignNextValueToReference"
+        | "assignToReference"
+        | "assignRecordIdToReference"
+        | "choiceReferences"
+        | "collectionReference"
+        | "defaultSelectedChoiceReference"
+        | "elementReference"
+        | "eventSource"
+        | "field"
+        | "inputReference"
+        | "leftValueReference"
+        | "objectFieldReference"
+        | "outputFieldApiName"
+        | "outputReference" => Holder::Direct,
+        "text" | "fieldText" | "choiceText" | "stringValue" | "expression"
+        | "formulaExpression" => Holder::Expression,
+        _ => return None,
+    };
+    Some(h)
+}
 
 /// The `{!...}` merge fields in `text`, without the braces.
 fn merge_fields(text: &str) -> impl Iterator<Item = &str> {
@@ -71,13 +76,18 @@ impl Rule for UnusedResource {
         let mut used: HashSet<&str> = HashSet::new();
         for n in root.descendants().filter(|n| n.is_element()) {
             let t = tag(n);
+            if holder(t).is_none() {
+                continue;
+            }
             let Some(text) = n.text().map(str::trim).filter(|t| !t.is_empty()) else {
                 continue;
             };
-            if DIRECT_REF_HOLDERS.contains(&t) {
-                used.extend(text.split('.'));
-            } else if EXPRESSION_REF_HOLDERS.contains(&t) {
-                used.extend(merge_fields(text).flat_map(|r| r.split('.')));
+            match holder(t) {
+                Some(Holder::Direct) => used.extend(text.split('.')),
+                Some(Holder::Expression) => {
+                    used.extend(merge_fields(text).flat_map(|r| r.split('.')))
+                }
+                None => {}
             }
         }
         let unused: Vec<_> = RESOURCE_TAGS

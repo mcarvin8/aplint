@@ -103,9 +103,18 @@ pub fn connectors<'f>(el: Node<'f, '_>) -> Vec<Conn<'f>> {
             _ => vec![],
         };
     }
+    // Connector elements by their tag's place in CONN_LIST, then document
+    // order: one pass instead of one per tag.
+    let mut found: Vec<(usize, Node<'f, '_>)> = el
+        .descendants()
+        .skip(1)
+        .filter_map(|x| Some((CONN_LIST.iter().position(|&c| c == tag(x))?, x)))
+        .collect();
+    found.sort_by_key(|&(rank, _)| rank);
     let mut out: Vec<Conn<'f>> = Vec::new();
-    for &ct in CONN_LIST {
-        for x in el.descendants().skip(1).filter(|x| tag(*x) == ct) {
+    for (rank, x) in found {
+        let ct = CONN_LIST[rank];
+        {
             let Some(tr) = children(x, "targetReference").next() else {
                 continue;
             };
