@@ -57,7 +57,7 @@ pmd_cmd() { # dir report
   echo "$PMD check -d $1 -R $RULESET -f json -r $2 --no-cache --no-progress --no-fail-on-violation"
 }
 aplint_cmd() { # dir
-  echo "$APLINT check $1 --format json --exit-zero"
+  echo "$APLINT check $1 --format json --exit-zero --ignore flow"
 }
 
 have_gnu_time=false

@@ -7,10 +7,10 @@
 
 An extremely fast Salesforce Apex and Flow linter, written in Rust.
 
-- **No Java.** A single native binary. No JDK, PMD install or Code Analyzer setup.
+- **No Java, no Python.** A single native binary. No JDK, PMD install, Python or Code Analyzer setup.
 - **Fast.** Parses with [tree-sitter-sfapex](https://github.com/aheber/tree-sitter-sfapex), walks each tree once for all rules, and lints files in parallel. It checks ~1,500 classes from apex-recipes, NebulaLogger, fflib-apex-common and NPSP in about 1.4 s.
 - **PMD-compatible.** Every rule has the same name as the PMD Apex rule it mirrors, and PMD's `@SuppressWarnings('PMD.<Rule>')` and `// NOPMD` suppressions work unchanged. The [Compare with PMD](.github/workflows/compare.yml) workflow measures speed and per-rule parity against PMD on real projects.
-- **Flows too.** Flow rules are named after [Code Analyzer's Flow Scanner](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html) rules, and [Lightning Flow Scanner](https://github.com/Flow-Scanner/lightning-flow-scanner) rule names select the matching rule.
+- **Flows too.** 11 of the 15 rules of [Code Analyzer's Flow Scanner](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html), by the same names and without its Python runtime, about 150× faster on sample flows. [Lightning Flow Scanner](https://github.com/Flow-Scanner/lightning-flow-scanner) rule names select the matching rule.
 
 ## Installation
 
@@ -224,7 +224,7 @@ On 362 sample flows (LightningFlowComponents, dreamhouse-lwc, coral-cloud, easy-
 
 - Findings are reported at the element's start tag, with its real column; Code Analyzer always reports column 1.
 - Flow Scanner reports some flows' findings twice (once per run that reaches them as a subflow); aplint reports each once.
-- Flow Scanner fails on some Orchestrator flows and reports nothing for them; aplint lints them.
+- Flow Scanner fails on some Orchestrator flows and reports nothing at all for them; aplint still runs its element checks (descriptions, hardcoded ids, fault paths, ...) on them. Its connector-based rules (`DbInLoop`, `UnreachableElement`, `TriggerCallout`), like Flow Scanner's, report nothing when they can't build the flow's connector graph.
 - `UnusedResource` counts `{!merge fields}` in `<stringValue>` and formula `<expression>` elements as uses. Flow Scanner means to (a missing comma in its list of tags drops them), so it reports resources used only there as unused.
 - `TriggerWaitEvent` and `TriggerCallout` check the triggered flow itself; Flow Scanner also follows its subflows and reports waits and callouts there.
 
@@ -232,8 +232,35 @@ Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in
 
 ## Performance and parity
 
+### Apex: aplint vs PMD
+
+From the [`compare.yml`](.github/workflows/compare.yml) run on `main` (aplint 0.3.0, PMD 7.30.0 limited to the rules aplint implements, GitHub-hosted `ubuntu-latest` runner, wall time from hyperfine):
+
+| Project | Files | aplint | PMD | Speedup | aplint max RSS | PMD max RSS |
+|---|---:|---:|---:|---:|---:|---:|
+| [apex-recipes](https://github.com/trailheadapps/apex-recipes) | 142 | 0.07 s | 3.93 s | 58× | 8 MiB | 305 MiB |
+| [NebulaLogger](https://github.com/jongpie/NebulaLogger) | 245 | 0.61 s | 7.48 s | 12× | 34 MiB | 1346 MiB |
+| [fflib-apex-common](https://github.com/apex-enterprise-patterns/fflib-apex-common) | 31 | 0.06 s | 3.89 s | 69× | 10 MiB | 355 MiB |
+| [NPSP](https://github.com/SalesforceFoundation/NPSP) | 1070 | 1.45 s | 13.40 s | 9× | 29 MiB | 1968 MiB |
+
+Part of PMD's time on small projects is JVM startup, so the gap narrows on large ones (9× on NPSP). Findings agree with PMD for every rule except `ApexAssertionsShouldIncludeMessage` (56%, because aplint also checks `System.Assert` calls) and `UnusedLocalVariable` (99%); see [known differences](#rules). The workflow's job summary has the per-rule table.
+
+### Flows: aplint vs Code Analyzer's Flow Scanner
+
+372 flows (LightningFlowComponents, dreamhouse-lwc, coral-cloud, easy-spaces-lwc and the Code Analyzer and Lightning Flow Scanner test flows), the 11 rules both implement, median of 5 runs on an 8-core Snapdragon X laptop (Windows 11). Flow Scanner ran directly as `python -m flow_scanner` (code-analyzer-flow-engine 0.42.0, Python 3.14), without the `sf code-analyzer` CLI around it:
+
+| Tool | Time | Speedup |
+|---|---:|---:|
+| aplint | 0.10 s | 156× |
+| aplint, one thread | 0.17 s | 95× |
+| Flow Scanner | 16.1 s | |
+
+Findings are the same apart from the differences listed under [Flow rules](#flow-rules). The rules that follow connectors (`DbInLoop`, `UnreachableElement`) are the costly part: like Flow Scanner's, their crawl keeps each path's history, so its time grows faster than the flow on long connected flows (about 43 ms for a 600-element chain). That doesn't show on real flows.
+
+### Continuous checks
+
 - [`bench.yml`](.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
-- [`compare.yml`](.github/workflows/compare.yml): runs aplint and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3).
+- [`compare.yml`](.github/workflows/compare.yml): runs aplint (Apex rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3).
 
 ## Roadmap
 
@@ -242,7 +269,7 @@ Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in
 - [x] SARIF output for GitHub code scanning
 - [ ] More flow rules: Code Analyzer's cross-flow rules (subflows, `SameRecordUpdate`), then Lightning Flow Scanner's
 - [x] Scope a run to the Apex classes and triggers listed in a `package.xml` manifest (for example one generated by sfdx-git-delta), for PR-focused scans
-- [ ] Performance comparison with PMD in this README (honest, including any rule or project where aplint is slower), from the `compare.yml` results on `main`
+- [x] Performance comparison with PMD and Code Analyzer's Flow Scanner in this README
 - [ ] `--fix` for autofixable rules
 - [ ] npm distribution via napi-rs plus a Salesforce CLI plugin wrapper
 - [ ] LSP / VS Code extension
