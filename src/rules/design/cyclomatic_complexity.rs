@@ -2,11 +2,6 @@ use crate::rules::prelude::*;
 
 pub struct CyclomaticComplexity;
 
-/// PMD's default `methodReportLevel`.
-const METHOD_REPORT_LEVEL: usize = 10;
-/// PMD's default `classReportLevel` (sum of the class's method complexities).
-const CLASS_REPORT_LEVEL: usize = 40;
-
 /// `&&` and `||` operators in a condition.
 fn boolean_ops(cond: Option<Node>, ctx: &Ctx) -> usize {
     let Some(cond) = cond else {
@@ -54,7 +49,7 @@ impl Rule for CyclomaticComplexity {
             name: "CyclomaticComplexity",
             category: Category::Design,
             severity: Severity::Warning,
-            description: "Methods (10+) and classes (40+ in total) with many decision points are hard to test and maintain.",
+            description: "Methods (10+ by default) and classes (40+ in total) with many decision points are hard to test and maintain.",
             // Each class is scored in one pass (members and total together), so
             // no method body is walked twice.
             kinds: &["class_declaration", "trigger_declaration"],
@@ -62,11 +57,13 @@ impl Rule for CyclomaticComplexity {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
+        let opts = &ctx.options.cyclomatic_complexity;
+        let (method_level, class_level) = (opts.method_report_level, opts.class_report_level);
         let name = name_of(node, ctx).unwrap_or("?");
         let anchor = node.child_by_field_name("name").unwrap_or(node);
         if node.kind() == "trigger_declaration" {
             let cc = cyclomatic(node.child_by_field_name("body"), ctx);
-            if cc >= METHOD_REPORT_LEVEL {
+            if cc >= method_level {
                 ctx.report(
                     anchor,
                     format!("The trigger '{name}' has a cyclomatic complexity of {cc}"),
@@ -90,7 +87,7 @@ impl Rule for CyclomaticComplexity {
                     let cc = cyclomatic(m.child_by_field_name("body"), ctx);
                     total += cc;
                     highest = highest.max(cc);
-                    if cc >= METHOD_REPORT_LEVEL {
+                    if cc >= method_level {
                         let what = if m.kind() == "constructor_declaration" {
                             "constructor"
                         } else {
@@ -108,11 +105,11 @@ impl Rule for CyclomaticComplexity {
                     total += cc;
                     highest = highest.max(cc);
                 }
-                "field_declaration" => check_accessors(m, ctx),
+                "field_declaration" => check_accessors(m, method_level, ctx),
                 _ => {}
             }
         }
-        if total >= CLASS_REPORT_LEVEL {
+        if total >= class_level {
             ctx.report(
                 anchor,
                 format!(
@@ -125,7 +122,7 @@ impl Rule for CyclomaticComplexity {
 
 /// Reports a property's `get { ... }` / `set { ... }` bodies that reach the
 /// method level, on the accessor itself (where PMD puts it).
-fn check_accessors(field: Node, ctx: &mut Ctx) {
+fn check_accessors(field: Node, method_level: usize, ctx: &mut Ctx) {
     let mut c = field.walk();
     let Some(list) = field
         .named_children(&mut c)
@@ -144,7 +141,7 @@ fn check_accessors(field: Node, ctx: &mut Ctx) {
             continue;
         };
         let cc = cyclomatic(Some(body), ctx);
-        if cc >= METHOD_REPORT_LEVEL {
+        if cc >= method_level {
             ctx.report(
                 acc,
                 format!("The property accessor of '{pname}' has a cyclomatic complexity of {cc}"),

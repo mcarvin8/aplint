@@ -8,12 +8,13 @@
 //! assert!(diags.iter().any(|d| d.rule == "EmptyCatchBlock"));
 //! ```
 
+pub mod config;
 pub mod diagnostic;
 pub mod rules;
 mod suppress;
 
 use diagnostic::Diagnostic;
-use rules::{Ctx, Rule};
+use rules::{Ctx, Rule, options::Options};
 use std::cell::RefCell;
 use tree_sitter::{Language, Node, Parser, Tree};
 
@@ -38,12 +39,19 @@ pub fn parse(src: &str) -> Option<Tree> {
 /// A set of rules, prepared for linting many files. Cheap to share across threads.
 pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
+    options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
     dispatch: Vec<Vec<usize>>,
 }
 
 impl<'r> Linter<'r> {
+    /// A linter with every rule's default options.
     pub fn new(rules: Vec<&'r dyn Rule>) -> Self {
+        Self::with_options(rules, Options::default())
+    }
+
+    /// A linter with the given rule options.
+    pub fn with_options(rules: Vec<&'r dyn Rule>, options: Options) -> Self {
         let lang = language();
         let count = lang.node_kind_count();
         let mut dispatch = vec![Vec::new(); count];
@@ -63,7 +71,11 @@ impl<'r> Linter<'r> {
                 }
             }
         }
-        Linter { rules, dispatch }
+        Linter {
+            rules,
+            options,
+            dispatch,
+        }
     }
 
     pub fn rules(&self) -> &[&'r dyn Rule] {
@@ -78,7 +90,7 @@ impl<'r> Linter<'r> {
         let Some(tree) = parse(src) else {
             return Vec::new();
         };
-        let mut ctx = Ctx::new(src, self.rules[0].meta());
+        let mut ctx = Ctx::new(src, &self.options, self.rules[0].meta());
         visit(tree.root_node(), &mut |n| {
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
                 for &i in idx {

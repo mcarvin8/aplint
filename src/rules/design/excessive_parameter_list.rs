@@ -2,9 +2,6 @@ use crate::rules::prelude::*;
 
 pub struct ExcessiveParameterList;
 
-/// PMD's default `minimum`.
-const MINIMUM: usize = 4;
-
 impl Rule for ExcessiveParameterList {
     fn meta(&self) -> &'static Meta {
         &Meta {
@@ -26,7 +23,7 @@ impl Rule for ExcessiveParameterList {
             .named_children(&mut c)
             .filter(|p| p.kind() == "formal_parameter")
             .count();
-        if count >= MINIMUM {
+        if count >= ctx.options.excessive_parameter_list.minimum {
             let anchor = node.child_by_field_name("name").unwrap_or(node);
             ctx.report(
                 anchor,

@@ -14,6 +14,7 @@ use std::fmt;
 use tree_sitter::Node;
 
 pub mod helpers;
+pub mod options;
 
 mod bestpractices;
 mod codestyle;
@@ -109,14 +110,16 @@ pub struct Finding {
 /// Per-file state handed to rules.
 pub struct Ctx<'a> {
     pub src: &'a str,
+    pub options: &'a options::Options,
     pub(crate) rule: &'static Meta,
     pub(crate) findings: Vec<Finding>,
 }
 
 impl<'a> Ctx<'a> {
-    pub(crate) fn new(src: &'a str, rule: &'static Meta) -> Self {
+    pub(crate) fn new(src: &'a str, options: &'a options::Options, rule: &'static Meta) -> Self {
         Ctx {
             src,
+            options,
             rule,
             findings: Vec::new(),
         }

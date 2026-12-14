@@ -37,6 +37,45 @@ Selectors (`--select`, `--ignore`) accept a rule code (`AL401`), a code prefix (
 
 The exit code is `1` when any issue is found (`--exit-zero` turns that off), so you can use it directly as a CI gate.
 
+### Configuration
+
+aplint reads the nearest `aplint.toml` (or `.aplint.toml`) in the current directory or one of its parents. `--config <path>` picks a file and `--isolated` ignores config files.
+
+```toml
+# Rules to run (default: all) and to skip. Same selectors as the CLI.
+select = ["ALL"]
+ignore = ["AL207"]
+
+# Files and directories not to lint, on top of .gitignore.
+exclude = ["force-app/main/legacy", "*_Mock.cls"]
+
+# Rules to skip in some files.
+[per-file-ignores]
+"*_Test.cls" = ["AL108", "design"]
+
+# Rule options, named after the PMD rule properties (defaults shown).
+[rules.CyclomaticComplexity]
+methodReportLevel = 10
+classReportLevel = 40
+
+[rules.AvoidDeeplyNestedIfStmts]
+problemDepth = 3
+
+[rules.ExcessiveParameterList]
+minimum = 4
+
+[rules.OneDeclarationPerLine]
+strictMode = false
+reportInForLoopInitializer = true
+
+[rules.DebugsShouldUseLoggingLevel]
+strictMode = false
+```
+
+Patterns are globs relative to the config file's directory. A pattern without `/` matches a file or directory name anywhere (`legacy`, `*_Mock.cls`); one with `/` matches a path from the config's directory (`force-app/main/legacy`, `**/generated/*.cls`). Excluding a directory excludes everything under it, and `exclude` also applies to files named on the command line.
+
+`--select` on the command line replaces the config's `select`; `--ignore` adds to its `ignore`. Unknown keys, rules, selectors and options are errors, so typos don't go unnoticed.
+
 ### Suppressing findings
 
 ```apex
@@ -114,7 +153,7 @@ The comparison workflow reports the rest, rule by rule.
 ## Roadmap
 
 - [ ] More PMD Apex rules: `ApexCRUDViolation`, `ApexOpenRedirect`, `ApexXSSFromURLParam`, `ApexXSSFromEscapeFalse`, `CognitiveComplexity`, `ApexDoc`, `FieldNamingConventions`, ...
-- [ ] `aplint.toml` config file (rule selection, thresholds)
+- [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [ ] SARIF output for GitHub code scanning
 - [ ] `--fix` for autofixable rules
 - [ ] npm distribution via napi-rs plus a Salesforce CLI plugin wrapper
