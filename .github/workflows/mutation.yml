@@ -101,7 +101,8 @@ jobs:
           # to mutating every changed Rust file so the new tests get a
           # chance to kill the mutants they were written to target.
           LOG=$(mktemp)
-          cargo mutants --no-shuffle --in-diff mutation.diff 2>&1 | tee "$LOG"
+          # Exit 3 means some mutants only timed out (none missed): detected.
+          cargo mutants --no-shuffle --in-diff mutation.diff 2>&1 | tee "$LOG" || [ $? -eq 3 ]
           if grep -q "No mutants to filter" "$LOG"; then
             if [ ! -s changed-rs.txt ]; then
               echo "::notice::No Rust source changes; nothing to mutate."
@@ -112,7 +113,7 @@ jobs:
             while IFS= read -r f; do
               FILE_ARGS+=("--file" "$f")
             done < changed-rs.txt
-            cargo mutants --no-shuffle "${FILE_ARGS[@]}"
+            cargo mutants --no-shuffle "${FILE_ARGS[@]}" || [ $? -eq 3 ]
           fi
 
       - name: Upload mutation report
@@ -151,7 +152,9 @@ jobs:
 
       - name: Run full mutation testing
         # ubuntu-latest has 4 cores; one mutant at a time takes about an hour.
-        run: cargo mutants --no-shuffle --jobs 4
+        # Exit 3 means some mutants only timed out (none missed): a mutant
+        # that hangs the suite is detected, as in the score below.
+        run: cargo mutants --no-shuffle --jobs 4 || [ $? -eq 3 ]
 
       - name: Upload mutation report
         if: always()

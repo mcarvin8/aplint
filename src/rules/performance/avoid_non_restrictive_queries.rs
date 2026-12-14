@@ -152,6 +152,19 @@ mod tests {
             strip_subqueries("SELECT Id FROM A WHERE Id IN (:ids)"),
             "SELECT Id FROM A WHERE Id IN (:ids)"
         );
+        // `\(\s*select`: whitespace after the parenthesis.
+        assert_eq!(
+            strip_subqueries("a, ( select b from c), d"),
+            "a, (replaced_subquery), d"
+        );
+        assert_eq!(
+            strip_subqueries("x(select b from c)"),
+            "x(replaced_subquery)"
+        );
+        // `select\s+[^)]+`: whitespace after the keyword, then more text.
+        assert_eq!(strip_subqueries("(selectab)"), "(selectab)");
+        assert_eq!(strip_subqueries("(select )"), "(select )");
+        assert_eq!(strip_subqueries("x (  "), "x (  ");
     }
 
     #[test]
