@@ -15,6 +15,8 @@ Lightning Flow Scanner names as selector aliases (`src/rules/flow/mod.rs`).
   helpers are in `src/rules/helpers.rs`.
 - `src/flow.rs`: flows (`.flow-meta.xml`) are parsed with roxmltree, not
   tree-sitter; flow rules implement `Rule::check_flow` and get a `FlowCtx`.
+  `src/flow/crawl.rs` ports Flow Scanner's control-flow graph and crawl
+  (`ctx.graph()`); keep it faithful to the Python, quirks included.
 - `src/config.rs`: `aplint.toml` (select/ignore, exclude, per-file-ignores,
   `[rules.<Name>]` options). Rule options live in `src/rules/options.rs` and
   reach rules through `ctx.options`.

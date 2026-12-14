@@ -78,6 +78,9 @@ They use `category: Category::Flow` and `kinds: &[]`, implement
 `check_flow(&self, ctx: &mut FlowCtx)` instead of `check`, and use the helpers
 in `src/flow.rs` (`children`, `child`, `descendants`, `named_elements`, ...),
 which mirror Flow Scanner's `parse_utils` (direct children vs. descendants
-matters). Fixtures are `tests/fixtures/rules/AL7xx.flow-meta.xml` with
+matters). Rules that follow connectors use `ctx.graph()` (`src/flow/crawl.rs`,
+a port of Flow Scanner's control-flow graph and crawl). Check parity by
+running Flow Scanner's Python on sample flows and comparing findings as sets
+(it reports some twice and skips flows it fails on). Fixtures are `tests/fixtures/rules/AL7xx.flow-meta.xml` with
 `<!-- expect: AL7xx -->` on the reported element's start-tag line, and the
 README's flow rules table lists them.

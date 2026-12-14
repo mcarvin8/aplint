@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <actionCalls>
+        <name>Call_Api</name>
+        <actionName>Weather.getForecast</actionName>
+        <actionType>externalService</actionType>
+    </actionCalls>
+    <processType>AutoLaunchedFlow</processType>
+    <start>
+        <connector>
+            <targetReference>Call_Api</targetReference>
+        </connector>
+    </start>
+    <waits>
+        <name>Wait_A_Day</name>
+    </waits>
+    <label>Fixture</label>
+</Flow>

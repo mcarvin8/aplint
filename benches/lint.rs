@@ -62,10 +62,14 @@ fn generate_flow(elements: usize) -> String {
 ",
     );
     for i in 0..elements {
+        let next = i + 1;
         s.push_str(&format!(
             r#"    <decisions>
         <name>Check_{i}</name>
         <label>Copy {i} of Check</label>
+        <defaultConnector>
+            <targetReference>Check_{next}</targetReference>
+        </defaultConnector>
         <rules>
             <name>Yes_{i}</name>
             <conditions>
@@ -86,10 +90,16 @@ fn generate_flow(elements: usize) -> String {
         <nextValueConnector>
             <targetReference>Update_{i}</targetReference>
         </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Check_{next}</targetReference>
+        </noMoreValuesConnector>
     </loops>
     <recordUpdates>
         <name>Update_{i}</name>
         <inputReference>var_{i}</inputReference>
+        <connector>
+            <targetReference>Loop_{i}</targetReference>
+        </connector>
     </recordUpdates>
     <variables>
         <name>var_{i}</name>
@@ -102,8 +112,14 @@ fn generate_flow(elements: usize) -> String {
         ));
     }
     s.push_str(
-        "    <start>
+        "    <label>Generated</label>
+    <start>
+        <connector>
+            <targetReference>Check_0</targetReference>
+        </connector>
+        <object>Account</object>
         <recordTriggerType>Update</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
     </start>
 </Flow>
 ",

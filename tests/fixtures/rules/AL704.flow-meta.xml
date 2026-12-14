@@ -36,4 +36,5 @@
         </value>
     </processMetadataValues>
     <startElementReference>Begin</startElementReference>
+    <label>Fixture</label>
 </Flow>

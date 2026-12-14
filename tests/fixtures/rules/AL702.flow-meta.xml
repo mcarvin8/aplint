@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <loops>
+        <name>Each_Account</name>
+        <collectionReference>accounts</collectionReference>
+        <nextValueConnector>
+            <targetReference>Get_Contacts</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Update_All</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <recordLookups> <!-- expect: AL702 -->
+        <name>Get_Contacts</name>
+        <connector>
+            <targetReference>Create_Task</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Log_Error</targetReference>
+        </faultConnector>
+    </recordLookups>
+    <recordCreates> <!-- expect: AL702 -->
+        <name>Create_Task</name>
+        <connector>
+            <targetReference>Each_Account</targetReference>
+        </connector>
+    </recordCreates>
+    <recordCreates>
+        <name>Log_Error</name>
+        <connector>
+            <targetReference>Each_Account</targetReference>
+        </connector>
+    </recordCreates>
+    <recordUpdates>
+        <name>Update_All</name>
+        <inputReference>accounts</inputReference>
+    </recordUpdates>
+    <start>
+        <connector>
+            <targetReference>Each_Account</targetReference>
+        </connector>
+    </start>
+    <variables>
+        <name>accounts</name>
+        <dataType>SObject</dataType>
+        <isCollection>true</isCollection>
+    </variables>
+    <label>Fixture</label>
+</Flow>

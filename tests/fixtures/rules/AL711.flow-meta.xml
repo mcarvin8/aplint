@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <actionCalls> <!-- expect: AL711 -->
+        <name>Call_Api</name>
+        <actionName>Weather.getForecast</actionName>
+        <actionType>externalService</actionType>
+        <connector>
+            <targetReference>Send_Email</targetReference>
+        </connector>
+    </actionCalls>
+    <actionCalls>
+        <name>Send_Email</name>
+        <actionName>emailSimple</actionName>
+        <actionType>emailSimple</actionType>
+    </actionCalls>
+    <actionCalls>
+        <name>Unconnected_Call</name>
+        <actionName>Weather.getForecast</actionName>
+        <actionType>externalService</actionType>
+    </actionCalls>
+    <start>
+        <connector>
+            <targetReference>Call_Api</targetReference>
+        </connector>
+        <object>Account</object>
+        <recordTriggerType>Create</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+    <label>Fixture</label>
+</Flow>

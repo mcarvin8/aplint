@@ -6,4 +6,5 @@
         </schedule>
         <triggerType>Scheduled</triggerType>
     </start>
+    <label>Fixture</label>
 </Flow>

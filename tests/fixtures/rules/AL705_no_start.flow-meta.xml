@@ -5,4 +5,5 @@
         <name>Stage1</name>
         <label>Stage1</label>
     </stages>
+    <label>Fixture</label>
 </Flow>

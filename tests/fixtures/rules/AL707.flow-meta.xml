@@ -13,4 +13,5 @@
         </nextValueConnector>
     </loops>
     <startElementReference>Begin</startElementReference>
+    <label>Fixture</label>
 </Flow>
