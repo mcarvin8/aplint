@@ -12,4 +12,7 @@ public class AL408 {
     public class Overload {
         public Boolean equals(Object a, Object b) { return true; }
     }
+    public class TypedOverload {
+        public Boolean equals(TypedOverload other) { return true; }
+    }
 }

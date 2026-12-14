@@ -2,13 +2,19 @@ use crate::rules::prelude::*;
 
 pub struct OverrideBothEqualsAndHashcode;
 
-fn param_count(m: Node) -> usize {
-    m.child_by_field_name("parameters").map_or(0, |p| {
+fn params(m: Node) -> Vec<Node> {
+    m.child_by_field_name("parameters").map_or(vec![], |p| {
         let mut c = p.walk();
         p.named_children(&mut c)
             .filter(|x| x.kind() == "formal_parameter")
-            .count()
+            .collect()
     })
+}
+
+/// `equals(Object)`: an `equals` taking another type is an overload, not an override.
+fn is_equals(m: Node, name: &str, ctx: &Ctx) -> bool {
+    eq_ci(name, "equals")
+        && matches!(params(m).as_slice(), [p] if p.child_by_field_name("type").is_some_and(|t| eq_ci(ctx.text(t), "Object")))
 }
 
 impl Rule for OverrideBothEqualsAndHashcode {
@@ -35,8 +41,10 @@ impl Rule for OverrideBothEqualsAndHashcode {
             .filter(|m| m.kind() == "method_declaration")
         {
             match name_of(m, ctx) {
-                Some(n) if eq_ci(n, "equals") && param_count(m) == 1 => equals = Some(m),
-                Some(n) if eq_ci(n, "hashCode") && param_count(m) == 0 => hash = Some(m),
+                Some(n) if equals.is_none() && is_equals(m, n, ctx) => equals = Some(m),
+                Some(n) if hash.is_none() && eq_ci(n, "hashCode") && params(m).is_empty() => {
+                    hash = Some(m)
+                }
                 _ => {}
             }
         }

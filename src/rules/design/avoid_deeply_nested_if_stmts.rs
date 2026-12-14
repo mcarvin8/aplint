@@ -5,20 +5,19 @@ pub struct AvoidDeeplyNestedIfStmts;
 /// PMD's default `problemDepth`.
 const PROBLEM_DEPTH: usize = 3;
 
-/// Nesting depth of an `if`, counting itself. `else if` continues a chain at
-/// the same depth, as in PMD.
+/// Nesting depth of an `if`, counting itself. Like PMD, only an `if`'s
+/// then-branch nests: code in its `else` (including `else if`) stays at the
+/// `if`'s own depth.
 pub(crate) fn if_depth(node: Node) -> usize {
     let mut depth = 1;
     let mut cur = node;
     for p in ancestors(node) {
         match p.kind() {
-            "if_statement" => {
-                let else_if = cur.kind() == "if_statement"
-                    && p.child_by_field_name("alternative")
-                        .is_some_and(|a| a.id() == cur.id());
-                if !else_if {
-                    depth += 1;
-                }
+            "if_statement"
+                if p.child_by_field_name("consequence")
+                    .is_some_and(|c| c.id() == cur.id()) =>
+            {
+                depth += 1;
             }
             "method_declaration" | "constructor_declaration" | "class_body" | "trigger_body" => {
                 break;
