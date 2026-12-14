@@ -11,6 +11,9 @@ rules mirror PMD's Apex rules by name, so results can be compared with PMD.
   encode the category: `AL1xx` bestpractices, `AL2xx` codestyle, `AL3xx`
   design, `AL4xx` errorprone, `AL5xx` performance, `AL6xx` security. Shared AST
   helpers are in `src/rules/helpers.rs`.
+- `src/config.rs`: `aplint.toml` (select/ignore, exclude, per-file-ignores,
+  `[rules.<Name>]` options). Rule options live in `src/rules/options.rs` and
+  reach rules through `ctx.options`.
 - `src/main.rs`: CLI only (file walking, rule selection, output formats).
 - `tests/fixtures/rules/ALxxx*.cls|trigger`: per-rule fixtures with
   `// expect: ALxxx` markers, run by `tests/rules.rs`.

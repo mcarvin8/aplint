@@ -1,5 +1,5 @@
 use anyhow::{Result, bail};
-use aplint::{Linter, diagnostic::Diagnostic, diagnostic::Severity, rules};
+use aplint::{Linter, config::Config, diagnostic::Diagnostic, diagnostic::Severity, rules};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rayon::prelude::*;
 use std::io::{self, Write};
@@ -24,9 +24,28 @@ struct Selection {
     /// a rule name (EmptyCatchBlock), a category (security) or ALL.
     #[arg(long, value_delimiter = ',')]
     select: Vec<String>,
-    /// Skip these rules (same syntax as --select).
+    /// Skip these rules (same syntax as --select), on top of the config's `ignore`.
     #[arg(long, value_delimiter = ',')]
     ignore: Vec<String>,
+    /// Use this config file instead of the nearest aplint.toml.
+    #[arg(long, value_name = "PATH", conflicts_with = "isolated")]
+    config: Option<PathBuf>,
+    /// Ignore all config files.
+    #[arg(long)]
+    isolated: bool,
+}
+
+impl Selection {
+    fn config(&self) -> Result<Config> {
+        let cwd = std::env::current_dir()?;
+        if self.isolated {
+            Ok(Config::new(&cwd))
+        } else if let Some(p) = &self.config {
+            Config::load(p)
+        } else {
+            Config::discover(&cwd)
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -74,7 +93,8 @@ enum RulesFormat {
 fn main() -> Result<ExitCode> {
     match Cli::parse().command {
         Command::Rules { selection, format } => {
-            print_rules(&select_rules(&selection)?, format)?;
+            let config = selection.config()?;
+            print_rules(&select_rules(&selection, &config)?, format)?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Check {
@@ -84,15 +104,24 @@ fn main() -> Result<ExitCode> {
             stats,
             exit_zero,
         } => {
-            let linter = Linter::new(select_rules(&selection)?);
+            let config = selection.config()?;
+            let linter =
+                Linter::with_options(select_rules(&selection, &config)?, config.options.clone());
             let start = Instant::now();
-            let files = collect_files(&paths);
+            let files = collect_files(&paths, &config);
             let mut diags: Vec<Diagnostic> = files
                 .par_iter()
                 .flat_map_iter(|p| {
                     let shown = p.display().to_string();
                     match std::fs::read_to_string(p) {
-                        Ok(src) => linter.lint(&shown, &src),
+                        Ok(src) => {
+                            let mut diags = linter.lint(&shown, &src);
+                            let ignored = config.ignored_codes(p);
+                            if !ignored.is_empty() {
+                                diags.retain(|d| !ignored.contains(&d.code));
+                            }
+                            diags
+                        }
                         Err(e) => {
                             eprintln!("aplint: cannot read {shown}: {e}");
                             vec![]
@@ -120,17 +149,25 @@ fn main() -> Result<ExitCode> {
     }
 }
 
-fn select_rules(sel: &Selection) -> Result<Vec<&'static dyn rules::Rule>> {
+/// The rules to run: `--select` replaces the config's `select`; `--ignore`
+/// adds to the config's `ignore`.
+fn select_rules(sel: &Selection, config: &Config) -> Result<Vec<&'static dyn rules::Rule>> {
     let all = rules::all();
     for s in sel.select.iter().chain(&sel.ignore) {
         if !all.iter().any(|r| rules::matches(r.meta(), s)) {
             bail!("unknown rule selector '{s}' (run `aplint rules` to list rules)");
         }
     }
+    let select = if sel.select.is_empty() {
+        &config.select
+    } else {
+        &sel.select
+    };
+    let ignore: Vec<&String> = config.ignore.iter().chain(&sel.ignore).collect();
     Ok(all
         .into_iter()
-        .filter(|r| sel.select.is_empty() || sel.select.iter().any(|s| rules::matches(r.meta(), s)))
-        .filter(|r| !sel.ignore.iter().any(|s| rules::matches(r.meta(), s)))
+        .filter(|r| select.is_empty() || select.iter().any(|s| rules::matches(r.meta(), s)))
+        .filter(|r| !ignore.iter().any(|s| rules::matches(r.meta(), s)))
         .collect())
 }
 
@@ -228,15 +265,23 @@ fn print_diagnostics(diags: &[Diagnostic], n_files: usize, format: Format) -> Re
     Ok(())
 }
 
-fn collect_files(paths: &[PathBuf]) -> Vec<PathBuf> {
+/// Apex files under `paths`, skipping the config's `exclude` (which applies to
+/// files named on the command line too).
+fn collect_files(paths: &[PathBuf], config: &Config) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for root in paths {
         if root.is_file() {
-            out.push(root.clone());
+            if !config.is_excluded(root) {
+                out.push(root.clone());
+            }
             continue;
         }
+        let cfg = config.clone();
         // Respects .gitignore / .ignore, like ruff and ripgrep.
-        for entry in ignore::WalkBuilder::new(root).build().flatten() {
+        let walker = ignore::WalkBuilder::new(root)
+            .filter_entry(move |e| !cfg.is_excluded(e.path()))
+            .build();
+        for entry in walker.flatten() {
             let p = entry.path();
             if entry.file_type().is_some_and(|t| t.is_file())
                 && matches!(

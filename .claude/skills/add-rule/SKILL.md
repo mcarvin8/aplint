@@ -52,3 +52,7 @@ metadata:
 7. Run the `verify` skill, then check for false positives on real code (see
    `verify`, "Real code and PMD").
 8. If the rule deliberately differs from PMD, say so in `description`.
+9. If PMD's rule has properties (thresholds, `strictMode`, ...), add an options
+   struct to `src/rules/options.rs` with the PMD property names and defaults,
+   match the rule name in `Options::set`, and read it from `ctx.options`. Test
+   it in `tests/config.rs` and list it in the README's Configuration example.

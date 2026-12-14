@@ -2,9 +2,6 @@ use crate::rules::prelude::*;
 
 pub struct AvoidDeeplyNestedIfStmts;
 
-/// PMD's default `problemDepth`.
-const PROBLEM_DEPTH: usize = 3;
-
 /// Nesting depth of an `if`, counting itself. Like PMD, only an `if`'s
 /// then-branch nests: code in its `else` (including `else if`) stays at the
 /// `if`'s own depth.
@@ -42,11 +39,9 @@ impl Rule for AvoidDeeplyNestedIfStmts {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
-        if if_depth(node) == PROBLEM_DEPTH {
-            ctx.report(
-                node,
-                format!("Deeply nested if statement (depth {PROBLEM_DEPTH})"),
-            );
+        let depth = ctx.options.avoid_deeply_nested_if_stmts.problem_depth;
+        if if_depth(node) == depth {
+            ctx.report(node, format!("Deeply nested if statement (depth {depth})"));
         }
     }
 }
