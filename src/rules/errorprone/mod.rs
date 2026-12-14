@@ -2,6 +2,7 @@
 
 use super::Rule;
 
+mod apex_csrf;
 mod avoid_direct_access_trigger_map;
 mod avoid_hardcoding_id;
 mod empty_blocks;
@@ -21,5 +22,6 @@ pub(crate) fn rules() -> Vec<&'static dyn Rule> {
         &method_with_same_name_as_enclosing_class::MethodWithSameNameAsEnclosingClass,
         &override_both_equals_and_hashcode::OverrideBothEqualsAndHashcode,
         &test_methods_must_be_in_test_classes::TestMethodsMustBeInTestClasses,
+        &apex_csrf::ApexCSRF,
     ]
 }

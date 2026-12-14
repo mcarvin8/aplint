@@ -5,9 +5,9 @@ pub struct ApexCSRF;
 impl Rule for ApexCSRF {
     fn meta(&self) -> &'static Meta {
         &Meta {
-            code: "AL607",
+            code: "AL410",
             name: "ApexCSRF",
-            category: Category::Security,
+            category: Category::ErrorProne,
             severity: Severity::Error,
             description: "DML in constructors, initializers or init() runs on page load, which enables CSRF.",
             kinds: &[

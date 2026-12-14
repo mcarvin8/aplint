@@ -129,3 +129,24 @@ fn syntax_errors_do_not_panic() {
     let _ = lint_all("public class { void ( { try catch");
     let _ = lint_all("");
 }
+
+#[test]
+fn rules_exist_in_pmd() {
+    let known = std::fs::read_to_string("tests/pmd_rules.txt").unwrap();
+    let known: std::collections::HashSet<(&str, &str)> = known
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .filter_map(|l| l.split_once(' '))
+        .collect();
+    for r in rules::all() {
+        let m = r.meta();
+        assert!(
+            known.contains(&(m.category.as_str(), m.name)),
+            "{} {}: no PMD rule '{}' in category '{}' (see tests/pmd_rules.txt)",
+            m.code,
+            m.name,
+            m.name,
+            m.category
+        );
+    }
+}

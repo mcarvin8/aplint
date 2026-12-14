@@ -85,6 +85,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL407 | MethodWithSameNameAsEnclosingClass | errorprone | error |
 | AL408 | OverrideBothEqualsAndHashcode | errorprone | error |
 | AL409 | TestMethodsMustBeInTestClasses | errorprone | error |
+| AL410 | ApexCSRF | errorprone | error |
 | AL501 | OperationWithLimitsInLoop | performance | error |
 | AL502 | AvoidDebugStatements | performance | info |
 | AL503 | EagerlyLoadedDescribeSObjectResult | performance | warning |
@@ -95,7 +96,6 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL604 | ApexSuggestUsingNamedCred | security | warning |
 | AL605 | ApexBadCrypto | security | error |
 | AL606 | ApexDangerousMethods | security | error |
-| AL607 | ApexCSRF | security | error |
 
 Known differences from PMD:
 
