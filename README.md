@@ -100,7 +100,6 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 Known differences from PMD:
 
 - `AvoidLogicInTrigger` flags loops, SOQL/SOSL and DML in a trigger body; delegating to a handler, including inside `if (Trigger.isBefore)`, is allowed.
-- `ApexSOQLInjection` tracks variables within one method; it trusts `String.escapeSingleQuotes`, `final` variables, non-String types (`Id`, `Integer`, ...) and `record.Id`.
 
 The comparison workflow reports the rest, rule by rule.
 

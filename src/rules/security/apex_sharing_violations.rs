@@ -2,6 +2,15 @@ use crate::rules::prelude::*;
 
 pub struct ApexSharingViolations;
 
+/// DML, SOQL, SOSL or any `Database.x(...)` call.
+fn accesses_data(n: Node, ctx: &Ctx) -> bool {
+    match n.kind() {
+        "dml_expression" | "query_expression" => true,
+        "method_invocation" => matches!(call(n, ctx), Some((Some(o), _)) if eq_ci(o, "Database")),
+        _ => false,
+    }
+}
+
 impl Rule for ApexSharingViolations {
     fn meta(&self) -> &'static Meta {
         &Meta {
@@ -9,7 +18,7 @@ impl Rule for ApexSharingViolations {
             name: "ApexSharingViolations",
             category: Category::Security,
             severity: Severity::Error,
-            description: "Classes doing DML should declare with/without/inherited sharing explicitly.",
+            description: "Classes that access data (DML, SOQL, SOSL or Database methods) should declare with/without/inherited sharing explicitly.",
             kinds: &["class_declaration"],
         }
     }
@@ -20,15 +29,20 @@ impl Rule for ApexSharingViolations {
             || ["with sharing", "without sharing", "inherited sharing"]
                 .iter()
                 .any(|m| has_modifier(node, m, ctx))
+            || is_system_level(node, ctx)
         {
             return;
         }
         let Some(body) = node.child_by_field_name("body") else {
             return;
         };
-        if contains_dml(body, ctx) {
-            let anchor = node.child_by_field_name("name").unwrap_or(node);
-            ctx.report(anchor, "Class performs DML but declares no sharing mode; add 'with sharing' or 'inherited sharing'");
+        // Data access in a nested class belongs to that class.
+        if any_descendant(body, true, |n| accesses_data(n, ctx)) {
+            // PMD reports on the modifiers, which start with any annotation.
+            ctx.report(
+                node,
+                "Class accesses data but declares no sharing mode; add 'with sharing' or 'inherited sharing'",
+            );
         }
     }
 }

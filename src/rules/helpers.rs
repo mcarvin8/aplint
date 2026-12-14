@@ -358,3 +358,27 @@ pub fn literal_prefix<'a>(n: Node, ctx: &Ctx<'a>, depth: u8) -> Option<&'a str> 
         _ => None,
     }
 }
+
+/// Interfaces whose classes run in system context anyway. Like PMD, the name
+/// must match as written: `System.Queueable` is not exempt.
+const SYSTEM_LEVEL: &[&str] = &["Queueable", "Database.Batchable", "InstallHandler"];
+
+/// True if `class` implements an interface PMD treats as system level.
+pub fn is_system_level(class: Node, ctx: &Ctx) -> bool {
+    let Some(list) = class
+        .child_by_field_name("interfaces")
+        .and_then(|i| i.named_child(0))
+    else {
+        return false;
+    };
+    let mut c = list.walk();
+    list.named_children(&mut c).any(|t| {
+        // `Database.Batchable<SObject>` is named without its type arguments.
+        let t = if t.kind() == "generic_type" {
+            t.named_child(0).unwrap_or(t)
+        } else {
+            t
+        };
+        SYSTEM_LEVEL.iter().any(|s| eq_ci_ws(ctx.text(t), s))
+    })
+}
