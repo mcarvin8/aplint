@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/mcarvin8/aplint/compare/v0.5.0...v0.6.0) - 2026-12-15
+
+### ⛰️ Features
+
+
+- Add ApexDoc and OperationWithHighCostInLoop rules ([#25](https://github.com/mcarvin8/aplint/pull/25)) - ([0e72b0c](https://github.com/mcarvin8/aplint/commit/0e72b0cf12b144ad840c39b4c188bc0c8f3b3c7d))
+
+
 ## [0.5.0](https://github.com/mcarvin8/aplint/compare/v0.4.1...v0.5.0) - 2026-12-15
 
 ### ⛰️ Features
