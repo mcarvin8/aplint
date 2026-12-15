@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarks · aplint</title>
+<meta name="description" content="aplint, the latest release, measured weekly against PMD and Salesforce Code Analyzer's Flow Scanner on open-source Salesforce projects.">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<nav class="top"><a class="brand" href="../">aplint</a><a href="../rules/">Rules</a><a href="./" aria-current="page">Benchmarks</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
+<main>
+  <h1>Benchmarks</h1>
+  <p class="sub">The latest published release of <a href="https://github.com/mcarvin8/aplint">aplint</a>, the
+    Salesforce Apex and Flow linter, compared with PMD and with Code Analyzer's Flow Scanner on open-source
+    Salesforce projects: wall time and agreement of findings. Updated on every release and weekly, on
+    GitHub-hosted Ubuntu runners.</p>
+
+  <div id="app"><div class="empty">Loading results…</div></div>
+
+  <footer>
+    <p><b>How it is measured.</b> A GitHub Actions job downloads the release binary
+      (<code>x86_64-unknown-linux-gnu</code>), the latest PMD and the latest
+      <code>@salesforce/code-analyzer-flow-engine</code>, and runs the comparison scripts from the release tag
+      (<a href="https://github.com/mcarvin8/aplint/blob/main/scripts/compare.sh"><code>scripts/compare.sh</code></a>,
+      <a href="https://github.com/mcarvin8/aplint/blob/main/scripts/compare-flows.sh"><code>scripts/compare-flows.sh</code></a>).
+      PMD runs only the rules aplint implements. Times are hyperfine means over several runs on a shared runner,
+      so differences under about 10% between runs are noise. "Speedup" across projects is the geometric mean of
+      the per-project speedups, leaving out generated corpora. Agreement is matched findings over matched plus
+      findings only one tool reports (for Flow Scanner, differences with a documented reason are left out).</p>
+    <p>Raw results: <a href="../results/index.json"><code>results/</code></a>.</p>
+  </footer>
+</main>
+<script>
+"use strict";
+const $ = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "html") el.innerHTML = v; else if (k === "text") el.textContent = v; else el.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) el.append(k);
+  return el;
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmtDate = d => new Date(d).toISOString().slice(0, 10);
+const x = v => v == null ? "–" : `${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1)}×`;
+const pct = v => v == null ? "–" : `${v.toFixed(1)}%`;
+
+// --- Markdown (the comparison scripts' summaries: headings, tables, lists, details) ---
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+}
+function markdown(md) {
+  const out = [];
+  const lines = md.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const h = line.match(/^(#{1,4})\s+(.*)/);
+    if (h) { out.push(`<h${Math.min(h[1].length + 2, 6)}>${inline(h[2])}</h${Math.min(h[1].length + 2, 6)}>`); continue; }
+    if (line.startsWith("|")) {
+      const rows = [];
+      while (i < lines.length && lines[i].startsWith("|")) rows.push(lines[i++]);
+      i--;
+      const split = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      const head = split(rows[0]);
+      const align = rows[1] ? split(rows[1]).map(c => c.endsWith(":") ? "num" : "") : [];
+      let t = "<div class='scroll'><table><thead><tr>" +
+        head.map((c, j) => `<th class="${align[j] || ""}">${inline(c)}</th>`).join("") + "</tr></thead><tbody>";
+      for (const r of rows.slice(2)) t += "<tr>" + split(r).map((c, j) => `<td class="${align[j] || ""}">${inline(c)}</td>`).join("") + "</tr>";
+      out.push(t + "</tbody></table></div>");
+      continue;
+    }
+    const tag = line.match(/^<(\/?)(details|summary)>(.*?)(<\/summary>)?$/);
+    if (tag) {
+      if (tag[2] === "summary") out.push(`<summary>${inline(tag[3])}</summary>`);
+      else out.push(tag[1] ? "</details>" : "<details>");
+      if (tag[2] === "details" && !tag[1] && tag[3]) out.push(inline(tag[3]).replace(/^&lt;summary&gt;(.*)&lt;\/summary&gt;$/, "<summary>$1</summary>"));
+      continue;
+    }
+    if (line.startsWith("- ")) {
+      const items = [];
+      while (i < lines.length && lines[i].startsWith("- ")) items.push(`<li>${inline(lines[i++].slice(2))}</li>`);
+      i--;
+      out.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+    if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  return out.join("\n");
+}
+
+// --- Trend chart: one y-axis, runs in time order, crosshair tooltip ---
+function trend({title, note, series, fmt, yMax}, index) {
+  const box = $("div", {class: "chart"}, $("h3", {text: title}), $("div", {class: "meta", text: note}));
+  const legend = $("div", {class: "legend"});
+  for (const s of series) legend.append($("span", {style: `--c: var(${s.color})`, text: s.name}));
+  box.append(legend);
+  const W = 560, H = 230, L = 44, R = 118, T = 10, B = 26;
+  const pts = index.map((e, i) => ({e, i}));
+  const vals = series.flatMap(s => index.map(e => e[s.key]).filter(v => v != null));
+  const step = yMax ? yMax / 4 : niceStep(Math.max(1, ...vals) / 4);
+  const top = yMax ?? step * Math.ceil(Math.max(1, ...vals) * 1.05 / step);
+  const n = index.length;
+  const xs = i => n === 1 ? L + (W - L - R) / 2 : L + i * (W - L - R) / (n - 1);
+  const ys = v => T + (H - T - B) * (1 - v / top);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">`;
+  for (let t = 0; t <= top + 1e-9; t += step) {
+    svg += `<line x1="${L}" x2="${W - R}" y1="${ys(t)}" y2="${ys(t)}" stroke="var(--grid)" stroke-width="1"/>` +
+      `<text x="${L - 6}" y="${ys(t) + 4}" text-anchor="end">${fmt(t)}</text>`;
+  }
+  const labelAt = new Set([0, n - 1, ...(n > 6 ? [Math.round((n - 1) / 2)] : [])]);
+  for (const {e, i} of pts) if (labelAt.has(i))
+    svg += `<text x="${xs(i)}" y="${H - 6}" text-anchor="${n === 1 ? "middle" : i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${fmtDate(e.date)}</text>`;
+  const ends = [];
+  for (const s of series) {
+    const p = pts.filter(({e}) => e[s.key] != null);
+    if (p.length > 1) svg += `<polyline fill="none" stroke="var(${s.color})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${p.map(({e, i}) => `${xs(i)},${ys(e[s.key])}`).join(" ")}"/>`;
+    for (const {e, i} of p) svg += `<circle cx="${xs(i)}" cy="${ys(e[s.key])}" r="4" fill="var(${s.color})" stroke="var(--surface)" stroke-width="2"/>`;
+    if (p.length) { const last = p[p.length - 1]; ends.push({s, y: ys(last.e[s.key]), v: last.e[s.key], xi: xs(last.i)}); }
+  }
+  // Direct labels at the line ends, pushed apart so they never overlap.
+  ends.sort((a, b) => a.y - b.y);
+  for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 16) ends[k].y = ends[k - 1].y + 16;
+  for (const end of ends) svg += `<text x="${end.xi + 8}" y="${end.y + 4}" style="fill: var(--text)">${esc(end.s.name)} ${fmt(end.v)}</text>`;
+  svg += `<line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`;
+  svg += `<rect x="${L - 10}" y="0" width="${W - L - R + 20}" height="${H}" fill="transparent"/></svg>`;
+  const wrap = $("div", {html: svg});
+  const tip = $("div", {class: "tip"});
+  box.append(wrap, tip);
+  const el = wrap.querySelector("svg"), cross = el.querySelector(".cross");
+  el.addEventListener("mousemove", ev => {
+    const r = el.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+    let best = 0;
+    for (let i = 0; i < n; i++) if (Math.abs(xs(i) - sx) < Math.abs(xs(best) - sx)) best = i;
+    const e = index[best];
+    cross.setAttribute("x1", xs(best)); cross.setAttribute("x2", xs(best)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${fmtDate(e.date)} · aplint ${esc(e.aplint)}</b>` +
+      series.map(s => `<div><i style="background: var(${s.color})"></i>${esc(s.name)}: ${fmt(e[s.key])}</div>`).join("");
+    tip.style.display = "block";
+    const bx = box.getBoundingClientRect();
+    let left = ev.clientX - bx.left + 12;
+    if (left + tip.offsetWidth > bx.width) left = ev.clientX - bx.left - tip.offsetWidth - 12;
+    tip.style.left = `${left}px`; tip.style.top = `${ev.clientY - bx.top + 12}px`;
+  });
+  el.addEventListener("mouseleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
+  // Table view of the same numbers.
+  const rows = index.slice().reverse().map(e => `<tr><td>${fmtDate(e.date)}</td><td>${esc(e.aplint)}</td>` +
+    series.map(s => `<td class="num">${fmt(e[s.key])}</td>`).join("") + "</tr>").join("");
+  box.append($("details", {html: `<summary>Table</summary><div class="scroll"><table><thead><tr><th>Date</th><th>aplint</th>` +
+    series.map(s => `<th class="num">${esc(s.name)}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>`}));
+  return box;
+}
+function niceStep(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 5, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+
+function tile(label, value, note) {
+  return $("div", {class: "tile"}, $("div", {class: "label", text: label}),
+    $("div", {class: "value", text: value}), note ? $("div", {class: "note", text: note}) : null);
+}
+
+async function show(app, index, file) {
+  const run = await (await fetch(`../results/${file}`)).json();
+  const view = app.querySelector("#run");
+  view.replaceChildren(
+    $("p", {class: "meta", html:
+      `aplint ${esc(run.aplint)} · PMD ${esc(run.pmd_version)} · code-analyzer-flow-engine ${esc(run.engine_version)} · ` +
+      `${esc(run.python)} · ${esc(run.runner)} · ${fmtDate(run.date)}` +
+      (run.run_url.startsWith("https://") ? ` · <a href="${esc(run.run_url)}">workflow run</a>` : "")}),
+    $("div", {class: "tiles"},
+      tile("Faster than PMD", x(run.pmd.speedup_geomean), "geometric mean over projects"),
+      tile("Agreement with PMD", pct(run.pmd.agreement && run.pmd.agreement.pct),
+        run.pmd.agreement ? `${run.pmd.agreement.matched.toLocaleString()} findings matched` : ""),
+      tile("Faster than Flow Scanner", x(run.flows.speedup_geomean), "geometric mean over real projects"),
+      tile("Agreement with Flow Scanner", pct(run.flows.agreement && run.flows.agreement.pct),
+        run.flows.agreement ? `${run.flows.agreement.matched.toLocaleString()} findings matched` : "")),
+    $("div", {html: markdown(run.pmd.summary)}),
+    $("div", {html: markdown(run.flows.summary)}));
+}
+
+async function main() {
+  const app = document.getElementById("app");
+  let index = [];
+  try { index = await (await fetch("../results/index.json", {cache: "no-cache"})).json(); } catch (_) {}
+  if (!index.length) { app.replaceChildren($("div", {class: "empty", text: "No results yet: the first run publishes them."})); return; }
+  const latest = index[index.length - 1];
+  const pick = $("select", {"aria-label": "Run"});
+  for (const e of index.slice().reverse()) pick.append($("option", {value: e.file, text: `${fmtDate(e.date)} · aplint ${e.aplint}`}));
+  app.replaceChildren(
+    $("h2", {text: "Over time"}),
+    $("div", {class: "charts"},
+      trend({title: "Speedup", note: "aplint vs each tool, geometric mean over projects (higher is faster)",
+             series: [{name: "PMD", key: "pmd_speedup", color: "--s1"}, {name: "Flow Scanner", key: "flows_speedup", color: "--s2"}],
+             fmt: x}, index),
+      trend({title: "Agreement of findings", note: "matched / (matched + only one tool)",
+             series: [{name: "PMD", key: "pmd_agreement", color: "--s1"}, {name: "Flow Scanner", key: "flows_agreement", color: "--s2"}],
+             fmt: v => v == null ? "–" : `${Math.round(v)}%`, yMax: 100}, index)),
+    $("h2", {}, "Run ", pick),
+    $("div", {id: "run"}));
+  pick.addEventListener("change", () => show(app, index, pick.value));
+  await show(app, index, latest.file);
+}
+main();
+</script>
+</body>
+</html>

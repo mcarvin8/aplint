@@ -5,7 +5,12 @@ usage: python3 tools/collect.py <pmd-out> <flows-out> <results-dir> <run-url>
 <pmd-out> and <flows-out> are the output folders of scripts/compare.sh and
 scripts/compare-flows.sh (in the aplint repository at the release tag).
 Writes <results-dir>/<date>-<aplint version>.json and adds it to
-<results-dir>/index.json, which lists every result, oldest first.
+<results-dir>/index.json, which lists every result, oldest first, and copies
+the release's rule list (`aplint rules --format json`) to
+<results-dir>/rules.json for the rules page.
+
+Env: RUNNER_LABEL (the machine, for the page), RESULT_DATE (an ISO time to
+use instead of now, to redo a past run from its artifacts).
 """
 import datetime
 import json
@@ -80,6 +85,19 @@ def agreement(md, matched, only):
     return None
 
 
+def per_rule(md, key, matched, only):
+    """{rule (code or name): {matched, differ, pct}} from the parity table."""
+    for rows in tables(md):
+        if rows and matched in rows[0] and key in rows[0]:
+            out = {}
+            for r in rows:
+                m, o = num(r[matched]), sum(num(r[c]) for c in only)
+                out[r[key]] = {'matched': int(m), 'differ': int(o),
+                               'pct': round(100 * m / (m + o), 2) if m + o else None}
+            return out
+    return {}
+
+
 def side(out, other, other_key, generated=('subflow-cycles',)):
     projects = []
     for line in read(os.path.join(out, 'corpus.tsv')).splitlines():
@@ -107,10 +125,21 @@ def main():
     pmd_out, flows_out, results, run_url = sys.argv[1:5]
     version = read(os.path.join(pmd_out, 'aplint-version.txt')).split()[-1]
     now = datetime.datetime.now(datetime.timezone.utc)
+    if os.environ.get('RESULT_DATE'):
+        now = datetime.datetime.fromisoformat(os.environ['RESULT_DATE'].replace('Z', '+00:00'))
+    with open(os.path.join(pmd_out, 'rules.json'), encoding='utf-8') as f:
+        rules = json.load(f)
+    by_name = {r['name']: r['code'] for r in rules}
     pmd = side(pmd_out, 'pmd', 'pmd')
     pmd['agreement'] = agreement(pmd['summary'], 'Matched', ['Only PMD', 'Only aplint'])
     flows = side(flows_out, 'flow-scanner', 'flow_scanner')
     flows['agreement'] = agreement(flows['summary'], 'Both', ['Only Flow Scanner', 'Only aplint'])
+    # Agreement per rule code, for the rules page.
+    rule_agreement = per_rule(pmd['summary'], 'Code', 'Matched', ['Only PMD', 'Only aplint'])
+    for name, a in per_rule(flows['summary'], 'Rule', 'Both',
+                            ['Only Flow Scanner', 'Only aplint']).items():
+        if name in by_name:
+            rule_agreement[by_name[name]] = a
     result = {
         'date': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
         'aplint': version,
@@ -121,6 +150,7 @@ def main():
         'run_url': run_url,
         'pmd': pmd,
         'flows': flows,
+        'rules': rule_agreement,
     }
     os.makedirs(results, exist_ok=True)
     name = f'{now:%Y-%m-%d}-v{version}.json'
@@ -140,10 +170,15 @@ def main():
         'pmd_speedup': pmd['speedup_geomean'], 'flows_speedup': flows['speedup_geomean'],
         'pmd_agreement': (pmd['agreement'] or {}).get('pct'),
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
+        'apex_rules': sum(1 for r in rules if r['category'] != 'flow'),
+        'flow_rules': sum(1 for r in rules if r['category'] == 'flow'),
     }]
     index.sort(key=lambda e: e['date'])
     with open(index_path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(index, f, indent=1)
+        f.write('\n')
+    with open(os.path.join(results, 'rules.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'aplint': version, 'rules': rules}, f, indent=1)
         f.write('\n')
     print(name)
 

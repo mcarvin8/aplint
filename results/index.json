@@ -8,6 +8,8 @@
   "pmd_speedup": 24.11,
   "flows_speedup": 21.11,
   "pmd_agreement": 83.67,
-  "flows_agreement": 100.0
+  "flows_agreement": 100.0,
+  "apex_rules": 66,
+  "flow_rules": 15
  }
 ]

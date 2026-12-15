@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules · aplint</title>
+<meta name="description" content="Every aplint rule: the PMD Apex rules and Code Analyzer Flow Scanner rules it implements, with their Lightning Flow Scanner aliases and how often aplint agrees with the original tool.">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<nav class="top"><a class="brand" href="../">aplint</a><a href="./" aria-current="page">Rules</a><a href="../benchmarks/">Benchmarks</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
+<main>
+  <h1>Rules</h1>
+  <p class="sub" id="intro">The rules in the latest release.</p>
+  <p class="muted">Apex rules have the names of the PMD rules they mirror, so <code>@SuppressWarnings('PMD.&lt;Rule&gt;')</code>
+    and <code>// NOPMD</code> keep working. Flow rules have the names of Code Analyzer's Flow Scanner rules, and
+    their Lightning Flow Scanner names (aliases) select them too. <code>--select</code> and <code>--ignore</code>
+    take a code, a code prefix, a name, an alias or a category. Agreement is how often aplint and the original
+    tool (PMD or Flow Scanner) report the same finding on the benchmark projects (see <a href="../benchmarks/">Benchmarks</a>); a
+    dash means neither reported anything there.</p>
+
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search rules, codes, aliases…" aria-label="Search rules">
+    <div id="cats" role="group" aria-label="Category"></div>
+  </div>
+  <div id="app"><div class="empty">Loading rules…</div></div>
+
+  <footer><p>Generated from <code>aplint rules --format json</code> of the release binary.
+    Raw data: <a href="../results/rules.json"><code>rules.json</code></a>.</p></footer>
+</main>
+<script>
+"use strict";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const CATS = {bestpractices: "Best practices", codestyle: "Code style", design: "Design", documentation: "Documentation",
+              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow"};
+const SEV = {error: "#dc3c3d", warning: "#fbb315", info: "#9c9c9c"};
+const FLOW_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html";
+const doc = r => r.category === "flow" ? FLOW_DOC
+  : `https://docs.pmd-code.org/latest/pmd_rules_apex_${r.category}.html#${r.name.toLowerCase()}`;
+
+(async () => {
+  const app = document.getElementById("app");
+  let data, index = [];
+  try {
+    data = await (await fetch("../results/rules.json", {cache: "no-cache"})).json();
+    index = await (await fetch("../results/index.json", {cache: "no-cache"})).json();
+  } catch (_) {}
+  if (!data) { app.innerHTML = `<div class="empty">No rule list yet: the next benchmark run publishes it.</div>`; return; }
+  let agree = {};
+  const latest = index[index.length - 1];
+  if (latest) try { agree = (await (await fetch(`../results/${latest.file}`)).json()).rules || {}; } catch (_) {}
+  const rules = data.rules;
+  const apex = rules.filter(r => r.category !== "flow").length;
+  document.getElementById("intro").textContent =
+    `${rules.length} rules in aplint ${data.aplint}: ${apex} Apex rules from PMD and ${rules.length - apex} flow rules from Code Analyzer.`;
+
+  // Category filter: one chip per category, plus All.
+  let cat = "all";
+  const cats = document.getElementById("cats");
+  for (const c of ["all", ...Object.keys(CATS).filter(c => rules.some(r => r.category === c))]) {
+    const b = document.createElement("button");
+    b.className = "chip"; b.dataset.cat = c; b.textContent = c === "all" ? "All" : CATS[c];
+    b.setAttribute("aria-pressed", String(c === "all"));
+    b.onclick = () => { cat = c; for (const o of cats.children) o.setAttribute("aria-pressed", String(o === b)); render(); };
+    cats.append(b);
+  }
+  const q = document.getElementById("q");
+  q.oninput = render;
+
+  function table(list, other) {
+    if (!list.length) return `<p class="muted">No rules match.</p>`;
+    const flow = other === "Flow Scanner";
+    return `<div class="scroll"><table><thead><tr><th>Code</th><th>Rule</th>${flow ? "" : "<th>Category</th>"}<th>Severity</th>` +
+      `<th>Description</th>${flow ? "<th>Lightning Flow Scanner aliases</th>" : ""}` +
+      `<th class="num" title="Agreement with ${other} on the benchmark projects">Agreement</th></tr></thead><tbody>` +
+      list.map(r => {
+        const a = agree[r.code];
+        return `<tr><td><code>${esc(r.code)}</code></td><td><a href="${doc(r)}">${esc(r.name)}</a></td>` +
+          (flow ? "" : `<td>${esc(CATS[r.category] || r.category)}</td>`) +
+          `<td><span class="sev" style="--c: ${SEV[r.severity] || "#9c9c9c"}">${esc(r.severity)}</span></td>` +
+          `<td class="desc">${esc(r.description).replace(/`([^`]+)`/g, "<code>$1</code>")}</td>` +
+          (flow ? `<td>${r.aliases.map(x => `<code>${esc(x)}</code>`).join(" ") || "–"}</td>` : "") +
+          `<td class="num">${a && a.pct != null ? `${Math.round(a.pct)}%` : "–"}</td></tr>`;
+      }).join("") + "</tbody></table></div>";
+  }
+  function render() {
+    const needle = q.value.trim().toLowerCase();
+    const hit = r => (cat === "all" || r.category === cat) && (!needle ||
+      [r.code, r.name, r.description, r.category, ...r.aliases].some(s => s.toLowerCase().includes(needle)));
+    const a = rules.filter(r => r.category !== "flow" && hit(r));
+    const f = rules.filter(r => r.category === "flow" && hit(r));
+    app.innerHTML =
+      (cat === "all" || cat !== "flow" ? `<h2 id="apex">Apex (PMD) <span class="muted">${a.length}</span></h2>${table(a, "PMD")}` : "") +
+      (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "");
+  }
+  render();
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+})();
+</script>
+</body>
+</html>

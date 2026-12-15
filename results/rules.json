@@ -1,0 +1,764 @@
+{
+ "aplint": "0.6.1",
+ "rules": [
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL101",
+   "description": "Test methods without assertions only produce coverage, not verification.",
+   "name": "ApexUnitTestClassShouldHaveAsserts",
+   "pmd": "category/apex/bestpractices.xml/ApexUnitTestClassShouldHaveAsserts",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL102",
+   "description": "Assertions without a message make failing tests harder to diagnose. Checked in @IsTest classes only, as in PMD.",
+   "name": "ApexAssertionsShouldIncludeMessage",
+   "pmd": "category/apex/bestpractices.xml/ApexAssertionsShouldIncludeMessage",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL103",
+   "description": "The testMethod keyword is deprecated; use the @IsTest annotation.",
+   "name": "ApexUnitTestMethodShouldHaveIsTestAnnotation",
+   "pmd": "category/apex/bestpractices.xml/ApexUnitTestMethodShouldHaveIsTestAnnotation",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL104",
+   "description": "Tests that see org data are brittle; create test data instead.",
+   "name": "ApexUnitTestShouldNotUseSeeAllDataTrue",
+   "pmd": "category/apex/bestpractices.xml/ApexUnitTestShouldNotUseSeeAllDataTrue",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL105",
+   "description": "Global types can never be removed from a managed package; prefer public.",
+   "name": "AvoidGlobalModifier",
+   "pmd": "category/apex/bestpractices.xml/AvoidGlobalModifier",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL106",
+   "description": "Triggers should delegate to a handler class instead of holding logic. aplint flags loops, SOQL/SOSL and DML in the trigger body; handler calls and Trigger context checks are allowed.",
+   "name": "AvoidLogicInTrigger",
+   "pmd": "category/apex/bestpractices.xml/AvoidLogicInTrigger",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL107",
+   "description": "System.debug without a LoggingLevel logs at DEBUG and can't be filtered.",
+   "name": "DebugsShouldUseLoggingLevel",
+   "pmd": "category/apex/bestpractices.xml/DebugsShouldUseLoggingLevel",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL108",
+   "description": "Local variables that are never used are dead code.",
+   "name": "UnusedLocalVariable",
+   "pmd": "category/apex/bestpractices.xml/UnusedLocalVariable",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL109",
+   "description": "Test methods should run as a specific user with `System.runAs()` to check permissions.",
+   "name": "ApexUnitTestClassShouldHaveRunAs",
+   "pmd": "category/apex/bestpractices.xml/ApexUnitTestClassShouldHaveRunAs",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL110",
+   "description": "Test classes should declare `@IsTest(critical=true)` or `@IsTest(testFor=...)` so RunRelevantTests deployments pick them. Skipped when the class's -meta.xml API version is below 66.",
+   "name": "ApexUnitTestClassShouldHaveRunRelevantTestsAnnotation",
+   "pmd": "category/apex/bestpractices.xml/ApexUnitTestClassShouldHaveRunRelevantTestsAnnotation",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL111",
+   "description": "`@Future` methods are limited; a Queueable class does the same job with more control.",
+   "name": "AvoidFutureAnnotation",
+   "pmd": "category/apex/bestpractices.xml/AvoidFutureAnnotation",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "bestpractices",
+   "code": "AL112",
+   "description": "A Queueable's `execute` should attach a finalizer with `System.attachFinalizer` to handle failures.",
+   "name": "QueueableWithoutFinalizer",
+   "pmd": "category/apex/bestpractices.xml/QueueableWithoutFinalizer",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL201",
+   "description": "Class, interface and enum names should be PascalCase.",
+   "name": "ClassNamingConventions",
+   "pmd": "category/apex/codestyle.xml/ClassNamingConventions",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL202",
+   "description": "Method names should be camelCase without underscores.",
+   "name": "MethodNamingConventions",
+   "pmd": "category/apex/codestyle.xml/MethodNamingConventions",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL203",
+   "description": "if statements without braces invite bugs when lines are added.",
+   "name": "IfStmtsMustUseBraces",
+   "pmd": "category/apex/codestyle.xml/IfStmtsMustUseBraces",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL204",
+   "description": "if/else branches without braces invite bugs when lines are added.",
+   "name": "IfElseStmtsMustUseBraces",
+   "pmd": "category/apex/codestyle.xml/IfElseStmtsMustUseBraces",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL205",
+   "description": "for loops without braces invite bugs when lines are added.",
+   "name": "ForLoopsMustUseBraces",
+   "pmd": "category/apex/codestyle.xml/ForLoopsMustUseBraces",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL206",
+   "description": "while loops without braces invite bugs when lines are added.",
+   "name": "WhileLoopsMustUseBraces",
+   "pmd": "category/apex/codestyle.xml/WhileLoopsMustUseBraces",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL207",
+   "description": "Declaring several variables on one line hurts readability.",
+   "name": "OneDeclarationPerLine",
+   "pmd": "category/apex/codestyle.xml/OneDeclarationPerLine",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL208",
+   "description": "Constants and enum values should be ALL_CAPS, other fields camelCase.",
+   "name": "FieldNamingConventions",
+   "pmd": "category/apex/codestyle.xml/FieldNamingConventions",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL209",
+   "description": "Method and constructor parameter names should be camelCase.",
+   "name": "FormalParameterNamingConventions",
+   "pmd": "category/apex/codestyle.xml/FormalParameterNamingConventions",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL210",
+   "description": "Local variable names should be camelCase.",
+   "name": "LocalVariableNamingConventions",
+   "pmd": "category/apex/codestyle.xml/LocalVariableNamingConventions",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL211",
+   "description": "Property names should be camelCase.",
+   "name": "PropertyNamingConventions",
+   "pmd": "category/apex/codestyle.xml/PropertyNamingConventions",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL212",
+   "description": "Annotations should be PascalCase, e.g. `@IsTest`. Each annotation is reported once (PMD reports one on a property two or three times).",
+   "name": "AnnotationsNamingConventions",
+   "pmd": "category/apex/codestyle.xml/AnnotationsNamingConventions",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "codestyle",
+   "code": "AL213",
+   "description": "Fields should be declared before methods, constructors, initializer blocks and inner classes.",
+   "name": "FieldDeclarationsShouldBeAtStart",
+   "pmd": "category/apex/codestyle.xml/FieldDeclarationsShouldBeAtStart",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL301",
+   "description": "Deeply nested if statements are hard to read; extract methods or use guard clauses.",
+   "name": "AvoidDeeplyNestedIfStmts",
+   "pmd": "category/apex/design.xml/AvoidDeeplyNestedIfStmts",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL302",
+   "description": "Long parameter lists are hard to use; group parameters into a class.",
+   "name": "ExcessiveParameterList",
+   "pmd": "category/apex/design.xml/ExcessiveParameterList",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL303",
+   "description": "Methods (10+ by default) and classes (40+ in total) with many decision points are hard to test and maintain.",
+   "name": "CyclomaticComplexity",
+   "pmd": "category/apex/design.xml/CyclomaticComplexity",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL304",
+   "description": "Methods (15+ by default) and classes (50+ in total) with deeply nested or tangled logic are hard to understand.",
+   "name": "CognitiveComplexity",
+   "pmd": "category/apex/design.xml/CognitiveComplexity",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL305",
+   "description": "Methods and classes (on average) with 10+ if statements, loops, ternaries and try statements are hard to test and maintain.",
+   "name": "StdCyclomaticComplexity",
+   "pmd": "category/apex/design.xml/StdCyclomaticComplexity",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL306",
+   "description": "A Boolean parameter of a public or global method usually means the method does two things; split it instead.",
+   "name": "AvoidBooleanMethodParameters",
+   "pmd": "category/apex/design.xml/AvoidBooleanMethodParameters",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL307",
+   "description": "A class with 20+ public methods, fields and properties does too much. Like PMD, `global` members and static fields and properties aren't counted.",
+   "name": "ExcessivePublicCount",
+   "pmd": "category/apex/design.xml/ExcessivePublicCount",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL308",
+   "description": "A class with more than 15 fields (constants and properties aside) probably holds several concepts.",
+   "name": "TooManyFields",
+   "pmd": "category/apex/design.xml/TooManyFields",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "design",
+   "code": "AL309",
+   "description": "Methods with 40+ and classes with 500+ non-commenting source statements are hard to maintain.",
+   "name": "NcssCount",
+   "pmd": "category/apex/design.xml/NcssCount",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL401",
+   "description": "Empty catch blocks swallow exceptions silently.",
+   "name": "EmptyCatchBlock",
+   "pmd": "category/apex/errorprone.xml/EmptyCatchBlock",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL402",
+   "description": "Record IDs differ between orgs; hardcoded IDs break across environments.",
+   "name": "AvoidHardcodingId",
+   "pmd": "category/apex/errorprone.xml/AvoidHardcodingId",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL403",
+   "description": "Trigger.new[0] ignores every other record in a bulk operation.",
+   "name": "AvoidDirectAccessTriggerMap",
+   "pmd": "category/apex/errorprone.xml/AvoidDirectAccessTriggerMap",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL404",
+   "description": "An if statement with an empty body does nothing.",
+   "name": "EmptyIfStmt",
+   "pmd": "category/apex/errorprone.xml/EmptyIfStmt",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL405",
+   "description": "A while loop with an empty body is a busy loop or a bug.",
+   "name": "EmptyWhileStmt",
+   "pmd": "category/apex/errorprone.xml/EmptyWhileStmt",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL406",
+   "description": "Empty try or finally blocks do nothing.",
+   "name": "EmptyTryOrFinallyBlock",
+   "pmd": "category/apex/errorprone.xml/EmptyTryOrFinallyBlock",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL407",
+   "description": "A method named like its class looks like a constructor but isn't one.",
+   "name": "MethodWithSameNameAsEnclosingClass",
+   "pmd": "category/apex/errorprone.xml/MethodWithSameNameAsEnclosingClass",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL408",
+   "description": "Overriding only one of equals/hashCode breaks Set and Map behavior.",
+   "name": "OverrideBothEqualsAndHashcode",
+   "pmd": "category/apex/errorprone.xml/OverrideBothEqualsAndHashcode",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL409",
+   "description": "Test methods outside an @IsTest class count against the org's code size limit.",
+   "name": "TestMethodsMustBeInTestClasses",
+   "pmd": "category/apex/errorprone.xml/TestMethodsMustBeInTestClasses",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL410",
+   "description": "DML in constructors, initializers or init() runs on page load, which enables CSRF.",
+   "name": "ApexCSRF",
+   "pmd": "category/apex/errorprone.xml/ApexCSRF",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL411",
+   "description": "Annotations Apex doesn't know compile today but may break the code in a future release.",
+   "name": "AvoidNonExistentAnnotations",
+   "pmd": "category/apex/errorprone.xml/AvoidNonExistentAnnotations",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL412",
+   "description": "`Database.*Result` instance fields of a `Database.Stateful` class can fail to serialize between batch iterations; make them transient.",
+   "name": "AvoidStatefulDatabaseResult",
+   "pmd": "category/apex/errorprone.xml/AvoidStatefulDatabaseResult",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL413",
+   "description": "Empty method bodies and empty blocks inside methods do nothing.",
+   "name": "EmptyStatementBlock",
+   "pmd": "category/apex/errorprone.xml/EmptyStatementBlock",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL414",
+   "description": "Lightning components can't read an `@AuraEnabled` property through a private or protected getter.",
+   "name": "InaccessibleAuraEnabledGetter",
+   "pmd": "category/apex/errorprone.xml/InaccessibleAuraEnabledGetter",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL415",
+   "description": "A class with `@InvocableVariable` members needs an accessible no-argument constructor, or flows can't create it.",
+   "name": "InvocableClassNoArgConstructor",
+   "pmd": "category/apex/errorprone.xml/InvocableClassNoArgConstructor",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL416",
+   "description": "A top-level class, interface or enum named like a `System` or `Schema` type hides the built-in type.",
+   "name": "TypeShadowsBuiltInNamespace",
+   "pmd": "category/apex/errorprone.xml/TypeShadowsBuiltInNamespace",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "performance",
+   "code": "AL501",
+   "description": "SOQL, SOSL, DML and other limited operations inside loops quickly hit governor limits. Bulkify instead.",
+   "name": "OperationWithLimitsInLoop",
+   "pmd": "category/apex/performance.xml/OperationWithLimitsInLoop",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "performance",
+   "code": "AL502",
+   "description": "System.debug calls cost CPU time even when debug logs are off.",
+   "name": "AvoidDebugStatements",
+   "pmd": "category/apex/performance.xml/AvoidDebugStatements",
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "performance",
+   "code": "AL503",
+   "description": "Describe calls without SObjectDescribeOptions.DEFERRED load every field and child relationship up front.",
+   "name": "EagerlyLoadedDescribeSObjectResult",
+   "pmd": "category/apex/performance.xml/EagerlyLoadedDescribeSObjectResult",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "performance",
+   "code": "AL504",
+   "description": "SOQL/SOSL queries without WHERE or LIMIT return every row and can hit governor limits.",
+   "name": "AvoidNonRestrictiveQueries",
+   "pmd": "category/apex/performance.xml/AvoidNonRestrictiveQueries",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "performance",
+   "code": "AL505",
+   "description": "`Schema.getGlobalDescribe()` and `Schema.describeSObjects()` are expensive; call them once outside the loop.",
+   "name": "OperationWithHighCostInLoop",
+   "pmd": "category/apex/performance.xml/OperationWithHighCostInLoop",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL601",
+   "description": "Dynamic SOQL built by concatenating unescaped input allows SOQL injection. Use bind variables or String.escapeSingleQuotes.",
+   "name": "ApexSOQLInjection",
+   "pmd": "category/apex/security.xml/ApexSOQLInjection",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL602",
+   "description": "Classes that access data (DML, SOQL, SOSL or Database methods) should declare with/without/inherited sharing explicitly.",
+   "name": "ApexSharingViolations",
+   "pmd": "category/apex/security.xml/ApexSharingViolations",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL603",
+   "description": "HTTP callouts over plain http:// can be intercepted. Use https://.",
+   "name": "ApexInsecureEndpoint",
+   "pmd": "category/apex/security.xml/ApexInsecureEndpoint",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL604",
+   "description": "Building Authorization headers in code exposes credentials. Use Named Credentials.",
+   "name": "ApexSuggestUsingNamedCred",
+   "pmd": "category/apex/security.xml/ApexSuggestUsingNamedCred",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL605",
+   "description": "Hardcoded keys or initialization vectors defeat encryption.",
+   "name": "ApexBadCrypto",
+   "pmd": "category/apex/security.xml/ApexBadCrypto",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL606",
+   "description": "Disabling CRUD checks or logging secrets exposes data.",
+   "name": "ApexDangerousMethods",
+   "pmd": "category/apex/security.xml/ApexDangerousMethods",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL607",
+   "description": "SOQL queries and DML need a CRUD permission check (or user mode) before them.",
+   "name": "ApexCRUDViolation",
+   "pmd": "category/apex/security.xml/ApexCRUDViolation",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL608",
+   "description": "addError(message, false) doesn't escape the message: variables in it can carry HTML or script into the page.",
+   "name": "ApexXSSFromEscapeFalse",
+   "pmd": "category/apex/security.xml/ApexXSSFromEscapeFalse",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL609",
+   "description": "A PageReference built from a variable can redirect users to an attacker's site; redirect to a known location.",
+   "name": "ApexOpenRedirect",
+   "pmd": "category/apex/security.xml/ApexOpenRedirect",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "security",
+   "code": "AL610",
+   "description": "URL parameters used without escaping can carry HTML or script into the page; escape them or cast them to a safe type.",
+   "name": "ApexXSSFromURLParam",
+   "pmd": "category/apex/security.xml/ApexXSSFromURLParam",
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "flow",
+   "code": "AL701",
+   "description": "A subflow calls a parent flow, creating a cycle. Ensure that subflows do not call back into a parent.",
+   "name": "CyclicSubflow",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "DMLStatementInLoop",
+    "dml-in-loop",
+    "SOQLQueryInLoop",
+    "soql-in-loop"
+   ],
+   "category": "flow",
+   "code": "AL702",
+   "description": "Database operations inside a loop should be bulkified with collection variables.",
+   "name": "DbInLoop",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [
+    "CopyAPIName",
+    "unclear-api-naming"
+   ],
+   "category": "flow",
+   "code": "AL703",
+   "description": "Copied elements should be renamed from Flow Builder's default 'Copy_N_of_' name and label.",
+   "name": "DefaultCopy",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "hardcoded-id"
+   ],
+   "category": "flow",
+   "code": "AL704",
+   "description": "Hardcoded record ids differ between orgs, so the flow can't be distributed or deployed safely.",
+   "name": "HardcodedId",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "FlowDescription",
+    "missing-flow-description",
+    "MissingMetadataDescription",
+    "missing-metadata-description"
+   ],
+   "category": "flow",
+   "code": "AL705",
+   "description": "Flows and their elements should have descriptions, so others can maintain them.",
+   "name": "MissingDescription",
+   "pmd": null,
+   "severity": "info"
+  },
+  {
+   "aliases": [
+    "MissingFaultPath",
+    "missing-fault-path"
+   ],
+   "category": "flow",
+   "code": "AL706",
+   "description": "Elements that can fail should have a fault connector to handle the error.",
+   "name": "MissingFaultHandler",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "flow",
+   "code": "AL707",
+   "description": "A loop needs a 'For Each Item' (next value) connector, or it never iterates.",
+   "name": "MissingNextValueConnector",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "flow",
+   "code": "AL708",
+   "description": "User-controlled data (screen input fields, input variables) should not choose or set records in a database element of a flow running in system mode with sharing: users could reach records they can't access.",
+   "name": "PreventPassingUserDataIntoElementWithSharing",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "flow",
+   "code": "AL709",
+   "description": "User-controlled data (screen input fields, input variables) should not choose or set records in a database element of a flow running in system mode without sharing: users could reach records they can't access.",
+   "name": "PreventPassingUserDataIntoElementWithoutSharing",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [
+    "RecursiveAfterUpdate",
+    "recursive-record-update"
+   ],
+   "category": "flow",
+   "code": "AL710",
+   "description": "An after-save record-triggered flow shouldn't update the record that triggered it; set its fields in a before-save flow instead.",
+   "name": "SameRecordUpdate",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "flow",
+   "code": "AL711",
+   "description": "Callouts in a triggered flow belong on an asynchronous scheduled path, not the synchronous path.",
+   "name": "TriggerCallout",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [
+    "MissingFilterRecordTrigger",
+    "missing-record-trigger-filter"
+   ],
+   "category": "flow",
+   "code": "AL712",
+   "description": "Record-triggered flows should have entry criteria, so they don't run on every save.",
+   "name": "TriggerEntryCriteria",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "flow",
+   "code": "AL713",
+   "description": "Triggered flows can't contain wait elements; use a scheduled path for async work.",
+   "name": "TriggerWaitEvent",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [
+    "UnconnectedElement",
+    "unreachable-element"
+   ],
+   "category": "flow",
+   "code": "AL714",
+   "description": "Elements not connected to the start element never run; connect or remove them.",
+   "name": "UnreachableElement",
+   "pmd": null,
+   "severity": "info"
+  },
+  {
+   "aliases": [
+    "UnusedVariable",
+    "unused-variable"
+   ],
+   "category": "flow",
+   "code": "AL715",
+   "description": "Resources (variables, constants, formulas, text templates, choices) that nothing refers to should be removed.",
+   "name": "UnusedResource",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "documentation",
+   "code": "AL801",
+   "description": "Public and global classes, interfaces, methods and properties should have an ApexDoc comment with a description, `@param` for each parameter and `@return` for a non-void method.",
+   "name": "ApexDoc",
+   "pmd": "category/apex/documentation.xml/ApexDoc",
+   "severity": "info"
+  }
+ ]
+}
