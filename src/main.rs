@@ -114,13 +114,25 @@ fn main() -> Result<ExitCode> {
             manifest,
         } => {
             let config = selection.config()?;
-            let linter =
+            let mut linter =
                 Linter::with_options(select_rules(&selection, &config)?, config.options.clone());
             let manifest = (!manifest.is_empty())
                 .then(|| Manifest::load(&manifest))
                 .transpose()?;
             let start = Instant::now();
             let mut files = collect_files(&paths, &config);
+            if linter.needs_all_flows() {
+                // Before the manifest filter: subflows it leaves out are still called.
+                let flows: Vec<(String, String)> = files
+                    .par_iter()
+                    .filter(|p| p.to_str().is_some_and(aplint::flow::is_flow_path))
+                    .filter_map(|p| {
+                        let src = std::fs::read_to_string(p).ok()?;
+                        Some((p.display().to_string(), src))
+                    })
+                    .collect();
+                linter.set_flows(&flows);
+            }
             if let Some(m) = &manifest {
                 files.retain(|f| m.includes(f));
                 if m.is_empty() {

@@ -8,6 +8,7 @@
 use super::Rule;
 use crate::flow::{Flow, children};
 
+mod cyclic_subflow;
 mod db_in_loop;
 mod default_copy;
 mod hardcoded_id;
@@ -22,6 +23,7 @@ mod unused_resource;
 
 pub(crate) fn rules() -> Vec<&'static dyn Rule> {
     vec![
+        &cyclic_subflow::CyclicSubflow,
         &db_in_loop::DbInLoop,
         &default_copy::DefaultCopy,
         &hardcoded_id::HardcodedId,

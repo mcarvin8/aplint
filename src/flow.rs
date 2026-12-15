@@ -7,6 +7,7 @@
 use crate::rules::{Meta, options::Options};
 
 pub mod crawl;
+pub mod subflows;
 
 pub use roxmltree::Node;
 
@@ -131,6 +132,9 @@ pub struct FlowCtx<'f, 'a> {
     pub options: &'f Options,
     pub(crate) rule: &'static Meta,
     pub(crate) findings: Vec<FlowFinding>,
+    /// Subflow elements of this flow that close a cycle of subflow calls,
+    /// when the linter was given the workspace's flows.
+    pub cycles: &'f [subflows::Cycle],
     graph: std::cell::OnceCell<Option<crawl::Graph<'f, 'a>>>,
 }
 
@@ -141,6 +145,7 @@ impl<'f, 'a> FlowCtx<'f, 'a> {
             options,
             rule,
             findings: Vec::new(),
+            cycles: &[],
             graph: std::cell::OnceCell::new(),
         }
     }

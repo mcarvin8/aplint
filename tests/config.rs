@@ -386,3 +386,33 @@ fn cli_manifest_scopes_the_run() {
     assert!(err.contains("cannot read manifest"), "{err}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn cli_cyclic_subflow_follows_other_files() {
+    let dir = project("cyclic", "select = ['CyclicSubflow']");
+    std::fs::create_dir_all(dir.join("src/flows")).unwrap();
+    for name in ["AL701", "AL701_callee"] {
+        let file = format!("{name}.flow-meta.xml");
+        std::fs::copy(
+            Path::new("tests/fixtures/rules").join(&file),
+            dir.join("src/flows").join(&file),
+        )
+        .unwrap();
+    }
+    let (found, code) = run(&dir, &dir, &[]);
+    assert_eq!(
+        found,
+        "AL701.flow-meta.xml AL701,AL701_callee.flow-meta.xml AL701"
+    );
+    assert_eq!(code, 1);
+
+    // A manifest scopes the findings, not the subflows that are followed.
+    let manifest = dir.join("flows.xml");
+    std::fs::write(
+        &manifest,
+        "<?xml version=\"1.0\"?><Package xmlns=\"http://soap.sforce.com/2006/04/metadata\"><types><members>AL701</members><name>Flow</name></types><version>62.0</version></Package>",
+    )
+    .unwrap();
+    let (found, _) = run(&dir, &dir, &["--manifest", manifest.to_str().unwrap()]);
+    assert_eq!(found, "AL701.flow-meta.xml AL701");
+}

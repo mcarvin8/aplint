@@ -45,6 +45,8 @@ pub struct Linter<'r> {
     options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
     dispatch: Vec<Vec<usize>>,
+    /// Subflow cycles across the linted flows, for `CyclicSubflow`.
+    subflows: Option<flow::subflows::Subflows>,
 }
 
 impl<'r> Linter<'r> {
@@ -78,11 +80,25 @@ impl<'r> Linter<'r> {
             rules,
             options,
             dispatch,
+            subflows: None,
         }
     }
 
     pub fn rules(&self) -> &[&'r dyn Rule] {
         &self.rules
+    }
+
+    /// True if a selected rule needs every flow read up front (see
+    /// [`Linter::set_flows`]).
+    pub fn needs_all_flows(&self) -> bool {
+        self.rules.iter().any(|r| r.meta().code == "AL701")
+    }
+
+    /// Give the linter every flow in the workspace (`(path, source)` pairs,
+    /// with the paths later passed to [`Linter::lint`]), so `CyclicSubflow`
+    /// can follow subflow calls across files.
+    pub fn set_flows(&mut self, flows: &[(String, String)]) {
+        self.subflows = Some(flow::subflows::Subflows::build(flows));
     }
 
     /// True if any selected rule checks flows.
@@ -151,6 +167,9 @@ impl Linter<'_> {
             return Vec::new();
         };
         let mut ctx = flow::FlowCtx::new(&parsed, &self.options, self.rules[0].meta());
+        if let Some(s) = &self.subflows {
+            ctx.cycles = s.cycles(path);
+        }
         for rule in self.rules.iter().filter(|r| r.meta().is_flow()) {
             ctx.rule = rule.meta();
             rule.check_flow(&mut ctx);

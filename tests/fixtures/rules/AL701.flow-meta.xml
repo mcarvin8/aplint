@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <label>Fixture</label>
+    <processType>AutoLaunchedFlow</processType>
+    <start>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Call_Callee</targetReference>
+        </connector>
+    </start>
+    <status>Active</status>
+    <subflows> <!-- expect: AL701 -->
+        <name>Call_Callee</name>
+        <label>Call Callee</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Call_Itself</targetReference>
+        </connector>
+        <flowName>AL701_callee</flowName>
+    </subflows>
+    <subflows>
+        <name>Call_Itself</name>
+        <label>Call Itself</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <flowName>AL701</flowName>
+    </subflows>
+    <subflows>
+        <name>Unreached</name>
+        <label>Unreached</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <flowName>AL701_callee</flowName>
+    </subflows>
+</Flow>
