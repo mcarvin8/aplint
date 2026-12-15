@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1](https://github.com/mcarvin8/aplint/compare/v0.4.0...v0.4.1) - 2026-12-15
+
+### ⛰️ Features
+
+
+- *(flow)* Add CyclicSubflow (AL701) ([#16](https://github.com/mcarvin8/aplint/pull/16)) - ([8c51895](https://github.com/mcarvin8/aplint/commit/8c518950629efd4c6dc17159b4f7d53dce74bab7))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Compare flow rules with Code Analyzer's Flow Scanner ([#18](https://github.com/mcarvin8/aplint/pull/18)) - ([b3f3a3e](https://github.com/mcarvin8/aplint/commit/b3f3a3eece5c5e86940c3f33bca73a7eb34b844d))
+
+
 ## [0.4.0](https://github.com/mcarvin8/aplint/compare/v0.3.0...v0.4.0) - 2026-12-14
 
 ### ⛰️ Features
