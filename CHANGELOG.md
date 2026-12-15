@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/mcarvin8/aplint/compare/v0.4.1...v0.5.0) - 2026-12-15
+
+### ⛰️ Features
+
+
+- *(bestpractices)* Add four PMD bestpractices rules ([#23](https://github.com/mcarvin8/aplint/pull/23)) - ([80f13f7](https://github.com/mcarvin8/aplint/commit/80f13f7244edb9b3bc75b0de80b2f183ddfb9186))
+- *(codestyle)* Add naming-convention rules and FieldDeclarationsShouldBeAtStart ([#21](https://github.com/mcarvin8/aplint/pull/21)) - ([af59233](https://github.com/mcarvin8/aplint/commit/af592336bbaf5e58801162e93c4b82a2d0e2e1fe))
+- *(design)* Add AvoidBooleanMethodParameters, ExcessivePublicCount, TooManyFields, NcssCount ([#24](https://github.com/mcarvin8/aplint/pull/24)) - ([a521f48](https://github.com/mcarvin8/aplint/commit/a521f482f340deaa73851d332eaf7554fb812ee7))
+- *(errorprone)* Add six PMD errorprone rules ([#22](https://github.com/mcarvin8/aplint/pull/22)) - ([79faac1](https://github.com/mcarvin8/aplint/commit/79faac131cfcbe70874b050d86bca08d057df039))
+- *(security)* Add ApexXSSFromEscapeFalse, ApexOpenRedirect, ApexXSSFromURLParam ([#19](https://github.com/mcarvin8/aplint/pull/19)) - ([7b64e5c](https://github.com/mcarvin8/aplint/commit/7b64e5c7e543365c377ec52405b859212027bbef))
+
+
 ## [0.4.1](https://github.com/mcarvin8/aplint/compare/v0.4.0...v0.4.1) - 2026-12-15
 
 ### ⛰️ Features
