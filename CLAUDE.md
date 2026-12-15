@@ -18,7 +18,8 @@ Lightning Flow Scanner names as selector aliases (`src/rules/flow/mod.rs`).
   `src/flow/crawl.rs` ports Flow Scanner's control-flow graph and crawl
   (`ctx.graph()`); keep it faithful to the Python, quirks included.
   `src/flow/taint.rs` ports its dataflow analysis (`ctx.taint()`) for the
-  `PreventPassingUserData...` and `SameRecordUpdate` rules.
+  `PreventPassingUserData...` and `SameRecordUpdate` rules, following
+  subflows across files (`Dataflow::build`, from `Linter::set_flows`).
   `src/flow/subflows.rs` replays its subflow call stack across files for
   `CyclicSubflow`; `main.rs` reads every flow first (`Linter::set_flows`).
 - `src/config.rs`: `aplint.toml` (select/ignore, exclude, per-file-ignores,

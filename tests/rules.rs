@@ -94,3 +94,16 @@ fn rule_fixtures() {
     }
     assert!(failures.is_empty(), "\n{}\n", failures.join("\n"));
 }
+
+#[test]
+fn only_cross_file_rules_need_all_flows() {
+    for r in rules::all() {
+        let cross = matches!(r.meta().code, "AL701" | "AL708" | "AL709" | "AL710");
+        assert_eq!(
+            Linter::new(vec![r]).needs_all_flows(),
+            cross,
+            "{}",
+            r.meta().code
+        );
+    }
+}

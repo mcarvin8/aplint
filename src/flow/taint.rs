@@ -1,5 +1,5 @@
-//! Code Analyzer Flow Scanner's dataflow ("taint") analysis within one flow,
-//! ported from its Python (`flow_scanner/branch_state.py`, `flows.py`,
+//! Code Analyzer Flow Scanner's dataflow ("taint") analysis, ported from its
+//! Python (`flow_scanner/executor.py`, `branch_state.py`, `flows.py`,
 //! `wire.py`, `flow_parser/parse.py` and `expression_parser.py`) for the
 //! rules that ask whether user input or the triggering record reaches a
 //! database element.
@@ -9,17 +9,29 @@
 //! outputs (`wire`) push the influencer's paths onto the influenced variable.
 //! A path remembers the statements it went through, which only matters for
 //! telling paths apart, and its origin (the variable whose initial value it
-//! started from), which is what the queries check.
+//! started from, in the flow it is in), which is what the queries check.
+//!
+//! Given the workspace's flows ([`Dataflow::build`]), subflows are followed
+//! as Flow Scanner's `Stack` and `Frame` do: the caller's vectors for the
+//! input assignments are the subflow's initial values, the subflow's database
+//! elements are checked in its own file (with the caller's sources and
+//! sharing), and its output variables' vectors flow back into the caller.
 //!
 //! Flow Scanner's quirks are kept: a segment entered by a visitor that does
 //! not directly continue the previous one starts again from the initial
-//! values (its `get_last_ancestor` never finds an ancestor), and a flow whose
-//! scan would raise an exception reports only what it found before.
-//! Subflows are not followed.
+//! values (its `get_last_ancestor` never finds an ancestor); a subflow's
+//! outputs are read at its terminal steps the same way; a repeated call with
+//! the same input vectors reuses the earlier outputs; the step after a
+//! subflow returns does not follow subflows; a call back into a flow on the
+//! stack abandons the caller's crawl; and a scan that would raise an
+//! exception reports only what it found before.
 
 use super::crawl::{Graph, Visit};
-use super::{Flow, Node, child, children, name, named_elements, tag};
+use super::subflows::{folder, label};
+use super::{Flow, Node, child, child_text, children, name, named_elements, tag};
+use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::Path as FsPath;
 use std::rc::Rc;
 
 /// Database elements whose inputs the user-data queries check.
@@ -30,63 +42,246 @@ const DB_TAGS: &[&str] = &[
     "recordDeletes",
 ];
 
-/// Findings of the three dataflow queries, as element nodes.
-#[derive(Default)]
-pub struct Taint<'f, 'a> {
-    /// `PreventPassingUserDataIntoElementWithSharing`.
-    pub with_sharing: Vec<Node<'f, 'a>>,
-    /// `PreventPassingUserDataIntoElementWithoutSharing`.
-    pub without_sharing: Vec<Node<'f, 'a>>,
-    /// `SameRecordUpdate`.
-    pub same_record: Vec<Node<'f, 'a>>,
+/// Frames one root flow may run before subflows are no longer followed:
+/// diamonds of subflow calls can make the scan exponential.
+const MAX_FRAMES_PER_ROOT: usize = 10_000;
+
+/// The comment of the statement that carries a value into or out of a
+/// subflow.
+const SUBFLOW_WIRE: &str = "flow wired across subflow boundary";
+
+/// A database element a dataflow query reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub line: usize,
+    pub column: usize,
+    /// The element's name.
+    pub element: String,
+    /// The element's tag, such as `recordUpdates`.
+    pub tag: String,
 }
 
-/// Runs the analysis on a flow whose graph Flow Scanner could build.
-pub fn analyze<'f, 'a>(flow: &'f Flow<'a>, graph: &Graph<'f, 'a>) -> Taint<'f, 'a> {
-    let mut out = Taint::default();
-    let Some(mut e) = Engine::new(flow, graph) else {
-        return out;
+/// Findings of the three dataflow queries.
+#[derive(Debug, Default, Clone)]
+pub struct Taint {
+    /// `PreventPassingUserDataIntoElementWithSharing`.
+    pub with_sharing: Vec<Finding>,
+    /// `PreventPassingUserDataIntoElementWithoutSharing`.
+    pub without_sharing: Vec<Finding>,
+    /// `SameRecordUpdate`.
+    pub same_record: Vec<Finding>,
+}
+
+impl Taint {
+    fn push(&mut self, query: u8, f: Finding) {
+        let v = match query {
+            0 => &mut self.with_sharing,
+            1 => &mut self.without_sharing,
+            _ => &mut self.same_record,
+        };
+        if !v.contains(&f) {
+            v.push(f);
+        }
+    }
+
+    /// Adds the findings of `other` that `self` does not have.
+    pub fn merge(&mut self, other: &Taint) {
+        let queries = [
+            &other.with_sharing,
+            &other.without_sharing,
+            &other.same_record,
+        ];
+        for (q, fs) in queries.into_iter().enumerate() {
+            for f in fs {
+                self.push(q as u8, f.clone());
+            }
+        }
+    }
+}
+
+fn finding(flow: &Flow, n: Node) -> Finding {
+    let (line, column) = flow.position(n);
+    Finding {
+        line,
+        column,
+        element: name(n).unwrap_or("element").to_string(),
+        tag: tag(n).to_string(),
+    }
+}
+
+/// Runs the analysis on one flow, without following its subflows.
+pub fn analyze(flow: &Flow, graph: &Graph) -> Taint {
+    let ws = Workspace {
+        flows: vec![Entry {
+            flow: Some(flow),
+            graph: Some(graph),
+            path: "",
+        }],
+        index: HashMap::new(),
     };
-    let mut prev: Option<Visit<'f>> = None;
-    let mut aborted = false;
-    let mut found: Vec<(u8, Node<'f, 'a>)> = Vec::new();
-    graph.crawl_visits(|seg, visit| {
-        if aborted {
-            return;
-        }
-        // The influence map a segment starts from (`load_crawl_step`).
-        // (A segment's first step never has the previous step's visitor.)
-        let inherit = prev
-            .as_ref()
-            .is_some_and(|p| p.at_root() || visit.extends(p));
-        if !inherit {
-            e.map.clear();
-        }
-        prev = Some(visit.clone());
-        for &(el, _) in &seg.traversed {
-            let Some(elem) = graph.get(el) else { continue };
-            if e.wire(elem).is_err() {
-                aborted = true;
-                return;
-            }
-            e.query(elem, &mut found);
-        }
-    });
-    let mut seen = HashSet::new();
-    for (q, n) in found {
-        if seen.insert((q, n.id())) {
-            match q {
-                0 => out.with_sharing.push(n),
-                1 => out.without_sharing.push(n),
-                _ => out.same_record.push(n),
-            }
-        }
+    let mut out = Taint::default();
+    for (q, _, n) in run(&ws, 0, true) {
+        out.push(q, finding(flow, n));
     }
     out
 }
 
-/// A Python exception that ends the scan of the flow.
+/// Dataflow findings across a workspace, following subflows: for each flow,
+/// what the scans of the flows that call subflows (each as the root) found
+/// in it.
+#[derive(Default)]
+pub struct Dataflow {
+    found: HashMap<String, Taint>,
+    rooted: HashSet<String>,
+}
+
+impl Dataflow {
+    /// Scans, as the root, every flow of `flows` (`(path, source)` pairs)
+    /// that calls a subflow Flow Scanner would follow.
+    pub fn build(flows: &[(String, String)]) -> Self {
+        let index: HashMap<(&FsPath, String), usize> = flows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (p, _))| Some(((folder(p), label(p)?), i)))
+            .collect();
+        let parsed: Vec<Option<Flow>> = flows
+            .par_iter()
+            .map(|(_, src)| Flow::parse(src).filter(Flow::is_scannable))
+            .collect();
+        let mut ws = Workspace {
+            flows: flows
+                .iter()
+                .zip(&parsed)
+                .map(|((path, _), f)| Entry {
+                    flow: f.as_ref(),
+                    graph: None,
+                    path,
+                })
+                .collect(),
+            index,
+        };
+        let targets = |ws: &Workspace, i: usize| -> Vec<usize> {
+            let Some(f) = ws.flows[i].flow else {
+                return Vec::new();
+            };
+            children(f.root(), "subflows")
+                .filter_map(|el| ws.target(i, el))
+                .collect()
+        };
+        let roots: Vec<usize> = (0..flows.len())
+            .filter(|&i| !targets(&ws, i).is_empty())
+            .collect();
+        if roots.is_empty() {
+            return Dataflow::default();
+        }
+        // The roots and the flows they can reach need a graph.
+        let mut need = vec![false; flows.len()];
+        let mut work = roots.clone();
+        while let Some(i) = work.pop() {
+            if !std::mem::replace(&mut need[i], true) {
+                work.extend(targets(&ws, i));
+            }
+        }
+        let graphs: Vec<Option<Graph>> = (0..flows.len())
+            .into_par_iter()
+            .map(|i| {
+                need[i]
+                    .then(|| parsed[i].as_ref().and_then(Graph::build))
+                    .flatten()
+            })
+            .collect();
+        for (e, g) in ws.flows.iter_mut().zip(&graphs) {
+            e.graph = g.as_ref();
+        }
+        let found: Vec<(usize, u8, Finding)> = roots
+            .par_iter()
+            .flat_map_iter(|&r| {
+                run(&ws, r, false).into_iter().filter_map(|(q, i, n)| {
+                    let flow = ws.flows[i].flow?;
+                    Some((i, q, finding(flow, n)))
+                })
+            })
+            .collect();
+        let mut out = Dataflow {
+            found: HashMap::new(),
+            rooted: roots.iter().map(|&r| flows[r].0.clone()).collect(),
+        };
+        for (i, q, f) in found {
+            out.found.entry(flows[i].0.clone()).or_default().push(q, f);
+        }
+        out
+    }
+
+    /// True if the flow at `path` was scanned as a root that follows its
+    /// subflows: its own findings are all in [`Dataflow::findings`].
+    pub fn rooted(&self, path: &str) -> bool {
+        self.rooted.contains(path)
+    }
+
+    /// What the scans found in the flow at `path`.
+    pub fn findings(&self, path: &str) -> Option<&Taint> {
+        self.found.get(path)
+    }
+}
+
+/// A flow the scan can enter.
+struct Entry<'g, 'f, 'a> {
+    /// `None` if Flow Scanner cannot parse it.
+    flow: Option<&'f Flow<'a>>,
+    /// `None` if Flow Scanner cannot crawl it (or it is never entered).
+    graph: Option<&'g Graph<'f, 'a>>,
+    path: &'g str,
+}
+
+/// The flows a scan can enter, and how subflow names resolve to them.
+struct Workspace<'g, 'f, 'a> {
+    flows: Vec<Entry<'g, 'f, 'a>>,
+    /// `(folder, lowercase flow name)` -> index into `flows`.
+    index: HashMap<(&'g FsPath, String), usize>,
+}
+
+impl Workspace<'_, '_, '_> {
+    /// The flow a subflow element of flow `from` calls (`get_subflow_path`):
+    /// one in the same folder, not namespaced and not `from` itself.
+    fn target(&self, from: usize, el: Node) -> Option<usize> {
+        let sub = child_text(el, "flowName")?.to_lowercase();
+        let path = self.flows[from].path;
+        if sub.contains("__") || label(path).as_deref() == Some(sub.as_str()) {
+            return None;
+        }
+        self.index.get(&(folder(path), sub)).copied()
+    }
+}
+
+/// Scans flow `root` as Flow Scanner's `Stack.run` does: the findings, as
+/// `(query, flow, element)`. `single`: the flow is scanned on its own, so
+/// the scan may stop early when no query can report.
+fn run<'g, 'f, 'a>(
+    ws: &'g Workspace<'g, 'f, 'a>,
+    root: usize,
+    single: bool,
+) -> Vec<(u8, usize, Node<'f, 'a>)> {
+    let mut core = Box::<Core>::default();
+    core.literal = core.sym(LITERAL);
+    core.budget = MAX_FRAMES_PER_ROOT;
+    let Ok(mut e) = Engine::new(core, ws, root, None, single) else {
+        return Vec::new();
+    };
+    // An exception ends the scan; what was found before stays.
+    let _ = e.run();
+    let mut seen = HashSet::new();
+    e.core
+        .found
+        .into_iter()
+        .filter(|&(q, i, n)| seen.insert((q, i, n.id())))
+        .collect()
+}
+
+/// A Python exception that ends the scan.
 struct Abort;
+
+/// Index of a flow in the [`Workspace`].
+type Fid = u32;
 
 type Sym = u32;
 
@@ -99,6 +294,10 @@ struct Path {
     influencer_prop: Option<Sym>,
     influenced: Sym,
     influenced_prop: Option<Sym>,
+    /// The flows of the influencer and of the influenced variable: they
+    /// differ for the paths that cross into or out of a subflow.
+    from: Fid,
+    to: Fid,
 }
 
 /// `_restrict`: the path through property `prop` of both ends.
@@ -250,34 +449,108 @@ enum Trigger {
     Other,
 }
 
-struct Engine<'g, 'f, 'a> {
-    graph: &'g Graph<'f, 'a>,
-    flow: &'f Flow<'a>,
+/// `InfluenceStatement` fields that tell statements apart.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct StmtKey {
+    influenced: Sym,
+    influencer: Sym,
+    element: Option<Sym>,
+    comment: Sym,
+    line: usize,
+    flow: Fid,
+    source: Fid,
+}
+
+/// The vectors passed into or returned by a subflow, by variable name.
+type Vectors = BTreeMap<Sym, Rc<Vector>>;
+
+/// State shared by the frames of one root's scan.
+#[derive(Default)]
+struct Core<'f, 'a> {
     names: HashMap<String, Sym>,
     strs: Vec<String>,
-    /// Statements, by their fields; each one's influencer.
-    stmts: HashMap<(Sym, Sym, Option<Sym>, Sym, usize), u32>,
-    stmt_influencer: Vec<Sym>,
+    stmts: HashMap<StmtKey, u32>,
+    /// Each statement's flow and (unresolved) influencer.
+    stmt_origin: Vec<(Fid, Sym)>,
     /// Statement sequences, and the first statement of each.
     hists: HashMap<Rc<[u32]>, u32>,
     hist_items: Vec<Rc<[u32]>>,
     combined: HashMap<(u32, u32), u32>,
+    literal: Sym,
+    /// `SameRecordUpdate`: the root's trigger object, and the root.
+    same_record: Option<(&'f str, Fid)>,
+    /// Findings: `(query, flow, element)`.
+    found: Vec<(u8, usize, Node<'f, 'a>)>,
+    /// The flows of the frames below the current one.
+    stack: Vec<usize>,
+    /// Frames the scan may still enter.
+    budget: usize,
+}
+
+impl Core<'_, '_> {
+    fn sym(&mut self, s: &str) -> Sym {
+        if let Some(&i) = self.names.get(s) {
+            return i;
+        }
+        let i = self.strs.len() as Sym;
+        self.strs.push(s.to_string());
+        self.names.insert(s.to_string(), i);
+        i
+    }
+}
+
+/// A subflow call's cached result: its input vectors and, once it returned,
+/// its outputs (`call_carnac`).
+type CallCache = (Vectors, Option<Option<Vectors>>);
+
+/// One flow being crawled (`Frame` and its `BranchState`).
+struct Engine<'g, 'f, 'a> {
+    ws: &'g Workspace<'g, 'f, 'a>,
+    idx: usize,
+    graph: &'g Graph<'f, 'a>,
+    flow: &'f Flow<'a>,
+    core: Box<Core<'f, 'a>>,
     kinds: HashMap<Sym, Kind>,
     resolved: HashMap<Sym, (Sym, Option<Sym>)>,
     formulas: HashMap<Sym, BTreeSet<Path>>,
     map: HashMap<Sym, Rc<Vector>>,
-    literal: Sym,
-    /// Which queries can report, and what they need.
+    /// The initial values: for a subflow, what the caller passed in.
+    default: HashMap<Sym, Rc<Vector>>,
+    /// The effective run mode.
     mode: RunMode,
-    sources: HashSet<Sym>,
-    /// `SameRecordUpdate`: the trigger object and `{$Record}`.
-    same_record: Option<(&'f str, HashSet<Sym>)>,
+    /// The user-controlled variables, as `(flow, name)`.
+    sources: HashSet<(Fid, Sym)>,
+    /// Subflow calls already made, by target.
+    calls: HashMap<usize, Vec<CallCache>>,
+    /// Output variables of the subflows that returned, by target.
+    out_vars: HashMap<usize, Vec<String>>,
+    /// Set when a subflow returns: Flow Scanner's stale `child_spawned`
+    /// skips subflow handling at the next step.
+    skip: bool,
+}
+
+/// How a frame's crawl ended: the visitor of the last step loaded, and the
+/// visitors of the terminal steps (`crawler.terminal_steps`).
+struct Crawled<'f> {
+    last: Option<Visit<'f>>,
+    terminals: Vec<Visit<'f>>,
 }
 
 impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
-    /// Sets up the state, or `None` when no query can report (or Flow
-    /// Scanner would fail on the flow before crawling it).
-    fn new(flow: &'f Flow<'a>, graph: &'g Graph<'f, 'a>) -> Option<Self> {
+    /// Sets up the frame for flow `idx` (`Frame.build`), called from
+    /// `parent`, or fails (giving back `core`) where Flow Scanner would raise.
+    /// A `single` root may also stop here when no query can report.
+    fn new(
+        core: Box<Core<'f, 'a>>,
+        ws: &'g Workspace<'g, 'f, 'a>,
+        idx: usize,
+        parent: Option<&Engine>,
+        single: bool,
+    ) -> Result<Self, Box<Core<'f, 'a>>> {
+        let entry = &ws.flows[idx];
+        let (Some(flow), Some(graph)) = (entry.flow, entry.graph) else {
+            return Err(core);
+        };
         let root = flow.root();
         let starts: Vec<_> = children(root, "start").collect();
         let trigger = match &starts[..] {
@@ -293,12 +566,15 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
             }
             _ => Trigger::None,
         };
-        let mode = if trigger != Trigger::None {
+        let declared = if trigger != Trigger::None {
             RunMode::WithoutSharing
         } else {
             let pt = match child(root, "processType") {
                 // `processType.text.lower()` raises on an empty element.
-                Some(p) => Some(p.text()?.to_ascii_lowercase()),
+                Some(p) => match p.text() {
+                    Some(t) => Some(t.to_ascii_lowercase()),
+                    None => return Err(core),
+                },
                 None => None,
             };
             let screen = pt.as_deref() == Some("flow") || child(root, "screens").is_some();
@@ -309,60 +585,70 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
                 _ => Self::declared_mode(flow),
             }
         };
-        let same_record = (trigger == Trigger::AfterSave)
-            .then(|| {
-                let [s] = &starts[..] else { return None };
-                let mut objs = children(*s, "object");
-                match (objs.next(), objs.next()) {
-                    (Some(o), None) => o.text().filter(|t| !t.is_empty()),
-                    _ => None,
-                }
-            })
-            .flatten();
-        let any = |tags: &[&str]| root.children().any(|c| tags.contains(&tag(c)));
+        // `get_effective_run_mode`: a subflow in user mode runs in the
+        // caller's.
+        let mode = match parent {
+            Some(p) if declared == RunMode::Other => p.mode,
+            _ => declared,
+        };
         let mut e = Engine {
+            ws,
+            idx,
             graph,
             flow,
-            names: HashMap::new(),
-            strs: Vec::new(),
-            stmts: HashMap::new(),
-            stmt_influencer: Vec::new(),
-            hists: HashMap::new(),
-            hist_items: Vec::new(),
-            combined: HashMap::new(),
+            core,
             kinds: HashMap::new(),
             resolved: HashMap::new(),
             formulas: HashMap::new(),
             map: HashMap::new(),
-            literal: 0,
+            default: HashMap::new(),
             mode,
             sources: HashSet::new(),
-            same_record: None,
+            calls: HashMap::new(),
+            out_vars: HashMap::new(),
+            skip: false,
         };
-        e.literal = e.sym(LITERAL);
-        let user = mode != RunMode::Other && any(DB_TAGS);
-        // Paths from `$Record` start where the flow names it.
-        let record = same_record.is_some()
-            && any(&["recordUpdates"])
-            && flow.doc.input_text().contains("$Record");
-        if !user && !record {
-            return None;
-        }
-        e.build_kinds();
-        if user {
-            e.sources = e.tainted_inputs();
-            if e.sources.is_empty() {
-                e.mode = RunMode::Other;
+        let any = |tags: &[&str]| root.children().any(|c| tags.contains(&tag(c)));
+        if parent.is_none() {
+            let same_record = (trigger == Trigger::AfterSave)
+                .then(|| {
+                    let [s] = &starts[..] else { return None };
+                    let mut objs = children(*s, "object");
+                    match (objs.next(), objs.next()) {
+                        (Some(o), None) => o.text().filter(|t| !t.is_empty()),
+                        _ => None,
+                    }
+                })
+                .flatten();
+            // Paths from `$Record` start where the root names it.
+            let record = same_record.is_some()
+                && (!single || any(&["recordUpdates"]))
+                && flow.doc.input_text().contains("$Record");
+            if let Some(obj) = same_record.filter(|_| record) {
+                e.core.same_record = Some((obj, idx as Fid));
+            }
+            if single {
+                let user = mode != RunMode::Other && any(DB_TAGS);
+                if !user && !record {
+                    return Err(e.core);
+                }
             }
         }
-        if let Some(obj) = same_record.filter(|_| record) {
-            e.same_record = Some((obj, HashSet::from([e.sym("$Record")])));
+        e.build_kinds();
+        e.sources = e.tainted_inputs(parent.is_none());
+        if let Some(p) = parent {
+            e.sources.extend(p.sources.iter().copied());
         }
-        if e.mode == RunMode::Other && e.same_record.is_none() {
-            return None;
+        if single && e.sources.is_empty() {
+            e.mode = RunMode::Other;
+            if e.core.same_record.is_none() {
+                return Err(e.core);
+            }
         }
-        e.build_formulas()?;
-        Some(e)
+        if e.build_formulas().is_none() {
+            return Err(e.core);
+        }
+        Ok(e)
     }
 
     /// `get_run_mode` for a flow that is not a trigger or workflow.
@@ -375,13 +661,7 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
     }
 
     fn sym(&mut self, s: &str) -> Sym {
-        if let Some(&i) = self.names.get(s) {
-            return i;
-        }
-        let i = self.strs.len() as Sym;
-        self.strs.push(s.to_string());
-        self.names.insert(s.to_string(), i);
-        i
+        self.core.sym(s)
     }
 
     fn line(&self, n: Node) -> usize {
@@ -427,9 +707,9 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
         }
     }
 
-    /// `get_tainted_inputs` for the top flow: screen input fields and input
-    /// variables.
-    fn tainted_inputs(&mut self) -> HashSet<Sym> {
+    /// `get_tainted_inputs`: screen input fields and, in the root, input
+    /// variables (a subflow's are set by its caller).
+    fn tainted_inputs(&mut self, root_flow: bool) -> HashSet<(Fid, Sym)> {
         let root = self.flow.root();
         let mut names: Vec<&str> = descendants(root, "fields")
             .filter(|f| {
@@ -438,32 +718,41 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
             })
             .filter_map(name)
             .collect();
-        names.extend(
-            named_elements(self.flow)
-                .filter(|v| {
-                    tag(*v) == "variables"
-                        && children(*v, "isInput").next().and_then(|c| c.text()) == Some("true")
-                })
-                .filter_map(name),
-        );
-        names.into_iter().map(|n| self.sym(n)).collect()
+        if root_flow {
+            names.extend(self.variables("isInput"));
+        }
+        let f = self.idx as Fid;
+        names.into_iter().map(|n| (f, self.sym(n))).collect()
+    }
+
+    /// The flow's input or output variables (`flag`: `isInput` or
+    /// `isOutput`).
+    fn variables(&self, flag: &'static str) -> Vec<&'f str> {
+        named_elements(self.flow)
+            .filter(|v| {
+                tag(*v) == "variables"
+                    && children(*v, flag).next().and_then(|c| c.text()) == Some("true")
+            })
+            .filter_map(name)
+            .collect()
     }
 
     /// `resolve_by_name`: a name's variable and property.
     fn resolve(&mut self, name: Sym) -> (Sym, Option<Sym>) {
-        if name == self.literal {
+        if name == self.core.literal {
             return (name, None);
         }
         if let Some(&r) = self.resolved.get(&name) {
             return r;
         }
-        let s = self.strs[name as usize].clone();
+        let s = self.core.strs[name as usize].clone();
         let splits: Vec<&str> = s.split('.').collect();
         let n = splits.len();
         let mut res = (name, None);
         for i in 0..n {
             let tst = splits[..n - i].join(".");
             let Some(kind) = self
+                .core
                 .names
                 .get(&tst)
                 .and_then(|t| self.kinds.get(t))
@@ -494,7 +783,7 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
         res
     }
 
-    /// The id of an `InfluenceStatement`.
+    /// The id of an `InfluenceStatement` in this flow.
     fn stmt(
         &mut self,
         influenced: Sym,
@@ -503,39 +792,65 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
         comment: &str,
         line: usize,
     ) -> u32 {
+        let f = self.idx as Fid;
+        self.stmt_in(influenced, influencer, element, comment, line, f)
+    }
+
+    /// The id of an `InfluenceStatement` in this flow, whose `source_path`
+    /// is flow `source`.
+    fn stmt_in(
+        &mut self,
+        influenced: Sym,
+        influencer: Sym,
+        element: Option<Sym>,
+        comment: &str,
+        line: usize,
+        source: Fid,
+    ) -> u32 {
         let comment = self.sym(comment);
-        let key = (influenced, influencer, element, comment, line);
-        if let Some(&i) = self.stmts.get(&key) {
+        let flow = self.idx as Fid;
+        let key = StmtKey {
+            influenced,
+            influencer,
+            element,
+            comment,
+            line,
+            flow,
+            source,
+        };
+        let c = &mut self.core;
+        if let Some(&i) = c.stmts.get(&key) {
             return i;
         }
-        let i = self.stmt_influencer.len() as u32;
-        self.stmt_influencer.push(influencer);
-        self.stmts.insert(key, i);
+        let i = c.stmt_origin.len() as u32;
+        c.stmt_origin.push((flow, influencer));
+        c.stmts.insert(key, i);
         i
     }
 
     fn hist(&mut self, items: Rc<[u32]>) -> u32 {
-        if let Some(&i) = self.hists.get(&items) {
+        let c = &mut self.core;
+        if let Some(&i) = c.hists.get(&items) {
             return i;
         }
-        let i = self.hist_items.len() as u32;
-        self.hist_items.push(items.clone());
-        self.hists.insert(items, i);
+        let i = c.hist_items.len() as u32;
+        c.hist_items.push(items.clone());
+        c.hists.insert(items, i);
         i
     }
 
     /// `InfluencePath.combine`.
     fn combine(&mut self, start: Path, end: Path) -> Path {
-        let hist = match self.combined.get(&(start.hist, end.hist)) {
+        let hist = match self.core.combined.get(&(start.hist, end.hist)) {
             Some(&h) => h,
             None => {
-                let items: Rc<[u32]> = self.hist_items[start.hist as usize]
+                let items: Rc<[u32]> = self.core.hist_items[start.hist as usize]
                     .iter()
-                    .chain(self.hist_items[end.hist as usize].iter())
+                    .chain(self.core.hist_items[end.hist as usize].iter())
                     .copied()
                     .collect();
                 let h = self.hist(items);
-                self.combined.insert((start.hist, end.hist), h);
+                self.core.combined.insert((start.hist, end.hist), h);
                 h
             }
         };
@@ -545,12 +860,15 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
             influencer_prop: start.influencer_prop,
             influenced: end.influenced,
             influenced_prop: end.influenced_prop,
+            from: start.from,
+            to: end.to,
         }
     }
 
-    /// The variable a path started from (its first statement's influencer).
-    fn origin(&self, p: Path) -> Sym {
-        self.stmt_influencer[self.hist_items[p.hist as usize][0] as usize]
+    /// The variable a path started from (its first statement's influencer),
+    /// with its flow.
+    fn origin(&self, p: Path) -> (Fid, Sym) {
+        self.core.stmt_origin[self.core.hist_items[p.hist as usize][0] as usize]
     }
 
     /// `_build_path_from_history` for one statement.
@@ -566,12 +884,15 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
         let hist = self.hist(Rc::from([s]));
         let (fp, fm) = self.resolve(influencer);
         let (lp, lm) = self.resolve(influenced);
+        let f = self.idx as Fid;
         Path {
             hist,
             influencer: fp,
             influencer_prop: fm,
             influenced: lp,
             influenced_prop: lm,
+            from: f,
+            to: f,
         }
     }
 
@@ -658,16 +979,19 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
         if let Some(v) = self.map.get(&var) {
             return v.clone();
         }
-        let s = self.strs[var as usize].clone();
+        let s = self.core.strs[var as usize].clone();
         let line = self.graph.get(Some(&s)).map_or(0, |n| self.line(n));
         let st = self.stmt(var, var, Some(var), "Initialization", line);
         let hist = self.hist(Rc::from([st]));
+        let f = self.idx as Fid;
         let path = Path {
             hist,
             influencer: var,
             influencer_prop: None,
             influenced: var,
             influenced_prop: None,
+            from: f,
+            to: f,
         };
         let v = Rc::new(Vector::from([(path, None)]));
         if store {
@@ -867,7 +1191,7 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
 
     /// `get_flows_from_sources`: true if a path from `sources` reaches the
     /// variable `var` (through property `only`, if given).
-    fn tainted(&mut self, var: &str, sources: &HashSet<Sym>, only: Option<&str>) -> bool {
+    fn tainted(&mut self, var: &str, sources: &HashSet<(Fid, Sym)>, only: Option<&str>) -> bool {
         let var = self.sym(var);
         let only = only.map(|o| self.sym(o));
         let (parent, member) = self.resolve(var);
@@ -1040,7 +1364,8 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
             {
                 let rs = self.sym(r);
                 let (_, member) = self.resolve(rs);
-                let member = member.map_or("None".to_string(), |m| self.strs[m as usize].clone());
+                let member =
+                    member.map_or("None".to_string(), |m| self.core.strs[m as usize].clone());
                 let from = format!("{el_name}.{member}");
                 self.wire_store(&from, r, el_name, elem, "assignment to object from screen")?;
             }
@@ -1057,9 +1382,300 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
         Ok(())
     }
 
+    // --- Crawl and subflows (`executor.py`) ---
+
+    /// Crawls the frame's flow (`Frame.execute`), entering subflows as it
+    /// reaches them. Stops early if a call closes a cycle.
+    fn run(&mut self) -> Result<Crawled<'f>, Abort> {
+        let graph = self.graph;
+        let mut prev: Option<Visit<'f>> = None;
+        let mut terminals = Vec::new();
+        // `Ok(false)`: the crawl was abandoned.
+        let mut state: Result<bool, Abort> = Ok(true);
+        self.map = self.default.clone();
+        graph.crawl_visits(|seg, visit| {
+            if seg.is_terminal {
+                terminals.push(visit.clone());
+            }
+            if !matches!(state, Ok(true)) {
+                return;
+            }
+            // The influence map a segment starts from (`load_crawl_step`).
+            // (A segment's first step never has the previous step's visitor.)
+            let inherit = prev
+                .as_ref()
+                .is_some_and(|p| p.at_root() || visit.extends(p));
+            if !inherit {
+                self.map = self.default.clone();
+            }
+            prev = Some(visit.clone());
+            for &(el, _) in &seg.traversed {
+                let Some(elem) = graph.get(el) else { continue };
+                state = self.step(elem);
+                if !matches!(state, Ok(true)) {
+                    return;
+                }
+            }
+        });
+        state.map(|_| Crawled {
+            last: prev,
+            terminals,
+        })
+    }
+
+    /// One crawl step: wiring, queries, then the subflow, if any.
+    fn step(&mut self, elem: Node<'f, 'a>) -> Result<bool, Abort> {
+        self.wire(elem)?;
+        self.query(elem);
+        if std::mem::take(&mut self.skip) {
+            return Ok(true);
+        }
+        if tag(elem) == "subflows" {
+            return self.subflow(elem);
+        }
+        Ok(true)
+    }
+
+    /// `process_subflow`, and the return to this frame (`Stack.run`,
+    /// `update_parent_frame`). `Ok(false)`: the call closes a cycle, and
+    /// this frame's crawl is abandoned.
+    fn subflow(&mut self, elem: Node<'f, 'a>) -> Result<bool, Abort> {
+        let Some(target) = self.ws.target(self.idx, elem) else {
+            return Ok(true);
+        };
+        // `get_subflow_input_map`: caller variable -> subflow variable.
+        let mut inputs: Vec<(&str, &str)> = Vec::new();
+        for a in children(elem, "inputAssignments") {
+            let mut names = children(a, "name");
+            let (Some(n), None) = (names.next(), names.next()) else {
+                continue;
+            };
+            let Some(key) = child(a, "value").and_then(|v| child(v, "elementReference")) else {
+                continue;
+            };
+            // A missing name or reference raises (and the subflow is skipped).
+            let (Some(key), Some(val)) = (key.text(), n.text()) else {
+                return Ok(true);
+            };
+            match inputs.iter_mut().find(|(k, _)| *k == key) {
+                Some(e) => e.1 = val,
+                None => inputs.push((key, val)),
+            }
+        }
+        let mut passed = Vectors::new();
+        for &(k, _) in &inputs {
+            let k = self.sym(k);
+            let v = self.vector(k, false);
+            passed.insert(k, v);
+        }
+        let calls = self.calls.entry(target).or_default();
+        // `call_carnac`: the outputs of an earlier call with these inputs.
+        let prediction = calls.iter().find_map(|(i, o)| {
+            if *i == passed {
+                o.clone().flatten()
+            } else {
+                None
+            }
+        });
+        if prediction.is_none() {
+            calls.push((passed.clone(), None));
+        }
+        if let Some(outs) = prediction {
+            let Some(names) = self.out_vars.get(&target).cloned() else {
+                return Ok(true);
+            };
+            let Ok(outputs) = output_map(elem, &names) else {
+                return Ok(true);
+            };
+            let at = (elem, self.line(elem));
+            self.cross(target, &outs, &outputs, at, false);
+            return Ok(true);
+        }
+        let core = std::mem::take(&mut self.core);
+        let mut sub = match Engine::new(core, self.ws, target, Some(self), false) {
+            Ok(e) => e,
+            Err(core) => {
+                self.core = core;
+                return Ok(true);
+            }
+        };
+        let names: Vec<(&str, &str)> = inputs;
+        sub.cross(self.idx, &passed, &names, (elem, self.line(elem)), false);
+        sub.default = std::mem::take(&mut sub.map);
+        self.skip = true;
+        if sub.core.stack.contains(&target) {
+            self.core = sub.core;
+            return Ok(false);
+        }
+        let Some(budget) = sub.core.budget.checked_sub(1) else {
+            self.core = sub.core;
+            return Ok(true);
+        };
+        sub.core.budget = budget;
+        sub.core.stack.push(self.idx);
+        let crawled = sub.run();
+        sub.core.stack.pop();
+        let crawled = match crawled {
+            Ok(c) => c,
+            Err(a) => {
+                self.core = std::mem::take(&mut sub.core);
+                return Err(a);
+            }
+        };
+        let outs = sub.outputs(&crawled);
+        let outs = sub.filter_inputs(outs);
+        let out_names: Vec<String> = sub
+            .variables("isOutput")
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        self.core = std::mem::take(&mut sub.core);
+        self.sources.extend(sub.sources.iter().copied());
+        let names = self.out_vars.entry(target).or_insert(out_names).clone();
+        // Outside Flow Scanner's `try`: a failure here ends the scan.
+        let outputs = output_map(elem, &names).map_err(|_| Abort)?;
+        if let Some(o) = &outs {
+            let at = (elem, self.line(elem));
+            self.cross(target, o, &outputs, at, true);
+        }
+        // `add_outputs_to_call_cache` asserts the first call with these
+        // inputs has no outputs yet.
+        let calls = self.calls.entry(target).or_default();
+        let entry = calls.iter_mut().find(|(i, _)| *i == passed);
+        match (entry, outs) {
+            (Some((_, slot @ None)), o) => *slot = Some(o),
+            (Some((_, Some(None))), None) => {}
+            _ => return Err(Abort),
+        }
+        Ok(true)
+    }
+
+    /// `add_vectors_from_other_flow`: pushes the vectors `vecs` of flow
+    /// `src` into this frame's variables, through the subflow element `el`
+    /// (in the caller, at `line`; `map`: source variable -> variable here).
+    fn cross<S: AsRef<str>, T: AsRef<str>>(
+        &mut self,
+        src: usize,
+        vecs: &Vectors,
+        map: &[(S, T)],
+        (el, line): (Node, usize),
+        is_return: bool,
+    ) {
+        let element = name(el).map(|n| self.sym(n));
+        let source = if is_return { self.idx } else { src } as Fid;
+        for (from, to) in map {
+            let from = self.sym(from.as_ref());
+            let Some(vec) = vecs.get(&from).cloned() else {
+                continue;
+            };
+            let to = self.sym(to.as_ref());
+            let st = self.stmt_in(to, from, element, SUBFLOW_WIRE, line, source);
+            let hist = self.hist(Rc::from([st]));
+            let connect = Path {
+                hist,
+                influencer: from,
+                influencer_prop: None,
+                influenced: to,
+                influenced_prop: None,
+                from: src as Fid,
+                to: self.idx as Fid,
+            };
+            let tgt = self.fv(to, false);
+            let new = self.push_via_flow(&vec, connect, &tgt, true);
+            self.map.insert(to, Rc::new(new));
+        }
+    }
+
+    /// `get_consolidated_output_vars`: the output variables' vectors at the
+    /// terminal steps. Loading each terminal step keeps the map of the step
+    /// loaded before only where `load_crawl_step` would (the same visitor,
+    /// the first branch, or its direct continuation); otherwise it is the
+    /// initial values.
+    fn outputs(&mut self, crawled: &Crawled<'f>) -> Option<Vectors> {
+        let names: Vec<Sym> = self
+            .variables("isOutput")
+            .into_iter()
+            .map(|n| self.core.sym(n))
+            .collect();
+        if names.is_empty() {
+            return None;
+        }
+        let mut cur = crawled.last.as_ref();
+        let mut out = Vectors::new();
+        for t in &crawled.terminals {
+            let keep = cur.is_some_and(|c| t == c || c.at_root() || t.extends(c));
+            if !keep {
+                self.map = self.default.clone();
+            }
+            for &n in &names {
+                let v = self.vector(n, false);
+                let v = match out.get(&n) {
+                    Some(prev) => Rc::new(self.add_vector(&v, Some(prev))),
+                    None => v,
+                };
+                out.insert(n, v);
+            }
+            cur = Some(t);
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
+    /// `filter_input_variables`: drops, from the outputs, paths that start
+    /// at this flow's input variables, as Flow Scanner does (only once a
+    /// property override from one is found, and then also the overrides
+    /// seen before it in that vector).
+    fn filter_inputs(&mut self, outs: Option<Vectors>) -> Option<Vectors> {
+        let outs = outs?;
+        let inputs: HashSet<Sym> = self
+            .variables("isInput")
+            .into_iter()
+            .map(|n| self.core.sym(n))
+            .collect();
+        let here = self.idx as Fid;
+        let mut kept = Vectors::new();
+        for (var, vec) in outs {
+            let mut new = Vector::new();
+            let mut filtered = false;
+            for (d, ov) in vec.iter() {
+                if d.from != here {
+                    new.insert(*d, ov.clone());
+                    continue;
+                }
+                match ov {
+                    None => {
+                        if !inputs.contains(&d.influencer) {
+                            new.insert(*d, None);
+                        }
+                    }
+                    Some(ov) => {
+                        for (prop, set) in ov {
+                            for p in set.iter().flatten() {
+                                if inputs.contains(&p.influencer) {
+                                    filtered = true;
+                                    continue;
+                                }
+                                if filtered {
+                                    new.entry(*d)
+                                        .or_insert_with(|| Some(Overrides::new()))
+                                        .get_or_insert_with(Overrides::new)
+                                        .entry(*prop)
+                                        .or_insert_with(|| Some(BTreeSet::new()))
+                                        .get_or_insert_with(BTreeSet::new)
+                                        .insert(*p);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            kept.insert(var, if filtered { Rc::new(new) } else { vec });
+        }
+        Some(kept)
+    }
+
     // --- Queries ---
 
-    fn query(&mut self, elem: Node<'f, 'a>, found: &mut Vec<(u8, Node<'f, 'a>)>) {
+    fn query(&mut self, elem: Node<'f, 'a>) {
         let t = tag(elem);
         if self.mode != RunMode::Other && DB_TAGS.contains(&t) {
             let mut filters = field_values(elem, "filters");
@@ -1086,22 +1702,22 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
                 } else {
                     1
                 };
-                found.push((q, elem));
+                self.core.found.push((q, self.idx, elem));
             }
             self.sources = sources;
         }
         if t == "recordUpdates"
-            && let Some((obj, sources)) = self.same_record.take()
+            && let Some((obj, root)) = self.core.same_record
         {
+            let sources = HashSet::from([(root, self.sym("$Record"))]);
             if self.updates_record(elem, obj, &sources) {
-                found.push((2, elem));
+                self.core.found.push((2, self.idx, elem));
             }
-            self.same_record = Some((obj, sources));
         }
     }
 
     /// `SameRecordUpdate`: the update selects the trigger record by `Id`.
-    fn updates_record(&mut self, elem: Node, obj: &str, sources: &HashSet<Sym>) -> bool {
+    fn updates_record(&mut self, elem: Node, obj: &str, sources: &HashSet<(Fid, Sym)>) -> bool {
         if let Some(o) = child(elem, "object")
             && o.text() != Some(obj)
         {
@@ -1123,6 +1739,38 @@ impl<'g, 'f, 'a> Engine<'g, 'f, 'a> {
         }
         false
     }
+}
+
+/// `get_output_variable_map`: subflow variable -> caller variable, for a
+/// subflow element (`names`: the subflow's output variables). `Err` where
+/// Flow Scanner raises.
+fn output_map(el: Node, names: &[String]) -> Result<Vec<(String, String)>, Abort> {
+    let auto: Vec<_> = children(el, "storeOutputAutomatically").collect();
+    if let Some(a) = auto.first() {
+        if auto.len() != 1 {
+            return Err(Abort);
+        }
+        if a.text().ok_or(Abort)?.trim() == "true" {
+            let sub = name(el).unwrap_or("None");
+            return Ok(names
+                .iter()
+                .map(|n| (n.clone(), format!("{sub}.{n}")))
+                .collect());
+        }
+    }
+    let mut out: Vec<(String, String)> = Vec::new();
+    for a in children(el, "outputAssignments") {
+        let from = child(a, "name").ok_or(Abort)?.text().unwrap_or("None");
+        let to = child(a, "assignToReference")
+            .ok_or(Abort)?
+            .text()
+            .unwrap_or("None");
+        match out.iter_mut().find(|(k, _)| k == from) {
+            Some(e) => e.1 = to.to_string(),
+            None => out.push((from.to_string(), to.to_string())),
+        }
+    }
+    Ok(out)
 }
 
 /// `_merge_override`.

@@ -1,4 +1,4 @@
-use crate::flow::{FlowCtx, name, tag};
+use crate::flow::FlowCtx;
 use crate::rules::prelude::*;
 
 pub struct PreventPassingUserDataIntoElementWithSharing;
@@ -18,15 +18,12 @@ impl Rule for PreventPassingUserDataIntoElementWithSharing {
     }
 
     fn check_flow(&self, ctx: &mut FlowCtx) {
-        for n in ctx.taint().with_sharing.clone() {
-            let el = name(n).unwrap_or("element");
-            ctx.report(
-                n,
-                format!(
-                    "User-controlled data reaches '{el}' ({}) in system mode with sharing",
-                    tag(n)
-                ),
+        for f in ctx.taint().with_sharing.clone() {
+            let message = format!(
+                "User-controlled data reaches '{}' ({}) in system mode with sharing",
+                f.element, f.tag
             );
+            ctx.report_at(f.line, f.column, message);
         }
     }
 }

@@ -1,4 +1,4 @@
-use crate::flow::{FlowCtx, name};
+use crate::flow::FlowCtx;
 use crate::rules::prelude::*;
 
 pub struct SameRecordUpdate;
@@ -17,12 +17,12 @@ impl Rule for SameRecordUpdate {
     }
 
     fn check_flow(&self, ctx: &mut FlowCtx) {
-        for n in ctx.taint().same_record.clone() {
-            let el = name(n).unwrap_or("element");
-            ctx.report(
-                n,
-                format!("'{el}' updates the triggering record in an after-save flow"),
+        for f in ctx.taint().same_record.clone() {
+            let message = format!(
+                "'{}' updates the triggering record in an after-save flow",
+                f.element
             );
+            ctx.report_at(f.line, f.column, message);
         }
     }
 }

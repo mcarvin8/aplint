@@ -30,6 +30,11 @@ exclude_re = [
     # the other has none for the same path; no flow found reaches that (both
     # sides come from the same variable's vector).
     'replace && with \|\| in merge_override',
+    # Flow taint: only changes which of a child's own whole-value paths survive in
+    # an output vector that also has a property override from an input; the
+    # taint reaches the caller through the vector's other paths either way (no
+    # flow found that differs: records and strings from screen and input sources).
+    "delete ! in Engine<'g, 'f, 'a>::filter_inputs",
 ]
 
 # Give the suite extra wall-clock budget under mutation; minimums prevent flaky
