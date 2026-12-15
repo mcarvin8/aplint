@@ -230,6 +230,243 @@ fn empty_statement_block_options() {
     );
 }
 
+/// PMD's design-rule tests that set rule properties, and NCSS scores (every
+/// class and method, levels 1) checked against PMD 7.30.0.
+#[test]
+fn design_rule_options_match_pmd() {
+    let cases: &[(&str, &str, &str, usize)] = &[
+        // Few public fields
+        (
+            "ExcessivePublicCount",
+            "minimum = 50",
+            r#"public class Foo {
+    public Integer foo;
+}"#,
+            0,
+        ),
+        // Too many public fields
+        (
+            "ExcessivePublicCount",
+            "minimum = 2",
+            r#"public class Foo {
+    public Integer foo;
+    public Integer bif;
+    public Integer baz;
+    public Integer bof;
+}"#,
+            1,
+        ),
+        // Static final
+        (
+            "ExcessivePublicCount",
+            "minimum = 1",
+            r#"public class Foo {
+    public static final Integer foo;
+    public static final Integer foo1;
+    public static final Integer foo2;
+    public static final Integer foo3;
+}"#,
+            0,
+        ),
+        // Some public methods
+        (
+            "ExcessivePublicCount",
+            "minimum = 50",
+            r#"public class Foo {
+    public Integer foo1() {return 1;}
+    public Integer foo2() {return 1;}
+    public Integer foo3() {return 1;}
+}"#,
+            0,
+        ),
+        // Reduced minimum
+        (
+            "ExcessivePublicCount",
+            "minimum = 2",
+            r#"public class Foo {
+    public Integer foo1() {return 1;}
+    public Integer foo2() {return 1;}
+    public Integer foo3() {return 1;}
+}"#,
+            1,
+        ),
+        // Private fields
+        (
+            "ExcessivePublicCount",
+            "minimum = 50",
+            r#"public class Foo {
+    private static final Integer foo;
+    private static final Integer foo1;
+    private static final Integer foo2;
+    private static final Integer foo3;
+}"#,
+            0,
+        ),
+        // Private methods
+        (
+            "ExcessivePublicCount",
+            "minimum = 50",
+            r#"public class Foo {
+    private Integer foo1() {return 1;}
+    private Integer foo2() {return 1;}
+    private Integer foo3() {return 1;}
+}"#,
+            0,
+        ),
+        // #4509 class with inner classes
+        (
+            "ExcessivePublicCount",
+            "minimum = 1",
+            r#"public class OuterClass {
+    public int outerField1;
+    public int outerField2;
+    public class InnerClass {
+        public String field1;
+        public int field2;
+        public void method1() { }
+        public void method2() { }
+    }
+}"#,
+            2,
+        ),
+        // [apex] ExcessivePublicCount ignores properties #4596
+        (
+            "ExcessivePublicCount",
+            "minimum = 4",
+            r#"public class Example {
+    public void publicMethod1() { }             // count: 1
+    public Integer publicField;                 // count: 2
+    public String publicProperty1 {get; set; }  // count: 3
+    public String publicProperty2 {             // count: 4
+        get {
+            return publicProperty2;
+        }
+        set {
+            publicProperty2 = value;
+        }
+    }
+    private String privateProperty1 {get; set;}
+}"#,
+            1,
+        ),
+        // 3 fields, reduced max to 2
+        (
+            "TooManyFields",
+            "maxfields = 2",
+            r#"public class Foo {
+    Integer a1;
+    Integer a2;
+    Integer a3;
+}"#,
+            1,
+        ),
+        // Full example
+        (
+            "NcssCount",
+            "classReportLevel = 40\nmethodReportLevel = 5",
+            r#"public class Foo extends Bar {
+    int y, z, t;
+    String q;
+    {
+        bar();
+        int x;
+        switch on
+        x {
+        when 1 { foo(); break; }
+        when 2 { }
+        when 3 { bar();
+            break; }
+        when else { break; }
+        }
+    }
+    public Foo() {
+        this(2);
+    }
+    public Foo(int z) {
+        Random r = new Random();
+        for (int j = -12; i < z; i++) {
+            for (int k = -20; k < 20; k += j) {
+                if (r.nextInt() == 42) {
+                    System
+                            .out
+                            .println('Bye');
+                    break;
+                } else if (k > 12) {
+                    continue;
+                }
+            }
+        }
+        super.f(z);
+    }
+    public void foo() {
+        int x = 0;
+        x++;
+        do {
+            if (x == 0) {
+                x++;
+            } else if (x == 1) {
+                x = 0;
+            } else {
+                System.out.println('Bonjour');
+                throw new ScaryException('Surprise!');
+            }
+        } while (x != 2);
+    }
+    public static void main(String[] args) {
+        String k, l, m;
+        int x;
+        bar();
+        do {
+            x++;
+        } while (x < 2);
+        while (x < 4) {
+            x++;
+        }
+        for (int i = 1; x < 6; ) {
+            x += i;
+        }
+        {
+            x++;
+        }
+        int p =
+                2 + 4 + 5;
+        try {
+            x++;
+        } catch (ArrayIndexOutOfBoundsException e) {
+            e.printStackTrace();
+        } catch (ThemAll pokemon) {
+            pokemon.train();
+        } finally {
+            // Do nothing
+        }
+        bar();
+        x = (int) bar();
+        /*
+         * This is
+         * a comment
+         */
+        x.foobar();
+    }
+}"#,
+            4,
+        ),
+    ];
+    for (rule, props, src, want) in cases {
+        let cfg = parse(&format!("[rules.{rule}]\n{props}")).unwrap();
+        let got = Linter::with_options(rules::all(), cfg.options.clone())
+            .lint("Test.cls", src)
+            .into_iter()
+            .filter(|d| d.rule == *rule)
+            .count();
+        assert_eq!(got, *want, "{rule} {props}:\n{src}");
+    }
+    assert_golden(
+        "tests/fixtures/ncss",
+        "[rules.NcssCount]\nmethodReportLevel = 1\nclassReportLevel = 1",
+        "AL309",
+    );
+}
+
 /// A fresh project directory for a CLI test.
 fn project(name: &str, config: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("aplint-config-{name}-{}", std::process::id()));

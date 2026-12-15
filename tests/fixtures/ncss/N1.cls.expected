@@ -1,0 +1,16 @@
+1: The class 'N1' has a NCSS line count of 50 (limit: 1, highest: 27).
+4: The method '__sfdc_p1()' has a NCSS line count of 1 (limit: 1).
+4: The method '__sfdc_p1(Integer)' has a NCSS line count of 1 (limit: 1).
+5: The method '__sfdc_p2()' has a NCSS line count of 2 (limit: 1).
+5: The method '__sfdc_p2(Integer)' has a NCSS line count of 2 (limit: 1).
+6: The method '<clinit>()' has a NCSS line count of 2 (limit: 1).
+8: The constructor '<init>()' has a NCSS line count of 1 (limit: 1).
+9: The constructor '<init>(Integer,List<String>)' has a NCSS line count of 2 (limit: 1).
+10: The method 'dml(Account)' has a NCSS line count of 27 (limit: 1).
+27: The method 'abs()' has a NCSS line count of 1 (limit: 1).
+28: The interface 'I' has a NCSS line count of 3 (limit: 1, highest: 1).
+28: The method 'm()' has a NCSS line count of 1 (limit: 1).
+28: The method 'n(String)' has a NCSS line count of 1 (limit: 1).
+29: The enum 'E' has a NCSS line count of 1 (limit: 1, highest: -2147483648).
+30: The class 'Inner' has a NCSS line count of 3 (limit: 1, highest: 2).
+30: The method 'z()' has a NCSS line count of 2 (limit: 1).

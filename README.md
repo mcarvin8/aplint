@@ -141,6 +141,16 @@ instancePattern = "[a-z][a-zA-Z0-9]*"
 [rules.EmptyStatementBlock]
 reportEmptyPrivateNoArgConstructor = true
 reportEmptyVirtualMethod = true
+
+[rules.ExcessivePublicCount]
+minimum = 20
+
+[rules.TooManyFields]
+maxfields = 15
+
+[rules.NcssCount]
+methodReportLevel = 40
+classReportLevel = 500
 ```
 
 Patterns are globs relative to the config file's directory. A pattern without `/` matches a file or directory name anywhere (`legacy`, `*_Mock.cls`); one with `/` matches a path from the config's directory (`force-app/main/legacy`, `**/generated/*.cls`). Excluding a directory excludes everything under it, and `exclude` also applies to files named on the command line.
@@ -198,6 +208,10 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL303 | CyclomaticComplexity | design | warning |
 | AL304 | CognitiveComplexity | design | warning |
 | AL305 | StdCyclomaticComplexity | design | warning |
+| AL306 | AvoidBooleanMethodParameters | design | info |
+| AL307 | ExcessivePublicCount | design | info |
+| AL308 | TooManyFields | design | info |
+| AL309 | NcssCount | design | warning |
 | AL401 | EmptyCatchBlock | errorprone | warning |
 | AL402 | AvoidHardcodingId | errorprone | error |
 | AL403 | AvoidDirectAccessTriggerMap | errorprone | error |
@@ -317,7 +331,7 @@ Findings are the same apart from the differences listed under [Flow rules](#flow
 
 ## Roadmap
 
-- [ ] More PMD Apex rules: `ApexDoc`, `UnusedMethod`, `NcssCount`, ...
+- [ ] More PMD Apex rules: `ApexDoc`, `OperationWithHighCostInLoop`, `UnusedMethod`, `AvoidInterfaceAsMapKey`
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [x] SARIF output for GitHub code scanning
 - [ ] More flow rules: Code Analyzer's dataflow rules (`SameRecordUpdate`, `PreventPassingUserData...`), then Lightning Flow Scanner's
