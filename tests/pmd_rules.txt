@@ -41,6 +41,7 @@ design NcssTypeCount
 design StdCyclomaticComplexity
 design TooManyFields
 design UnusedMethod
+documentation ApexDoc
 errorprone ApexCSRF
 errorprone AvoidDirectAccessTriggerMap
 errorprone AvoidHardcodingId
@@ -68,8 +69,8 @@ security ApexCRUDViolation
 security ApexDangerousMethods
 security ApexInsecureEndpoint
 security ApexOpenRedirect
-security ApexSharingViolations
 security ApexSOQLInjection
+security ApexSharingViolations
 security ApexSuggestUsingNamedCred
 security ApexXSSFromEscapeFalse
 security ApexXSSFromURLParam

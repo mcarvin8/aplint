@@ -22,7 +22,7 @@ const LIMITED_CALLS: &[(&str, &[&str])] = &[
 /// True if `n` runs once per loop iteration, as PMD decides it: anywhere in a
 /// `for (;;)`, `while` or `do` loop, but only in the body of a `for (x : xs)`
 /// (its iterable runs once).
-fn inside_loop(n: Node) -> bool {
+pub(super) fn inside_loop(n: Node) -> bool {
     let mut child = n;
     for p in ancestors(n) {
         match p.kind() {

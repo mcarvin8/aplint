@@ -32,6 +32,7 @@ fn codes_are_unique_and_match_category() {
             rules::Category::Performance => '5',
             rules::Category::Security => '6',
             rules::Category::Flow => '7',
+            rules::Category::Documentation => '8',
         };
         assert_eq!(
             m.code.chars().nth(2),

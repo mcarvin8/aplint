@@ -8,11 +8,12 @@ metadata:
 # Adding a rule
 
 1. Find the PMD rule: name, category (`bestpractices`, `codestyle`, `design`,
-   `errorprone`, `performance`, `security`) and default properties. Use the
-   exact PMD name: `compare.yml` matches findings by it, and
+   `errorprone`, `performance`, `security`, `documentation`) and default
+   properties. Use the exact PMD name: `compare.yml` matches findings by it, and
    `aplint rules --format pmd-ruleset` builds `category/apex/<cat>.xml/<Name>`
    from it.
-2. Pick the next free code in the category's range (`AL1xx` ... `AL6xx`).
+2. Pick the next free code in the category's range (`AL1xx` ... `AL6xx`,
+   `AL8xx` documentation).
    Codes are never reused or renumbered once released.
 3. Create `src/rules/<category>/<snake_name>.rs`:
 

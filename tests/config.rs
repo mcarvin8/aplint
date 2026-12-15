@@ -450,6 +450,134 @@ fn design_rule_options_match_pmd() {
 }"#,
             4,
         ),
+        // private class should have comment if specified
+        (
+            "ApexDoc",
+            "reportPrivate = true",
+            r#"private class Foo { }"#,
+            1,
+        ),
+        // private interface should have comment if specified
+        (
+            "ApexDoc",
+            "reportPrivate = true",
+            r#"private interface Foo { }"#,
+            1,
+        ),
+        // private method should have comment if specified
+        (
+            "ApexDoc",
+            "reportPrivate = true",
+            r#"/**
+ * Foo
+ */
+public class Foo {
+    private void bar() { }
+}"#,
+            1,
+        ),
+        // protected method should have comment if specified
+        (
+            "ApexDoc",
+            "reportProtected = true",
+            r#"/**
+ * Foo
+ */
+public class Foo {
+    protected void bar() { }
+}"#,
+            1,
+        ),
+        // private property should have a comment if specified
+        (
+            "ApexDoc",
+            "reportPrivate = true",
+            r#"/**
+ * Foo
+ */
+public class Foo {
+    private Object Bar { get; set; }
+}"#,
+            1,
+        ),
+        // protected property should have a comment if specified
+        (
+            "ApexDoc",
+            "reportProtected = true",
+            r#"/**
+ * Foo
+ */
+public class Foo {
+    protected Object Bar { get; set; }
+}"#,
+            1,
+        ),
+        // #3566 [apex] ApexDoc: Verify use of reportMissingDescription, negative test specified
+        (
+            "ApexDoc",
+            "reportMissingDescription = true",
+            r#"/**
+ */
+public class Foo {
+    /**
+     */
+    public Foo() {
+    }
+}"#,
+            2,
+        ),
+        // #3566 [apex] ApexDoc: Verify use of reportMissingDescription, positive test
+        (
+            "ApexDoc",
+            "reportMissingDescription = false",
+            r#"/**
+ */
+public class Foo {
+    /**
+     */
+    public Foo() {
+    }
+}"#,
+            0,
+        ),
+        // property should have comment
+        (
+            "ApexDoc",
+            "reportProperty = true",
+            r#"/**
+ * Foo
+ */
+public class Foo {
+    global Object Bar { get; set; }
+}"#,
+            1,
+        ),
+        // property with missing description
+        (
+            "ApexDoc",
+            "reportProperty = false",
+            r#"/**
+ * Foo
+ */
+public class Foo {
+    /**
+     */
+    global Object Bar { get; set; }
+}"#,
+            1,
+        ),
+        // property does not need comment
+        (
+            "ApexDoc",
+            "reportProperty = false",
+            r#"/**
+ * Foo
+ */
+public class Foo {
+    global Object Bar { get; set; }
+}"#,
+            0,
+        ),
     ];
     for (rule, props, src, want) in cases {
         let cfg = parse(&format!("[rules.{rule}]\n{props}")).unwrap();
