@@ -5,7 +5,8 @@
 //! is linted with that rule only. Lines that should produce a finding contain
 //! `expect: AL401` (`// expect: AL401` in Apex, `<!-- expect: AL701 -->` in a
 //! flow; repeat the code, comma-separated, for several findings on one line).
-//! The test fails on any missing or unexpected finding.
+//! The test fails on any missing or unexpected finding. An Apex fixture may
+//! have a `-meta.xml` beside it for its API version.
 
 use aplint::{Linter, rules};
 use std::fs;
@@ -37,6 +38,11 @@ fn rule_fixtures() {
         .unwrap()
         .flatten()
         .map(|e| e.path())
+        // An Apex fixture's `-meta.xml` (its API version) isn't a fixture.
+        .filter(|p| {
+            let p = p.to_str().unwrap();
+            aplint::flow::is_flow_path(p) || !p.ends_with("-meta.xml")
+        })
         .collect();
     entries.sort();
     // Every fixture flow, for rules that follow subflows across files.
@@ -44,7 +50,7 @@ fn rule_fixtures() {
         .iter()
         .filter(|p| p.to_str().is_some_and(aplint::flow::is_flow_path))
         .map(|p| {
-            let name = p.file_name().unwrap().to_str().unwrap().to_string();
+            let name = p.to_str().unwrap().to_string();
             (name, fs::read_to_string(p).unwrap())
         })
         .collect();
@@ -65,7 +71,7 @@ fn rule_fixtures() {
             linter.set_flows(&flows);
         }
         let got: Vec<usize> = linter
-            .lint(file, &src)
+            .lint(path.to_str().unwrap(), &src)
             .into_iter()
             .map(|d| d.line)
             .collect();

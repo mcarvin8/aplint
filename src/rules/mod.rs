@@ -155,6 +155,8 @@ pub(crate) fn contains_ci(haystack: &str, needle: &str) -> bool {
 /// Per-file state handed to rules.
 pub struct Ctx<'a, 't> {
     pub src: &'a str,
+    /// The file's path as given to [`crate::Linter::lint`].
+    pub path: &'a str,
     pub options: &'a options::Options,
     pub(crate) rule: &'static Meta,
     pub(crate) findings: Vec<Finding>,
@@ -167,15 +169,30 @@ pub struct Ctx<'a, 't> {
 }
 
 impl<'a> Ctx<'a, '_> {
-    pub(crate) fn new(src: &'a str, options: &'a options::Options, rule: &'static Meta) -> Self {
+    pub(crate) fn new(
+        src: &'a str,
+        path: &'a str,
+        options: &'a options::Options,
+        rule: &'static Meta,
+    ) -> Self {
         Ctx {
             src,
+            path,
             options,
             rule,
             findings: Vec::new(),
             may_suppress: contains_ci(src, "SuppressWarnings"),
             crud: None,
         }
+    }
+
+    /// The `<apiVersion>` of the file's `-meta.xml`, like PMD's
+    /// `ASTApexFile::getApiVersion`; `None` if there is none or it can't be read.
+    pub fn api_version(&self) -> Option<f64> {
+        let xml = std::fs::read_to_string(format!("{}-meta.xml", self.path)).ok()?;
+        let start = xml.find("<apiVersion>")? + "<apiVersion>".len();
+        let len = xml[start..].find('<')?;
+        xml[start..start + len].trim().parse().ok()
     }
 
     /// Source text of a node.
