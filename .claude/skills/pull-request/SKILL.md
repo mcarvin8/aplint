@@ -58,4 +58,5 @@ The problem it solves or the issue it closes (Closes #123).
 - `mutation.yml`: cargo-mutants on lines changed by the PR.
 - `bench.yml`: CodSpeed CPU-simulation benches; posts the diff vs `main`.
 - `compare.yml` (when `scripts/` or the workflow changes; always on `main`):
-  speed and per-rule parity against PMD on real projects.
+  speed and per-rule parity against PMD on real projects (`compare`), and of
+  the flow rules against Code Analyzer's Flow Scanner (`flow-scanner`).

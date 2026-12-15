@@ -223,13 +223,14 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 
 The remaining Code Analyzer flow rules have their codes reserved: AL708 `PreventPassingUserDataIntoElementWithSharing`, AL709 `PreventPassingUserDataIntoElementWithoutSharing`, AL710 `SameRecordUpdate`. They need Flow Scanner's dataflow (taint) analysis, which aplint doesn't port yet.
 
-On 362 sample flows (LightningFlowComponents, dreamhouse-lwc, coral-cloud, easy-spaces-lwc and the Code Analyzer and Lightning Flow Scanner test flows), these rules report the same elements as Code Analyzer's Flow Scanner (code-analyzer-flow-engine 0.42.0). Like Flow Scanner, aplint skips a flow with no label or no start element. Differences:
+On the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and 560 generated subflow flows, these rules report the same elements as Code Analyzer's Flow Scanner (code-analyzer-flow-engine 0.42.0), checked on every [`compare.yml`](.github/workflows/compare.yml) run (see [Performance and parity](#flows-aplint-vs-code-analyzers-flow-scanner)). Like Flow Scanner, aplint skips a flow with no label or no start element. Differences:
 
 - Findings are reported at the element's start tag, with its real column; Code Analyzer always reports column 1.
 - Flow Scanner reports some flows' findings twice (once per run that reaches them as a subflow); aplint reports each once.
 - Flow Scanner fails on some Orchestrator flows and reports nothing at all for them; aplint still runs its element checks (descriptions, hardcoded ids, fault paths, ...) on them. Its connector-based rules (`DbInLoop`, `UnreachableElement`, `TriggerCallout`), like Flow Scanner's, report nothing when they can't build the flow's connector graph.
 - `UnusedResource` counts `{!merge fields}` in `<stringValue>` and formula `<expression>` elements as uses. Flow Scanner means to (a missing comma in its list of tags drops them), so it reports resources used only there as unused.
 - `TriggerWaitEvent` and `TriggerCallout` check the triggered flow itself; Flow Scanner also follows its subflows and reports waits and callouts there.
+- Flow Scanner isn't fully deterministic: a few of its results change with the folder a project is in or the rules run. aplint's are the same every run. [`scripts/flow-parity-known.txt`](scripts/flow-parity-known.txt) lists the cases seen.
 
 Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in `aplint.toml`.
 
@@ -250,20 +251,26 @@ Part of PMD's time on small projects is JVM startup, so the gap narrows on large
 
 ### Flows: aplint vs Code Analyzer's Flow Scanner
 
-372 flows (LightningFlowComponents, dreamhouse-lwc, coral-cloud, easy-spaces-lwc and the Code Analyzer and Lightning Flow Scanner test flows), the 11 rules both implement, median of 5 runs on an 8-core Snapdragon X laptop (Windows 11). Flow Scanner ran directly as `python -m flow_scanner` (code-analyzer-flow-engine 0.42.0, Python 3.14), without the `sf code-analyzer` CLI around it:
+From the [`compare.yml`](.github/workflows/compare.yml) `aplint vs Flow Scanner` job (aplint 0.4.0, code-analyzer-flow-engine 0.42.0 on Python 3.14, the 12 rules both implement, GitHub-hosted `ubuntu-latest` runner, wall time from hyperfine). Flow Scanner runs directly as `python -m flow_scanner`, without the `sf code-analyzer` CLI around it:
 
-| Tool | Time | Speedup |
-|---|---:|---:|
-| aplint | 0.10 s | 156× |
-| aplint, one thread | 0.17 s | 95× |
-| Flow Scanner | 16.1 s | |
+| Project | Flows | aplint | Flow Scanner | Speedup | aplint max RSS | Flow Scanner max RSS |
+|---|---:|---:|---:|---:|---:|---:|
+| [LightningFlowComponents](https://github.com/alexed1/LightningFlowComponents) | 281 | 0.09 s | 10.70 s | 117× | 18 MB | 61 MB |
+| [dreamhouse-lwc](https://github.com/trailheadapps/dreamhouse-lwc) | 1 | 0.005 s | 0.12 s | 24× | 6 MB | 21 MB |
+| [coral-cloud](https://github.com/trailheadapps/coral-cloud) | 10 | 0.009 s | 0.15 s | 17× | 6 MB | 22 MB |
+| [easy-spaces-lwc](https://github.com/trailheadapps/easy-spaces-lwc) | 2 | 0.005 s | 0.12 s | 23× | 6 MB | 21 MB |
+| [code-analyzer-core](https://github.com/forcedotcom/code-analyzer-core) (test flows) | 13 | 0.014 s | 0.16 s | 11× | 6 MB | 22 MB |
+| [lightning-flow-scanner](https://github.com/Flow-Scanner/lightning-flow-scanner) (test flows) | 58 | 0.006 s | 0.32 s | 57× | 6 MB | 24 MB |
+| Generated subflow cycles ([`gen_subflow_cycles.py`](scripts/gen_subflow_cycles.py)) | 560 | 0.03 s | 26.30 s | 1045× | 12 MB | 31 MB |
 
-Findings are the same apart from the differences listed under [Flow rules](#flow-rules). The rules that follow connectors (`DbInLoop`, `UnreachableElement`) are the costly part: like Flow Scanner's, their crawl keeps each path's history, so its time grows faster than the flow on long connected flows (about 43 ms for a 600-element chain). That doesn't show on real flows.
+Flow Scanner's startup (Python and its imports) is about 0.1 s of its time on each project. On the generated projects, Flow Scanner runs every flow again each time a subflow calls it, while aplint crawls each flow once.
+
+Findings are the same apart from the differences listed under [Flow rules](#flow-rules); the job summary has the per-rule table. The rules that follow connectors (`DbInLoop`, `UnreachableElement`) are the costly part: like Flow Scanner's, their crawl keeps each path's history, so its time grows faster than the flow on long connected flows (about 43 ms for a 600-element chain). That doesn't show on real flows.
 
 ### Continuous checks
 
 - [`bench.yml`](.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
-- [`compare.yml`](.github/workflows/compare.yml): runs aplint (Apex rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3).
+- [`compare.yml`](.github/workflows/compare.yml): runs aplint (Apex rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine).
 
 ## Roadmap
 
@@ -272,7 +279,7 @@ Findings are the same apart from the differences listed under [Flow rules](#flow
 - [x] SARIF output for GitHub code scanning
 - [ ] More flow rules: Code Analyzer's dataflow rules (`SameRecordUpdate`, `PreventPassingUserData...`), then Lightning Flow Scanner's
 - [x] Scope a run to the Apex classes and triggers listed in a `package.xml` manifest (for example one generated by sfdx-git-delta), for PR-focused scans
-- [x] Performance comparison with PMD and Code Analyzer's Flow Scanner in this README
+- [x] Performance comparison with PMD and Code Analyzer's Flow Scanner in this README, measured in CI
 - [ ] `--fix` for autofixable rules
 - [ ] npm distribution via napi-rs plus a Salesforce CLI plugin wrapper
 - [ ] LSP / VS Code extension

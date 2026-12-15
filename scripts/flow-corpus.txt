@@ -1,0 +1,8 @@
+# Open-source projects with flows used to compare aplint with Code Analyzer's Flow Scanner:
+# <name> <github owner/repo>
+LightningFlowComponents alexed1/LightningFlowComponents
+dreamhouse-lwc trailheadapps/dreamhouse-lwc
+coral-cloud trailheadapps/coral-cloud
+easy-spaces-lwc trailheadapps/easy-spaces-lwc
+code-analyzer-core forcedotcom/code-analyzer-core
+lightning-flow-scanner Flow-Scanner/lightning-flow-scanner

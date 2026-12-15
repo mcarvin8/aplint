@@ -1,0 +1,9 @@
+# Findings that differ between aplint and Flow Scanner for a known reason, read by
+# scripts/flow_parity.py: <rule> <corpus>/<path in the repository> <line>  # reason
+
+# Flow Scanner reports these unreachable elements in some runs and not in others: the same
+# files on Linux with Python 3.14 give all three or none depending on the query list and
+# the folder the project is in. aplint always reports them.
+UnreachableElement LightningFlowComponents/flow_action_components/SendBetterEmail/force-app/main/default/flows/Send_Better_Email_Testflow.flow-meta.xml 428
+UnreachableElement LightningFlowComponents/flow_action_components/SendBetterEmail/force-app/main/default/flows/Send_Better_Email_Testflow.flow-meta.xml 445
+UnreachableElement LightningFlowComponents/flow_action_components/SendBetterEmail/force-app/main/default/flows/Send_Better_Email_Testflow.flow-meta.xml 560
