@@ -55,8 +55,11 @@ flow rules and Code Analyzer's Flow Scanner (`npm pack` of
 `@salesforce/code-analyzer-flow-engine`, pinned by `ENGINE_VERSION`), and
 writes `compare-flows-out/summary.md`. `scripts/flow_parity.py` compares
 findings as sets, drops flows Flow Scanner fails on, and counts documented
-differences as "explained"; anything listed under unexplained differences
-needs a look. Needs python3, npm and hyperfine; on Windows set
+differences as "explained" (merge-field uses in code, single findings in
+`scripts/flow-parity-known.txt`); anything listed under unexplained
+differences needs a look. Flow Scanner is not fully stable: a few results
+change with the folder a project is in or the queries run, so add an entry to
+the known file only after checking aplint's finding is right. Needs python3, npm and hyperfine; on Windows set
 `PYTHON=python` and `CORPUS` to a list without `code-analyzer-core` (paths
 too long for Windows).
 

@@ -18,6 +18,8 @@ Known differences are explained rather than counted as mismatches:
   <stringValue> and formula <expression> elements as uses, but a missing
   comma in its list of tags drops them. Its extra findings for resources
   referenced there are "explained".
+- scripts/flow-parity-known.txt lists single findings that differ for a
+  known reason, such as Flow Scanner results that change from run to run.
 """
 import json
 import os
@@ -91,7 +93,24 @@ def element_name_at(file, line):
     return None
 
 
+def load_known():
+    """(rule, repo-relative path, line) entries of flow-parity-known.txt."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flow-parity-known.txt')
+    known = set()
+    for raw in open(path, encoding='utf-8'):
+        fields = raw.split('#', 1)[0].split()
+        if len(fields) == 3:
+            known.add((fields[0], fields[1].lower(), int(fields[2])))
+    return known
+
+
+KNOWN = load_known()
+
+
 def explained(rule, file, line):
+    path = file.replace(os.sep, '/').lower()
+    if any(r == rule and n == line and path.endswith('/' + p) for r, p, n in KNOWN):
+        return True
     if rule == 'UnusedResource':
         name = element_name_at(file, line)
         return name is not None and name in merge_field_uses(file)
@@ -152,8 +171,8 @@ for name in names:
           f'| {rss("aplint")} | {rss("fs")} |')
 
 print('\n## Parity\n')
-print('Findings on the same file and line, by rule. "Explained" are Flow Scanner findings that '
-      'differ for a documented reason (see `scripts/flow_parity.py`).\n')
+print('Findings on the same file and line, by rule. "Explained" are findings that differ for a '
+      'documented reason (see `scripts/flow_parity.py` and `scripts/flow-parity-known.txt`).\n')
 fs_all, al_all, crashes, flows = set(), set(), set(), set()
 for name in names:
     flows |= {norm(l.strip()) for l in open(os.path.join(out, f'{name}.flows.txt'), encoding='utf-8') if l.strip()}
@@ -171,10 +190,11 @@ for rule in rules:
     f = {k for k in fs_all if k[0] == rule}
     a = {k for k in al_all if k[0] == rule}
     only_f, only_a = f - a, a - f
-    ok = {k for k in only_f if explained(*k)}
-    print(f'| {rule} | {len(f)} | {len(a)} | {len(f & a)} | {len(only_f - ok)} | {len(only_a)} | {len(ok)} |')
+    ok = {k for k in only_f | only_a if explained(*k)}
+    print(f'| {rule} | {len(f)} | {len(a)} | {len(f & a)} | {len(only_f - ok)} | {len(only_a - ok)} '
+          f'| {len(ok)} |')
     mismatches += [('Flow Scanner', k) for k in sorted(only_f - ok)]
-    mismatches += [('aplint', k) for k in sorted(only_a)]
+    mismatches += [('aplint', k) for k in sorted(only_a - ok)]
 
 print(f'\n{len(keep)} flows compared; Flow Scanner failed on {len(crashes & flows)} '
       'and reported nothing for them, so they are left out.\n')
