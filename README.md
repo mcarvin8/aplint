@@ -185,6 +185,9 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL605 | ApexBadCrypto | security | error |
 | AL606 | ApexDangerousMethods | security | error |
 | AL607 | ApexCRUDViolation | security | error |
+| AL608 | ApexXSSFromEscapeFalse | security | error |
+| AL609 | ApexOpenRedirect | security | error |
+| AL610 | ApexXSSFromURLParam | security | error |
 
 Known differences from PMD:
 
@@ -274,7 +277,7 @@ Findings are the same apart from the differences listed under [Flow rules](#flow
 
 ## Roadmap
 
-- [ ] More PMD Apex rules: `ApexOpenRedirect`, `ApexXSSFromURLParam`, `ApexXSSFromEscapeFalse`, `ApexDoc`, `FieldNamingConventions`, ...
+- [ ] More PMD Apex rules: `ApexDoc`, `FieldNamingConventions`, ...
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [x] SARIF output for GitHub code scanning
 - [ ] More flow rules: Code Analyzer's dataflow rules (`SameRecordUpdate`, `PreventPassingUserData...`), then Lightning Flow Scanner's

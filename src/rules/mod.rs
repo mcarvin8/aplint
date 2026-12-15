@@ -145,7 +145,7 @@ pub struct Finding {
 }
 
 /// ASCII case-insensitive substring search.
-fn contains_ci(haystack: &str, needle: &str) -> bool {
+pub(crate) fn contains_ci(haystack: &str, needle: &str) -> bool {
     let (h, n) = (haystack.as_bytes(), needle.as_bytes());
     let first = n[0].to_ascii_lowercase();
     (0..h.len().saturating_sub(n.len() - 1))
