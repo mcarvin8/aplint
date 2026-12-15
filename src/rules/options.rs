@@ -17,6 +17,7 @@ pub struct Options {
     pub formal_parameter_naming_conventions: FormalParameterNamingConventions,
     pub local_variable_naming_conventions: LocalVariableNamingConventions,
     pub property_naming_conventions: PropertyNamingConventions,
+    pub empty_statement_block: EmptyStatementBlock,
 }
 
 impl Options {
@@ -42,6 +43,7 @@ impl Options {
                 self.local_variable_naming_conventions = parse(table)?
             }
             "PropertyNamingConventions" => self.property_naming_conventions = parse(table)?,
+            "EmptyStatementBlock" => self.empty_statement_block = parse(table)?,
             _ => return Err("this rule has no options".into()),
         }
         Ok(())
@@ -282,6 +284,24 @@ impl Default for PropertyNamingConventions {
         Self {
             static_pattern: Pattern::camel_case(),
             instance_pattern: Pattern::camel_case(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct EmptyStatementBlock {
+    /// Report empty private constructors without parameters (singletons, utility classes).
+    pub report_empty_private_no_arg_constructor: bool,
+    /// Report empty virtual methods (no-op defaults in base classes).
+    pub report_empty_virtual_method: bool,
+}
+
+impl Default for EmptyStatementBlock {
+    fn default() -> Self {
+        Self {
+            report_empty_private_no_arg_constructor: true,
+            report_empty_virtual_method: true,
         }
     }
 }

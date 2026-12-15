@@ -199,6 +199,37 @@ fn naming_pattern_options() {
     assert!(err.contains("regex"), "{err}");
 }
 
+/// PMD's `EmptyStatementBlock` tests with its properties set.
+#[test]
+fn empty_statement_block_options() {
+    let count = |toml: &str, src: &str| {
+        codes(&parse(toml).unwrap(), src)
+            .iter()
+            .filter(|c| **c == "AL413")
+            .count()
+    };
+    let singleton = "public class Singleton {\n    private Singleton() {\n    }\n}";
+    let key = "reportEmptyPrivateNoArgConstructor";
+    assert_eq!(count("", singleton), 1);
+    let on = format!("[rules.EmptyStatementBlock]\n{key} = true");
+    assert_eq!(count(&on, singleton), 1);
+    let off = format!("[rules.EmptyStatementBlock]\n{key} = false");
+    assert_eq!(count(&off, singleton), 0);
+    let with_param = "public class S {\n    private S(Integer a) {\n    }\n}";
+    assert_eq!(count(&off, with_param), 1);
+
+    let base = "public abstract class AbstractBaseClass {\n    public virtual void overrideMe() {\n    }\n}";
+    assert_eq!(count("", base), 1);
+    assert_eq!(
+        count("[rules.AL413]\nreportEmptyVirtualMethod = true", base),
+        1
+    );
+    assert_eq!(
+        count("[rules.AL413]\nreportEmptyVirtualMethod = false", base),
+        0
+    );
+}
+
 /// A fresh project directory for a CLI test.
 fn project(name: &str, config: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("aplint-config-{name}-{}", std::process::id()));
