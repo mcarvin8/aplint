@@ -98,9 +98,12 @@ def load_known():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flow-parity-known.txt')
     known = set()
     for raw in open(path, encoding='utf-8'):
+        # The path may contain spaces: the rule is the first field, the line the last.
         fields = raw.split('#', 1)[0].split()
-        if len(fields) == 3:
-            known.add((fields[0], fields[1].lower(), int(fields[2])))
+        if len(fields) >= 3:
+            rule, line = fields[0], int(fields[-1])
+            path_ = raw.split('#', 1)[0].strip()[len(rule):].strip().rsplit(None, 1)[0]
+            known.add((rule, path_.lower(), line))
     return known
 
 

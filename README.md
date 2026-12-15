@@ -276,6 +276,9 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 | AL705 | MissingDescription | FlowDescription (`missing-flow-description`), MissingMetadataDescription (`missing-metadata-description`) | info |
 | AL706 | MissingFaultHandler | MissingFaultPath (`missing-fault-path`) | error |
 | AL707 | MissingNextValueConnector | | error |
+| AL708 | PreventPassingUserDataIntoElementWithSharing | | warning |
+| AL709 | PreventPassingUserDataIntoElementWithoutSharing | | error |
+| AL710 | SameRecordUpdate | RecursiveAfterUpdate (`recursive-record-update`) | warning |
 | AL711 | TriggerCallout | | error |
 | AL712 | TriggerEntryCriteria | MissingFilterRecordTrigger (`missing-record-trigger-filter`) | error |
 | AL713 | TriggerWaitEvent | | error |
@@ -286,7 +289,7 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 
 `CyclicSubflow` follows subflow elements into the other flows aplint checks (a subflow resolves to the flow file of that name in the same folder) and reports the subflow element that calls a flow already on the call stack, replaying Flow Scanner's walk from every flow. Calls to namespaced flows (`ns__Name`) aren't followed. On randomly generated subflow graphs it reports the same elements as Flow Scanner, including the calls Flow Scanner skips: the step right after a subflow returns, and repeat calls to a flow with output variables (aplint compares the input assignments where Flow Scanner compares input dataflows).
 
-The remaining Code Analyzer flow rules have their codes reserved: AL708 `PreventPassingUserDataIntoElementWithSharing`, AL709 `PreventPassingUserDataIntoElementWithoutSharing`, AL710 `SameRecordUpdate`. They need Flow Scanner's dataflow (taint) analysis, which aplint doesn't port yet.
+`PreventPassingUserDataIntoElementWithSharing`, `PreventPassingUserDataIntoElementWithoutSharing` and `SameRecordUpdate` port Flow Scanner's dataflow analysis: they follow values through assignments, formulas, text templates, loops, lookups and element outputs along the crawl. The first two report a database element (get, create, update or delete records) whose filters or values come from a screen input field or an input variable, in a flow running in system mode with or without sharing (record-triggered flows always run without sharing). `SameRecordUpdate` reports an update, in an after-save record-triggered flow, of the triggering record (by `Id` from `$Record`) on the trigger's object.
 
 On the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and 560 generated subflow flows, these rules report the same elements as Code Analyzer's Flow Scanner (code-analyzer-flow-engine 0.42.0), checked on every [`compare.yml`](.github/workflows/compare.yml) run (see [Performance and parity](#flows-aplint-vs-code-analyzers-flow-scanner)). Like Flow Scanner, aplint skips a flow with no label or no start element. Differences:
 
@@ -295,6 +298,7 @@ On the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and 560 
 - Flow Scanner fails on some Orchestrator flows and reports nothing at all for them; aplint still runs its element checks (descriptions, hardcoded ids, fault paths, ...) on them. Its connector-based rules (`DbInLoop`, `UnreachableElement`, `TriggerCallout`), like Flow Scanner's, report nothing when they can't build the flow's connector graph.
 - `UnusedResource` counts `{!merge fields}` in `<stringValue>` and formula `<expression>` elements as uses. Flow Scanner means to (a missing comma in its list of tags drops them), so it reports resources used only there as unused.
 - `TriggerWaitEvent` and `TriggerCallout` check the triggered flow itself; Flow Scanner also follows its subflows and reports waits and callouts there.
+- The dataflow rules don't follow subflows yet. Flow Scanner carries values into a subflow and back through its outputs, so it also reports user data passed to a subflow that reaches a database element there, and a subflow's outputs can replace a variable's user data in the caller.
 - Flow Scanner isn't fully deterministic: a few of its results change with the folder a project is in or the rules run. aplint's are the same every run. [`scripts/flow-parity-known.txt`](scripts/flow-parity-known.txt) lists the cases seen.
 
 Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in `aplint.toml`.
@@ -342,7 +346,8 @@ Findings are the same apart from the differences listed under [Flow rules](#flow
 - [ ] More PMD Apex rules: `UnusedMethod`, `AvoidInterfaceAsMapKey`
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [x] SARIF output for GitHub code scanning
-- [ ] More flow rules: Code Analyzer's dataflow rules (`SameRecordUpdate`, `PreventPassingUserData...`), then Lightning Flow Scanner's
+- [x] Code Analyzer's dataflow flow rules (`SameRecordUpdate`, `PreventPassingUserData...`)
+- [ ] Dataflow through subflows, then more of Lightning Flow Scanner's flow rules
 - [x] Scope a run to the Apex classes and triggers listed in a `package.xml` manifest (for example one generated by sfdx-git-delta), for PR-focused scans
 - [x] Performance comparison with PMD and Code Analyzer's Flow Scanner in this README, measured in CI
 - [ ] `--fix` for autofixable rules

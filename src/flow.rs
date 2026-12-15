@@ -8,6 +8,7 @@ use crate::rules::{Meta, options::Options};
 
 pub mod crawl;
 pub mod subflows;
+pub mod taint;
 
 pub use roxmltree::Node;
 
@@ -136,6 +137,7 @@ pub struct FlowCtx<'f, 'a> {
     /// when the linter was given the workspace's flows.
     pub cycles: &'f [subflows::Cycle],
     graph: std::cell::OnceCell<Option<crawl::Graph<'f, 'a>>>,
+    taint: std::cell::OnceCell<taint::Taint<'f, 'a>>,
 }
 
 impl<'f, 'a> FlowCtx<'f, 'a> {
@@ -147,6 +149,7 @@ impl<'f, 'a> FlowCtx<'f, 'a> {
             findings: Vec::new(),
             cycles: &[],
             graph: std::cell::OnceCell::new(),
+            taint: std::cell::OnceCell::new(),
         }
     }
 
@@ -156,6 +159,15 @@ impl<'f, 'a> FlowCtx<'f, 'a> {
         self.graph
             .get_or_init(|| crawl::Graph::build(self.flow))
             .as_ref()
+    }
+
+    /// The dataflow findings shared by the rules built on them, computed on
+    /// first use.
+    pub fn taint(&self) -> &taint::Taint<'f, 'a> {
+        self.taint.get_or_init(|| match self.graph() {
+            Some(g) => taint::analyze(self.flow, g),
+            None => taint::Taint::default(),
+        })
     }
 
     /// Report a finding for the current rule at element `n`.
