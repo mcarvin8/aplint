@@ -98,8 +98,27 @@ def explained(rule, file, line):
     return False
 
 
-def fmt_time(r):
-    return f"{r['mean']:.2f} s ± {r['stddev'] or 0:.2f}"
+def timing(result):
+    """(mean, stddev) wall time in seconds from a hyperfine result, for both
+    the 1.x export (`mean`, `stddev`) and the 2.x one (`measurements`)."""
+    if 'mean' in result:
+        return result['mean'], result.get('stddev') or 0.0
+    values = [m['time_wall_clock']['value'] for m in result.get('measurements', [])
+              if 'time_wall_clock' in m]
+    if not values:
+        return None
+    mean = sum(values) / len(values)
+    var = sum((v - mean) ** 2 for v in values) / (len(values) - 1) if len(values) > 1 else 0.0
+    return mean, var ** 0.5
+
+
+def fmt_time(t):
+    if not t:
+        return 'n/a'
+    mean, sd = t
+    if mean < 1:
+        return f'{mean * 1000:.1f} ms ± {sd * 1000:.1f}'
+    return f'{mean:.2f} s ± {sd:.2f}'
 
 
 rules = [r['name'] for r in json.load(open(os.path.join(out, 'rules.json'))) if r['code'].startswith('AL7')]
@@ -116,15 +135,21 @@ print('|---|---:|---:|---:|---:|---:|---:|')
 totals = {}
 for name in names:
     count = open(os.path.join(out, f'{name}.count')).read().strip()
-    runs = {r['command']: r for r in json.load(open(os.path.join(out, f'{name}.hyperfine.json')))['results']}
-    a, f = runs['aplint'], runs['flow-scanner']
+    results = json.load(open(os.path.join(out, f'{name}.hyperfine.json')))['results']
+    runs = {r.get('name') or r['command']: timing(r) for r in results}
+    a, f = runs.get('aplint'), runs.get('flow-scanner')
+    speedup = f'{f[0] / a[0]:.0f}×' if a and f and a[0] else 'n/a'
 
     def rss(tool):
         p = os.path.join(out, f'{name}.{tool}.rss')
-        return f"{int(open(p).read().strip()) / 1024:.0f} MB" if os.path.exists(p) else 'n/a'
+        if not os.path.exists(p):
+            return 'n/a'
+        # GNU time may write "Command exited with non-zero status N" first.
+        lines = [l for l in open(p).read().splitlines() if l.strip().isdigit()]
+        return f'{int(lines[-1]) / 1024:.0f} MB' if lines else 'n/a'
 
-    print(f"| {name} | {count} | {fmt_time(a)} | {fmt_time(f)} | {f['mean'] / a['mean']:.0f}x "
-          f"| {rss('aplint')} | {rss('fs')} |")
+    print(f'| {name} | {count} | {fmt_time(a)} | {fmt_time(f)} | {speedup} '
+          f'| {rss("aplint")} | {rss("fs")} |')
 
 print('\n## Parity\n')
 print('Findings on the same file and line, by rule. "Explained" are Flow Scanner findings that '
