@@ -26,6 +26,9 @@ impl Rule for AvoidStatefulDatabaseResult {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
+        if !crate::rules::contains_ci(ctx.src, "stateful") {
+            return;
+        }
         let stateful = node.child_by_field_name("interfaces").is_some_and(|i| {
             let mut stateful = false;
             for_each_descendant(i, false, |t| {

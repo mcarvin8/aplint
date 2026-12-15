@@ -16,6 +16,9 @@ impl Rule for InvocableClassNoArgConstructor {
     }
 
     fn check(&self, node: Node, ctx: &mut Ctx) {
+        if !crate::rules::contains_ci(ctx.src, "invocablevariable") {
+            return;
+        }
         let Some(body) = node.child_by_field_name("body") else {
             return;
         };
