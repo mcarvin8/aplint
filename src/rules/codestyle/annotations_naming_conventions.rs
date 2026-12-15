@@ -2,38 +2,6 @@ use crate::rules::prelude::*;
 
 pub struct AnnotationsNamingConventions;
 
-/// The annotations Apex knows, spelled as PMD normalizes them.
-const ANNOTATIONS: &[&str] = &[
-    "AllowCertifiedApex",
-    "AuraEnabled",
-    "Deprecated",
-    "Future",
-    "HiddenFromDoc",
-    "HttpDelete",
-    "HttpGet",
-    "HttpPatch",
-    "HttpPost",
-    "HttpPut",
-    "InvocableMethod",
-    "InvocableVariable",
-    "IsTest",
-    "JsonAccess",
-    "NamespaceAccessible",
-    "NamespaceGuard",
-    "PermGuard",
-    "PrivateApi",
-    "ReadOnly",
-    "RemoteAction",
-    "RestResource",
-    "SfdcOnly",
-    "SuppressWarnings",
-    "TestSetup",
-    "TestVisible",
-    "UseConnectDeserializer",
-    "UseConnectSerializer",
-    "VisibleApiVersion",
-];
-
 impl Rule for AnnotationsNamingConventions {
     fn meta(&self) -> &'static Meta {
         &Meta {
@@ -52,7 +20,7 @@ impl Rule for AnnotationsNamingConventions {
             return;
         };
         let raw = ctx.text(name);
-        if let Some(canon) = ANNOTATIONS.iter().find(|a| eq_ci(a, raw))
+        if let Some(canon) = KNOWN_ANNOTATIONS.iter().find(|a| eq_ci(a, raw))
             && *canon != raw
         {
             ctx.report(

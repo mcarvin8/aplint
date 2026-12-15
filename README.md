@@ -137,6 +137,10 @@ localPattern = "[a-z][a-zA-Z0-9]*"
 [rules.PropertyNamingConventions]
 staticPattern = "[a-z][a-zA-Z0-9]*"
 instancePattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.EmptyStatementBlock]
+reportEmptyPrivateNoArgConstructor = true
+reportEmptyVirtualMethod = true
 ```
 
 Patterns are globs relative to the config file's directory. A pattern without `/` matches a file or directory name anywhere (`legacy`, `*_Mock.cls`); one with `/` matches a path from the config's directory (`force-app/main/legacy`, `**/generated/*.cls`). Excluding a directory excludes everything under it, and `exclude` also applies to files named on the command line.
@@ -200,6 +204,12 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL408 | OverrideBothEqualsAndHashcode | errorprone | error |
 | AL409 | TestMethodsMustBeInTestClasses | errorprone | error |
 | AL410 | ApexCSRF | errorprone | error |
+| AL411 | AvoidNonExistentAnnotations | errorprone | warning |
+| AL412 | AvoidStatefulDatabaseResult | errorprone | error |
+| AL413 | EmptyStatementBlock | errorprone | warning |
+| AL414 | InaccessibleAuraEnabledGetter | errorprone | warning |
+| AL415 | InvocableClassNoArgConstructor | errorprone | error |
+| AL416 | TypeShadowsBuiltInNamespace | errorprone | warning |
 | AL501 | OperationWithLimitsInLoop | performance | error |
 | AL502 | AvoidDebugStatements | performance | info |
 | AL503 | EagerlyLoadedDescribeSObjectResult | performance | warning |

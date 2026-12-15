@@ -377,3 +377,35 @@ impl FastKind for Node<'_> {
             .map_or("", String::as_str)
     }
 }
+
+/// The annotations Apex knows, spelled as PMD normalizes them.
+pub const KNOWN_ANNOTATIONS: &[&str] = &[
+    "AllowCertifiedApex",
+    "AuraEnabled",
+    "Deprecated",
+    "Future",
+    "HiddenFromDoc",
+    "HttpDelete",
+    "HttpGet",
+    "HttpPatch",
+    "HttpPost",
+    "HttpPut",
+    "InvocableMethod",
+    "InvocableVariable",
+    "IsTest",
+    "JsonAccess",
+    "NamespaceAccessible",
+    "NamespaceGuard",
+    "PermGuard",
+    "PrivateApi",
+    "ReadOnly",
+    "RemoteAction",
+    "RestResource",
+    "SfdcOnly",
+    "SuppressWarnings",
+    "TestSetup",
+    "TestVisible",
+    "UseConnectDeserializer",
+    "UseConnectSerializer",
+    "VisibleApiVersion",
+];
