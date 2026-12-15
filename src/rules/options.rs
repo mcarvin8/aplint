@@ -18,6 +18,9 @@ pub struct Options {
     pub local_variable_naming_conventions: LocalVariableNamingConventions,
     pub property_naming_conventions: PropertyNamingConventions,
     pub empty_statement_block: EmptyStatementBlock,
+    pub excessive_public_count: ExcessivePublicCount,
+    pub too_many_fields: TooManyFields,
+    pub ncss_count: NcssCount,
 }
 
 impl Options {
@@ -44,6 +47,9 @@ impl Options {
             }
             "PropertyNamingConventions" => self.property_naming_conventions = parse(table)?,
             "EmptyStatementBlock" => self.empty_statement_block = parse(table)?,
+            "ExcessivePublicCount" => self.excessive_public_count = parse(table)?,
+            "TooManyFields" => self.too_many_fields = parse(table)?,
+            "NcssCount" => self.ncss_count = parse(table)?,
             _ => return Err("this rule has no options".into()),
         }
         Ok(())
@@ -302,6 +308,50 @@ impl Default for EmptyStatementBlock {
         Self {
             report_empty_private_no_arg_constructor: true,
             report_empty_virtual_method: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct ExcessivePublicCount {
+    /// Report classes with at least this many public members.
+    pub minimum: usize,
+}
+
+impl Default for ExcessivePublicCount {
+    fn default() -> Self {
+        Self { minimum: 20 }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TooManyFields {
+    /// Report classes with more fields than this (PMD's lowercase `maxfields`).
+    pub maxfields: usize,
+}
+
+impl Default for TooManyFields {
+    fn default() -> Self {
+        Self { maxfields: 15 }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct NcssCount {
+    /// Report methods with at least this many statements.
+    pub method_report_level: i64,
+    /// Report classes, interfaces, enums and triggers with at least this many statements.
+    pub class_report_level: i64,
+}
+
+impl Default for NcssCount {
+    fn default() -> Self {
+        Self {
+            method_report_level: 40,
+            class_report_level: 500,
         }
     }
 }
