@@ -1,1 +1,13 @@
-[]
+[
+ {
+  "file": "2026-12-15-v0.6.1.json",
+  "date": "2026-12-15T23:47:54Z",
+  "aplint": "0.6.1",
+  "pmd_version": "7.30.0",
+  "engine_version": "0.42.0",
+  "pmd_speedup": 24.11,
+  "flows_speedup": 21.11,
+  "pmd_agreement": 83.67,
+  "flows_agreement": 100.0
+ }
+]
