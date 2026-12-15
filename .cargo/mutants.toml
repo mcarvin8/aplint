@@ -20,6 +20,16 @@ exclude_re = [
     "replace Patterns::is_empty -> bool with false",
     # Only skips work: no loop can enclose a method, constructor or class body.
     'delete match arm "method_declaration" \| "constructor_declaration" \| "class_body" \| "trigger_body" in inside_loop',
+    # Flow taint: statement lines only tell statements apart in histories; which
+    # variables are tainted does not depend on them (findings are on elements).
+    "replace Engine<'g, 'f, 'a>::line -> usize with",
+    # Flow taint: a segment starting one character later or earlier only adds or
+    # drops the comma, which cannot make or break a merge field.
+    'replace \+ with [-*] in arg_end',
+    # Flow taint: only differs when one side of a merge has property overrides and
+    # the other has none for the same path; no flow found reaches that (both
+    # sides come from the same variable's vector).
+    'replace && with \|\| in merge_override',
 ]
 
 # Give the suite extra wall-clock budget under mutation; minimums prevent flaky

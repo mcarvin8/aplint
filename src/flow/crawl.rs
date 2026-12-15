@@ -349,6 +349,11 @@ impl<'f, 'a> Graph<'f, 'a> {
     /// entered and the loop and fault context it was entered in (innermost
     /// last).
     pub fn crawl(&self, mut f: impl FnMut(&Segment<'f>, &[(Option<&'f str>, ConnKind)])) {
+        self.crawl_visits(|seg, v| f(seg, &v.context));
+    }
+
+    /// Like [`Graph::crawl`], with the visitor that entered each segment.
+    pub fn crawl_visits(&self, mut f: impl FnMut(&Segment<'f>, &Visit<'f>)) {
         let mut crawler = Crawler::new(self);
         crawler.run(&mut f);
     }
@@ -400,14 +405,31 @@ impl<T> Hash for Shared<T> {
 /// The `(previous, current)` jumps into multiple-inbound segments on a path.
 type Token = Option<Shared<(Option<Id>, Id)>>;
 
+/// The visitor that entered a segment: Flow Scanner's `BranchVisitor`.
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct Visitor<'f> {
+pub struct Visit<'f> {
     current: Id,
     previous: Option<Id>,
     context: Vec<(Option<&'f str>, ConnKind)>,
     /// Labels of the segments on the path here.
     history: Shared<Id>,
     token: Token,
+}
+
+impl Visit<'_> {
+    /// True if the segments on the path here are none or only the start's
+    /// (Flow Scanner's `history == () or history == ('*',)`).
+    pub fn at_root(&self) -> bool {
+        // The start segment's label is the first id given out.
+        matches!(*self.history.items, [] | [1])
+    }
+
+    /// True if `self` was sent on from the segment `prev` entered: its path
+    /// is `prev`'s plus one segment.
+    pub fn extends(&self, prev: &Visit) -> bool {
+        let (new, old) = (&*self.history.items, &*prev.history.items);
+        new.len() == old.len() + 1 && new.starts_with(old)
+    }
 }
 
 struct Crawler<'g, 'f, 'a> {
@@ -441,9 +463,9 @@ impl<'g, 'f, 'a> Crawler<'g, 'f, 'a> {
         *self.ids.entry(name).or_insert(next)
     }
 
-    fn run(&mut self, f: &mut impl FnMut(&Segment<'f>, &[(Option<&'f str>, ConnKind)])) {
+    fn run(&mut self, f: &mut impl FnMut(&Segment<'f>, &Visit<'f>)) {
         let start = self.id(label(self.graph.start));
-        let mut visitor = Some(Visitor {
+        let mut visitor = Some(Visit {
             current: start,
             previous: None,
             context: vec![],
@@ -452,9 +474,9 @@ impl<'g, 'f, 'a> Crawler<'g, 'f, 'a> {
         });
         // Visitors waiting their turn, in order. A taken one leaves `None`
         // behind rather than shifting the rest.
-        let mut worklist: Vec<Option<Visitor<'f>>> = Vec::new();
+        let mut worklist: Vec<Option<Visit<'f>>> = Vec::new();
         // The waiting visitors, for membership tests.
-        let mut queued: HashSet<Visitor<'f>> = HashSet::new();
+        let mut queued: HashSet<Visit<'f>> = HashSet::new();
         // No waiting visitor before `head`.
         let mut head = 0;
         // Every waiting visitor before `scan` is on a jump already taken;
@@ -504,7 +526,7 @@ impl<'g, 'f, 'a> Crawler<'g, 'f, 'a> {
             if *count > MAX_VISITS_PER_SEGMENT {
                 continue;
             }
-            f(&self.graph.segments[seg], &v.context);
+            f(&self.graph.segments[seg], &v);
             let mut next = self.accept(seg, v).into_iter();
             visitor = next.next();
             for n in next {
@@ -518,7 +540,7 @@ impl<'g, 'f, 'a> Crawler<'g, 'f, 'a> {
 
     /// The visitors leaving segment `seg`, or none if `v` repeats a path
     /// already taken or a cycle.
-    fn accept(&mut self, seg: usize, v: Visitor<'f>) -> Vec<Visitor<'f>> {
+    fn accept(&mut self, seg: usize, v: Visit<'f>) -> Vec<Visit<'f>> {
         let segment = &self.graph.segments[seg];
         if segment.jumps.is_empty() {
             return vec![];
@@ -536,7 +558,7 @@ impl<'g, 'f, 'a> Crawler<'g, 'f, 'a> {
         self.send_outbound(seg, v)
     }
 
-    fn send_outbound(&mut self, seg: usize, v: Visitor<'f>) -> Vec<Visitor<'f>> {
+    fn send_outbound(&mut self, seg: usize, v: Visit<'f>) -> Vec<Visit<'f>> {
         let segment = &self.graph.segments[seg];
         let label = self.ids[&segment.label];
         let mut context = v.context.clone();
@@ -572,7 +594,7 @@ impl<'g, 'f, 'a> Crawler<'g, 'f, 'a> {
                 v.token.clone()
             };
             let current = self.id(j.target);
-            out.push(Visitor {
+            out.push(Visit {
                 current,
                 previous: Some(label),
                 context: context.clone(),
@@ -663,6 +685,25 @@ mod tests {
         assert_eq!(find_cycles(5, &[1, 5, 5]), (2, 1));
         // Python's history[-1] wraps around when the whole history matches.
         assert_eq!(find_cycles(5, &[5]), (2, 1));
+    }
+
+    #[test]
+    fn visits_know_their_parent() {
+        let at = |h: &[Id]| Visit {
+            current: 0,
+            previous: None,
+            context: Vec::new(),
+            history: Shared::new(h.into()),
+            token: None,
+        };
+        assert!(at(&[]).at_root());
+        assert!(at(&[1]).at_root());
+        assert!(!at(&[2]).at_root());
+        assert!(!at(&[1, 2]).at_root());
+        assert!(at(&[1, 2]).extends(&at(&[1])));
+        assert!(!at(&[1, 2, 3]).extends(&at(&[1])));
+        assert!(!at(&[1, 3]).extends(&at(&[2])));
+        assert!(!at(&[1]).extends(&at(&[1])));
     }
 
     #[test]

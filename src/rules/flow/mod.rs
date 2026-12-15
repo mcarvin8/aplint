@@ -15,6 +15,9 @@ mod hardcoded_id;
 mod missing_description;
 mod missing_fault_handler;
 mod missing_next_value_connector;
+mod prevent_passing_user_data_with_sharing;
+mod prevent_passing_user_data_without_sharing;
+mod same_record_update;
 mod trigger_callout;
 mod trigger_entry_criteria;
 mod trigger_wait_event;
@@ -30,6 +33,9 @@ pub(crate) fn rules() -> Vec<&'static dyn Rule> {
         &missing_description::MissingDescription,
         &missing_fault_handler::MissingFaultHandler,
         &missing_next_value_connector::MissingNextValueConnector,
+        &prevent_passing_user_data_with_sharing::PreventPassingUserDataIntoElementWithSharing,
+        &prevent_passing_user_data_without_sharing::PreventPassingUserDataIntoElementWithoutSharing,
+        &same_record_update::SameRecordUpdate,
         &trigger_callout::TriggerCallout,
         &trigger_entry_criteria::TriggerEntryCriteria,
         &trigger_wait_event::TriggerWaitEvent,
