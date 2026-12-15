@@ -117,6 +117,26 @@ reportInForLoopInitializer = true
 
 [rules.DebugsShouldUseLoggingLevel]
 strictMode = false
+
+# Naming patterns are regexes the whole name must match, as in PMD.
+[rules.FieldNamingConventions]
+enumConstantPattern = "[A-Z][A-Z0-9_]*"
+constantPattern = "[A-Z][A-Z0-9_]*"
+finalPattern = "[a-z][a-zA-Z0-9]*"
+staticPattern = "[a-z][a-zA-Z0-9]*"
+instancePattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.FormalParameterNamingConventions]
+finalMethodParameterPattern = "[a-z][a-zA-Z0-9]*"
+methodParameterPattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.LocalVariableNamingConventions]
+finalLocalPattern = "[a-z][a-zA-Z0-9]*"
+localPattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.PropertyNamingConventions]
+staticPattern = "[a-z][a-zA-Z0-9]*"
+instancePattern = "[a-z][a-zA-Z0-9]*"
 ```
 
 Patterns are globs relative to the config file's directory. A pattern without `/` matches a file or directory name anywhere (`legacy`, `*_Mock.cls`); one with `/` matches a path from the config's directory (`force-app/main/legacy`, `**/generated/*.cls`). Excluding a directory excludes everything under it, and `exclude` also applies to files named on the command line.
@@ -159,6 +179,12 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL205 | ForLoopsMustUseBraces | codestyle | info |
 | AL206 | WhileLoopsMustUseBraces | codestyle | info |
 | AL207 | OneDeclarationPerLine | codestyle | info |
+| AL208 | FieldNamingConventions | codestyle | info |
+| AL209 | FormalParameterNamingConventions | codestyle | info |
+| AL210 | LocalVariableNamingConventions | codestyle | info |
+| AL211 | PropertyNamingConventions | codestyle | info |
+| AL212 | AnnotationsNamingConventions | codestyle | info |
+| AL213 | FieldDeclarationsShouldBeAtStart | codestyle | info |
 | AL301 | AvoidDeeplyNestedIfStmts | design | warning |
 | AL302 | ExcessiveParameterList | design | info |
 | AL303 | CyclomaticComplexity | design | warning |
@@ -277,7 +303,7 @@ Findings are the same apart from the differences listed under [Flow rules](#flow
 
 ## Roadmap
 
-- [ ] More PMD Apex rules: `ApexDoc`, `FieldNamingConventions`, ...
+- [ ] More PMD Apex rules: `ApexDoc`, `UnusedMethod`, `NcssCount`, ...
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [x] SARIF output for GitHub code scanning
 - [ ] More flow rules: Code Analyzer's dataflow rules (`SameRecordUpdate`, `PreventPassingUserData...`), then Lightning Flow Scanner's

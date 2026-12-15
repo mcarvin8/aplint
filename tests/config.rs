@@ -133,6 +133,72 @@ fn rule_options() {
     assert!(!codes(&cfg, info).contains(&"AL107"));
 }
 
+/// PMD's naming-rule tests with custom patterns.
+#[test]
+fn naming_pattern_options() {
+    let count = |toml: &str, src: &str, code: &str| {
+        codes(&parse(toml).unwrap(), src)
+            .iter()
+            .filter(|c| **c == code)
+            .count()
+    };
+    let fields = "public class Foo {
+    final static Integer constantField;
+    final Integer FINAL_FIELD;
+    static Integer STATIC_FIELD;
+    Integer INSTANCE_FIELD;
+}";
+    let any = "'[a-zA-Z0-9_]+'";
+    assert_eq!(count("", fields, "AL208"), 4);
+    for p in [
+        "constantPattern",
+        "finalPattern",
+        "staticPattern",
+        "instancePattern",
+    ] {
+        let toml = format!("[rules.FieldNamingConventions]\n{p} = {any}");
+        assert_eq!(count(&toml, fields, "AL208"), 3, "{p}");
+    }
+    let enums = "public class Foo { enum FooEnum { default } }";
+    assert_eq!(count("", enums, "AL208"), 1);
+    let toml = "[rules.AL208]\nenumConstantPattern = '[a-zA-Z0-9]+'";
+    assert_eq!(count(toml, enums, "AL208"), 0);
+
+    let params = "public class Foo {
+    public Foo(final Integer FINAL_METHOD_PARAMETER, Integer METHOD_PARAMETER) { }
+}";
+    for p in ["finalMethodParameterPattern", "methodParameterPattern"] {
+        let toml = format!("[rules.FormalParameterNamingConventions]\n{p} = {any}");
+        assert_eq!(count(&toml, params, "AL209"), 1, "{p}");
+    }
+
+    let locals = "public class Foo {
+    public Foo() {
+        Integer LOCAL_VARIABLE;
+        final Integer FINAL_LOCAL_VARIABLE;
+    }
+}";
+    for p in ["finalLocalPattern", "localPattern"] {
+        let toml = format!("[rules.LocalVariableNamingConventions]\n{p} = {any}");
+        assert_eq!(count(&toml, locals, "AL210"), 1, "{p}");
+    }
+
+    let props = "public class Foo {
+    public static Integer STATIC_PROPERTY { get; set; }
+    public Integer INSTANCE_PROPERTY { get; set; }
+}";
+    for p in ["staticPattern", "instancePattern"] {
+        let toml = format!("[rules.PropertyNamingConventions]\n{p} = {any}");
+        assert_eq!(count(&toml, props, "AL211"), 1, "{p}");
+    }
+
+    let err = format!(
+        "{:#}",
+        parse("[rules.AL208]\nfinalPattern = '['").unwrap_err()
+    );
+    assert!(err.contains("regex"), "{err}");
+}
+
 /// A fresh project directory for a CLI test.
 fn project(name: &str, config: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("aplint-config-{name}-{}", std::process::id()));

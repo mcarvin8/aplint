@@ -13,6 +13,10 @@ pub struct Options {
     pub excessive_parameter_list: ExcessiveParameterList,
     pub one_declaration_per_line: OneDeclarationPerLine,
     pub debugs_should_use_logging_level: DebugsShouldUseLoggingLevel,
+    pub field_naming_conventions: FieldNamingConventions,
+    pub formal_parameter_naming_conventions: FormalParameterNamingConventions,
+    pub local_variable_naming_conventions: LocalVariableNamingConventions,
+    pub property_naming_conventions: PropertyNamingConventions,
 }
 
 impl Options {
@@ -30,6 +34,14 @@ impl Options {
             "ExcessiveParameterList" => self.excessive_parameter_list = parse(table)?,
             "OneDeclarationPerLine" => self.one_declaration_per_line = parse(table)?,
             "DebugsShouldUseLoggingLevel" => self.debugs_should_use_logging_level = parse(table)?,
+            "FieldNamingConventions" => self.field_naming_conventions = parse(table)?,
+            "FormalParameterNamingConventions" => {
+                self.formal_parameter_naming_conventions = parse(table)?
+            }
+            "LocalVariableNamingConventions" => {
+                self.local_variable_naming_conventions = parse(table)?
+            }
+            "PropertyNamingConventions" => self.property_naming_conventions = parse(table)?,
             _ => return Err("this rule has no options".into()),
         }
         Ok(())
@@ -142,4 +154,134 @@ impl Default for OneDeclarationPerLine {
 pub struct DebugsShouldUseLoggingLevel {
     /// Also report `System.debug(LoggingLevel.DEBUG, ...)`.
     pub strict_mode: bool,
+}
+
+/// A regex a whole name must match, written as in PMD (Java regex syntax,
+/// which agrees with Rust's `regex` crate for the patterns used for names).
+#[derive(Debug, Clone)]
+pub struct Pattern {
+    src: String,
+    re: regex::Regex,
+}
+
+impl Pattern {
+    /// Compile `src`; it must match the whole name, like Java's `Matcher::matches`.
+    pub fn new(src: &str) -> Result<Self, regex::Error> {
+        Ok(Self {
+            src: src.to_string(),
+            re: regex::Regex::new(&format!("^(?:{src})$"))?,
+        })
+    }
+
+    /// Whether `name` matches the whole pattern.
+    pub fn matches(&self, name: &str) -> bool {
+        self.re.is_match(name)
+    }
+
+    /// The pattern as written.
+    pub fn as_str(&self) -> &str {
+        &self.src
+    }
+
+    fn default_of(src: &str) -> Self {
+        Self::new(src).expect("built-in pattern")
+    }
+
+    /// PMD's `CAMEL_CASE`.
+    pub fn camel_case() -> Self {
+        Self::default_of("[a-z][a-zA-Z0-9]*")
+    }
+
+    /// PMD's `ALL_CAPS`.
+    pub fn all_caps() -> Self {
+        Self::default_of("[A-Z][A-Z0-9_]*")
+    }
+}
+
+impl<'de> Deserialize<'de> for Pattern {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let src = String::deserialize(d)?;
+        Self::new(&src).map_err(serde::de::Error::custom)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct FieldNamingConventions {
+    /// Enum values.
+    pub enum_constant_pattern: Pattern,
+    /// `static final` fields.
+    pub constant_pattern: Pattern,
+    /// `final` fields.
+    pub final_pattern: Pattern,
+    /// `static` fields.
+    pub static_pattern: Pattern,
+    /// Other fields.
+    pub instance_pattern: Pattern,
+}
+
+impl Default for FieldNamingConventions {
+    fn default() -> Self {
+        Self {
+            enum_constant_pattern: Pattern::all_caps(),
+            constant_pattern: Pattern::all_caps(),
+            final_pattern: Pattern::camel_case(),
+            static_pattern: Pattern::camel_case(),
+            instance_pattern: Pattern::camel_case(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct FormalParameterNamingConventions {
+    /// `final` parameters.
+    pub final_method_parameter_pattern: Pattern,
+    /// Other parameters.
+    pub method_parameter_pattern: Pattern,
+}
+
+impl Default for FormalParameterNamingConventions {
+    fn default() -> Self {
+        Self {
+            final_method_parameter_pattern: Pattern::camel_case(),
+            method_parameter_pattern: Pattern::camel_case(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct LocalVariableNamingConventions {
+    /// `final` local variables.
+    pub final_local_pattern: Pattern,
+    /// Other local variables.
+    pub local_pattern: Pattern,
+}
+
+impl Default for LocalVariableNamingConventions {
+    fn default() -> Self {
+        Self {
+            final_local_pattern: Pattern::camel_case(),
+            local_pattern: Pattern::camel_case(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct PropertyNamingConventions {
+    /// `static` properties.
+    pub static_pattern: Pattern,
+    /// Other properties.
+    pub instance_pattern: Pattern,
+}
+
+impl Default for PropertyNamingConventions {
+    fn default() -> Self {
+        Self {
+            static_pattern: Pattern::camel_case(),
+            instance_pattern: Pattern::camel_case(),
+        }
+    }
 }
