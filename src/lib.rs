@@ -123,7 +123,7 @@ impl<'r> Linter<'r> {
         let Some(tree) = parse(src) else {
             return Vec::new();
         };
-        let mut ctx = Ctx::new(src, &self.options, self.rules[0].meta());
+        let mut ctx = Ctx::new(src, path, &self.options, self.rules[0].meta());
         visit(tree.root_node(), &mut |n| {
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
                 for &i in idx {

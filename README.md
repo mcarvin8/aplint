@@ -176,6 +176,10 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL106 | AvoidLogicInTrigger | bestpractices | warning |
 | AL107 | DebugsShouldUseLoggingLevel | bestpractices | info |
 | AL108 | UnusedLocalVariable | bestpractices | warning |
+| AL109 | ApexUnitTestClassShouldHaveRunAs | bestpractices | warning |
+| AL110 | ApexUnitTestClassShouldHaveRunRelevantTestsAnnotation | bestpractices | info |
+| AL111 | AvoidFutureAnnotation | bestpractices | info |
+| AL112 | QueueableWithoutFinalizer | bestpractices | info |
 | AL201 | ClassNamingConventions | codestyle | info |
 | AL202 | MethodNamingConventions | codestyle | info |
 | AL203 | IfStmtsMustUseBraces | codestyle | info |
