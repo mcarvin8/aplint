@@ -87,7 +87,8 @@ cargo nextest run --all-features --workspace
 ## Adding a rule
 
 1. Use the exact PMD rule name and category, and the next free code in the
-   category's range (`AL1xx` best practices ... `AL6xx` security).
+   category's range (`AL1xx` best practices ... `AL6xx` security,
+   `AL8xx` documentation).
 2. Add `src/rules/<category>/<snake_name>.rs` implementing `Rule`, and register
    it in that category's `mod.rs`. `cargo run --example dump_ast -- Foo.cls`
    prints the tree-sitter node kinds and fields you'll match on.

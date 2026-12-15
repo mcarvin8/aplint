@@ -3,11 +3,11 @@ name = "aplint"
 version = "0.5.0"
 edition = "2024"
 rust-version = "1.85"
-description = "An extremely fast Salesforce Apex linter, written in Rust"
+description = "An extremely fast Salesforce Apex and Flow linter, written in Rust."
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/mcarvin8/aplint"
-keywords = ["salesforce", "apex", "linter", "pmd", "static-analysis"]
+keywords = ["salesforce", "apex", "flow", "linter", "pmd"]
 categories = ["command-line-utilities", "development-tools"]
 exclude = [".github/", ".cargo-husky/", "scripts/", "benches/", "tests/"]
 

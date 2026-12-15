@@ -11,8 +11,8 @@ Lightning Flow Scanner names as selector aliases (`src/rules/flow/mod.rs`).
   `// NOPMD` and `// aplint-disable-next-line`.
 - `src/rules/<category>/`: one file per rule, grouped by PMD category. Codes
   encode the category: `AL1xx` bestpractices, `AL2xx` codestyle, `AL3xx`
-  design, `AL4xx` errorprone, `AL5xx` performance, `AL6xx` security. Shared AST
-  helpers are in `src/rules/helpers.rs`.
+  design, `AL4xx` errorprone, `AL5xx` performance, `AL6xx` security, `AL8xx`
+  documentation. Shared AST helpers are in `src/rules/helpers.rs`.
 - `src/flow.rs`: flows (`.flow-meta.xml`) are parsed with roxmltree, not
   tree-sitter; flow rules implement `Rule::check_flow` and get a `FlowCtx`.
   `src/flow/crawl.rs` ports Flow Scanner's control-flow graph and crawl

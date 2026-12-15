@@ -151,6 +151,12 @@ maxfields = 15
 [rules.NcssCount]
 methodReportLevel = 40
 classReportLevel = 500
+
+[rules.ApexDoc]
+reportPrivate = false
+reportProtected = false
+reportMissingDescription = true
+reportProperty = true
 ```
 
 Patterns are globs relative to the config file's directory. A pattern without `/` matches a file or directory name anywhere (`legacy`, `*_Mock.cls`); one with `/` matches a path from the config's directory (`force-app/main/legacy`, `**/generated/*.cls`). Excluding a directory excludes everything under it, and `exclude` also applies to files named on the command line.
@@ -174,7 +180,7 @@ System.debug('x'); // NOPMD
 
 ## Rules
 
-Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security. `AL7xx` are [flow rules](#flow-rules). Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
+Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security, `AL8xx` documentation. `AL7xx` are [flow rules](#flow-rules). Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
 
 | Code | Rule (= PMD rule) | Category | Severity |
 |------|-------------------|----------|----------|
@@ -232,6 +238,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL502 | AvoidDebugStatements | performance | info |
 | AL503 | EagerlyLoadedDescribeSObjectResult | performance | warning |
 | AL504 | AvoidNonRestrictiveQueries | performance | warning |
+| AL505 | OperationWithHighCostInLoop | performance | warning |
 | AL601 | ApexSOQLInjection | security | error |
 | AL602 | ApexSharingViolations | security | error |
 | AL603 | ApexInsecureEndpoint | security | error |
@@ -242,6 +249,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL608 | ApexXSSFromEscapeFalse | security | error |
 | AL609 | ApexOpenRedirect | security | error |
 | AL610 | ApexXSSFromURLParam | security | error |
+| AL801 | ApexDoc | documentation | info |
 
 Known differences from PMD:
 
@@ -331,7 +339,7 @@ Findings are the same apart from the differences listed under [Flow rules](#flow
 
 ## Roadmap
 
-- [ ] More PMD Apex rules: `ApexDoc`, `OperationWithHighCostInLoop`, `UnusedMethod`, `AvoidInterfaceAsMapKey`
+- [ ] More PMD Apex rules: `UnusedMethod`, `AvoidInterfaceAsMapKey`
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [x] SARIF output for GitHub code scanning
 - [ ] More flow rules: Code Analyzer's dataflow rules (`SameRecordUpdate`, `PreventPassingUserData...`), then Lightning Flow Scanner's

@@ -22,6 +22,7 @@ pub mod options;
 mod bestpractices;
 mod codestyle;
 mod design;
+mod documentation;
 mod errorprone;
 pub(crate) mod flow;
 mod performance;
@@ -45,17 +46,19 @@ pub enum Category {
     ErrorProne,
     Performance,
     Security,
+    Documentation,
     Flow,
 }
 
 impl Category {
-    pub const ALL: [Category; 7] = [
+    pub const ALL: [Category; 8] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
         Category::ErrorProne,
         Category::Performance,
         Category::Security,
+        Category::Documentation,
         Category::Flow,
     ];
 
@@ -68,6 +71,7 @@ impl Category {
             Category::ErrorProne => "errorprone",
             Category::Performance => "performance",
             Category::Security => "security",
+            Category::Documentation => "documentation",
             Category::Flow => "flow",
         }
     }
@@ -220,6 +224,7 @@ pub fn all() -> Vec<&'static dyn Rule> {
     v.extend(bestpractices::rules());
     v.extend(codestyle::rules());
     v.extend(design::rules());
+    v.extend(documentation::rules());
     v.extend(errorprone::rules());
     v.extend(performance::rules());
     v.extend(security::rules());

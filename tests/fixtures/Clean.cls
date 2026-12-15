@@ -4,6 +4,10 @@
 public with sharing class Clean {
     private static final Integer MAX_RETRIES = 3;
 
+    /**
+     * Updates the accounts and their contacts.
+     * @param accs the accounts
+     */
     public static void bulk(List<Account> accs) {
         List<Contact> cs = [SELECT Id FROM Contact WHERE AccountId IN :accs WITH USER_MODE];
         for (Account a : accs) {

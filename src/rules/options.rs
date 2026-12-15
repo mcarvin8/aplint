@@ -21,6 +21,7 @@ pub struct Options {
     pub excessive_public_count: ExcessivePublicCount,
     pub too_many_fields: TooManyFields,
     pub ncss_count: NcssCount,
+    pub apex_doc: ApexDoc,
 }
 
 impl Options {
@@ -50,6 +51,7 @@ impl Options {
             "ExcessivePublicCount" => self.excessive_public_count = parse(table)?,
             "TooManyFields" => self.too_many_fields = parse(table)?,
             "NcssCount" => self.ncss_count = parse(table)?,
+            "ApexDoc" => self.apex_doc = parse(table)?,
             _ => return Err("this rule has no options".into()),
         }
         Ok(())
@@ -352,6 +354,30 @@ impl Default for NcssCount {
         Self {
             method_report_level: 40,
             class_report_level: 500,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct ApexDoc {
+    /// Also require comments on private classes, methods and properties.
+    pub report_private: bool,
+    /// Also require comments on protected classes, methods and properties.
+    pub report_protected: bool,
+    /// Report comments without a main description.
+    pub report_missing_description: bool,
+    /// Require comments on properties.
+    pub report_property: bool,
+}
+
+impl Default for ApexDoc {
+    fn default() -> Self {
+        Self {
+            report_private: false,
+            report_protected: false,
+            report_missing_description: true,
+            report_property: true,
         }
     }
 }
