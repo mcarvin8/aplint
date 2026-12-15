@@ -1,0 +1,152 @@
+"""Turn one run of aplint's comparison scripts into a result for the page.
+
+usage: python3 tools/collect.py <pmd-out> <flows-out> <results-dir> <run-url>
+
+<pmd-out> and <flows-out> are the output folders of scripts/compare.sh and
+scripts/compare-flows.sh (in the aplint repository at the release tag).
+Writes <results-dir>/<date>-<aplint version>.json and adds it to
+<results-dir>/index.json, which lists every result, oldest first.
+"""
+import datetime
+import json
+import math
+import os
+import platform
+import re
+import sys
+
+
+def read(path, default=''):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def timing(result):
+    """(mean, stddev) in seconds from a hyperfine result (1.x or 2.x export)."""
+    if 'mean' in result:
+        return result['mean'], result.get('stddev') or 0.0
+    values = [m['time_wall_clock']['value'] for m in result.get('measurements', [])
+              if 'time_wall_clock' in m]
+    if not values:
+        return None
+    mean = sum(values) / len(values)
+    var = sum((v - mean) ** 2 for v in values) / (len(values) - 1) if len(values) > 1 else 0.0
+    return mean, var ** 0.5
+
+
+def rss(path):
+    """Max RSS in MiB from a GNU time %M file (KiB), or None. The value is
+    the last line: a non-zero exit adds a status line before it."""
+    text = read(path).splitlines()[-1:] or ['']
+    text = text[0].strip()
+    return round(int(text) / 1024, 1) if text.isdigit() else None
+
+
+def tables(md):
+    """Every Markdown table in `md` as a list of {header: cell} rows."""
+    out, rows, head = [], None, None
+    for line in md.splitlines() + ['']:
+        if line.startswith('|'):
+            cells = [c.strip() for c in line.strip().strip('|').split('|')]
+            if head is None:
+                head = cells
+            elif not all(set(c) <= set('-:') for c in cells):
+                rows.append(dict(zip(head, cells)))
+            if rows is None:
+                rows = []
+        elif head is not None:
+            out.append(rows or [])
+            rows, head = None, None
+    return out
+
+
+def num(cell):
+    m = re.match(r'-?\d+(\.\d+)?', cell.replace(',', ''))
+    return float(m.group()) if m else 0.0
+
+
+def agreement(md, matched, only):
+    """Matched / (matched + only one tool), over every rule row of the
+    parity table (the one with a `matched` column)."""
+    for rows in tables(md):
+        if rows and matched in rows[0]:
+            m = sum(num(r[matched]) for r in rows)
+            o = sum(num(r[c]) for r in rows for c in only)
+            return {'matched': int(m), 'differ': int(o),
+                    'pct': round(100 * m / (m + o), 2) if m + o else None}
+    return None
+
+
+def side(out, other, other_key, generated=('subflow-cycles',)):
+    projects = []
+    for line in read(os.path.join(out, 'corpus.tsv')).splitlines():
+        name, repo, sha = (line.split('\t') + ['', ''])[:3]
+        hf = os.path.join(out, f'{name}.hyperfine.json')
+        if not os.path.exists(hf):
+            continue
+        with open(hf, encoding='utf-8') as f:
+            res = {r.get('name') or r.get('command'): timing(r) for r in json.load(f)['results']}
+        a, o = res.get('aplint'), res.get(other)
+        projects.append({
+            'name': name, 'repo': repo, 'sha': sha, 'generated': name in generated,
+            'aplint': a, other_key: o,
+            'speedup': round(o[0] / a[0], 2) if a and o and a[0] else None,
+            'aplint_rss': rss(os.path.join(out, f'{name}.aplint.rss')),
+            f'{other_key}_rss': rss(os.path.join(out, f'{name}.{"pmd" if other == "pmd" else "fs"}.rss')),
+        })
+    real = [p['speedup'] for p in projects if p['speedup'] and not p['generated']]
+    geo = round(math.exp(sum(map(math.log, real)) / len(real)), 2) if real else None
+    return {'projects': projects, 'speedup_geomean': geo,
+            'summary': read(os.path.join(out, 'summary.md'))}
+
+
+def main():
+    pmd_out, flows_out, results, run_url = sys.argv[1:5]
+    version = read(os.path.join(pmd_out, 'aplint-version.txt')).split()[-1]
+    now = datetime.datetime.now(datetime.timezone.utc)
+    pmd = side(pmd_out, 'pmd', 'pmd')
+    pmd['agreement'] = agreement(pmd['summary'], 'Matched', ['Only PMD', 'Only aplint'])
+    flows = side(flows_out, 'flow-scanner', 'flow_scanner')
+    flows['agreement'] = agreement(flows['summary'], 'Both', ['Only Flow Scanner', 'Only aplint'])
+    result = {
+        'date': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'aplint': version,
+        'pmd_version': read(os.path.join(pmd_out, 'pmd-version.txt')),
+        'engine_version': read(os.path.join(flows_out, 'engine-version.txt')),
+        'python': read(os.path.join(flows_out, 'python-version.txt')),
+        'runner': os.environ.get('RUNNER_LABEL') or f'{platform.system()} {platform.machine()}',
+        'run_url': run_url,
+        'pmd': pmd,
+        'flows': flows,
+    }
+    os.makedirs(results, exist_ok=True)
+    name = f'{now:%Y-%m-%d}-v{version}.json'
+    with open(os.path.join(results, name), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(result, f, indent=1)
+        f.write('\n')
+    index_path = os.path.join(results, 'index.json')
+    try:
+        with open(index_path, encoding='utf-8') as f:
+            index = json.load(f)
+    except OSError:
+        index = []
+    # A second run on the same day and version replaces the first.
+    index = [e for e in index if e['file'] != name] + [{
+        'file': name, 'date': result['date'], 'aplint': version,
+        'pmd_version': result['pmd_version'], 'engine_version': result['engine_version'],
+        'pmd_speedup': pmd['speedup_geomean'], 'flows_speedup': flows['speedup_geomean'],
+        'pmd_agreement': (pmd['agreement'] or {}).get('pct'),
+        'flows_agreement': (flows['agreement'] or {}).get('pct'),
+    }]
+    index.sort(key=lambda e: e['date'])
+    with open(index_path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(index, f, indent=1)
+        f.write('\n')
+    print(name)
+
+
+if __name__ == '__main__':
+    main()
