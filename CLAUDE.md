@@ -33,6 +33,9 @@ Lightning Flow Scanner names as selector aliases (`src/rules/flow/mod.rs`).
   `tests/rules.rs`.
 - `benches/lint.rs`: CPU benches (CodSpeed in CI). `scripts/compare.sh`: speed
   and per-rule parity against PMD on real projects (`compare.yml`).
+- `gh-pages` (orphan branch, no Rust): the benchmarks page at mcarvin8.github.io/aplint, with
+  `tools/collect.py` and `results/`. `.github/workflows/pages.yml` on `main` measures the latest
+  release binary after each release and weekly and commits results there.
 - `cargo run --example dump_ast -- Foo.cls` prints node kinds and field names.
 - Tooling: cargo, rustfmt, clippy, cargo-nextest, cargo-llvm-cov,
   cargo-mutants, cargo-husky (pre-commit: fmt + clippy), release-plz.
