@@ -258,12 +258,12 @@ Part of PMD's time on small projects is JVM startup, so the gap narrows on large
 | aplint, one thread | 0.17 s | 95× |
 | Flow Scanner | 16.1 s | |
 
-Findings are the same apart from the differences listed under [Flow rules](#flow-rules). The rules that follow connectors (`DbInLoop`, `UnreachableElement`) are the costly part: like Flow Scanner's, their crawl keeps each path's history, so its time grows faster than the flow on long connected flows (about 43 ms for a 600-element chain). That doesn't show on real flows.
+Findings are the same apart from the differences listed under [Flow rules](#flow-rules); the `aplint vs Flow Scanner` job in [`compare.yml`](.github/workflows/compare.yml) checks this, and the timing, on every run. The rules that follow connectors (`DbInLoop`, `UnreachableElement`) are the costly part: like Flow Scanner's, their crawl keeps each path's history, so its time grows faster than the flow on long connected flows (about 43 ms for a 600-element chain). That doesn't show on real flows.
 
 ### Continuous checks
 
 - [`bench.yml`](.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
-- [`compare.yml`](.github/workflows/compare.yml): runs aplint (Apex rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3).
+- [`compare.yml`](.github/workflows/compare.yml): runs aplint (Apex rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine).
 
 ## Roadmap
 

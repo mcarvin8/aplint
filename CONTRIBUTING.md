@@ -99,6 +99,9 @@ cargo nextest run --all-features --workspace
   every PR (`bench.yml`).
 - `scripts/compare.sh` compares speed and findings with PMD on real projects
   (`compare.yml`). It needs Java 17+, hyperfine and python3.
+- `scripts/compare-flows.sh` does the same for flow rules against Code
+  Analyzer's Flow Scanner (`compare.yml`, job `flow-scanner`). It needs
+  python3, npm and hyperfine.
 
 CodSpeed fails a PR on a regression of about 10%. In rules that visit many
 nodes:

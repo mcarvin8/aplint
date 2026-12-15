@@ -1,4 +1,4 @@
-name: Compare with PMD
+name: Compare with PMD and Flow Scanner
 
 # Runs aplint and PMD side by side on real open-source Apex code and reports:
 #
@@ -10,6 +10,12 @@ name: Compare with PMD
 #
 # Everything is in scripts/compare.sh, which also runs locally (needs Java 17+,
 # hyperfine, python3 and git). Results go to the job summary and an artifact.
+#
+# The flow-scanner job does the same for aplint's flow rules against Code
+# Analyzer's Flow Scanner (the Python program in the
+# @salesforce/code-analyzer-flow-engine npm package) on the projects in
+# scripts/flow-corpus.txt and generated subflow projects
+# (scripts/compare-flows.sh, scripts/flow_parity.py).
 
 on:
   workflow_dispatch:
@@ -18,6 +24,10 @@ on:
         description: PMD version (e.g. 7.20.0), or "latest"
         type: string
         default: latest
+      engine_version:
+        description: code-analyzer-flow-engine version for the Flow Scanner comparison
+        type: string
+        default: 0.42.0
       runs:
         description: hyperfine runs per tool and corpus
         type: string
@@ -94,5 +104,58 @@ jobs:
         with:
           name: compare-pmd
           path: ${{ runner.temp }}/compare-out/
+          retention-days: 30
+          if-no-files-found: warn
+
+  flow-scanner:
+    name: aplint vs Flow Scanner
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - name: Setup Python (for Flow Scanner)
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install hyperfine
+        uses: taiki-e/install-action@v2
+        with:
+          tool: hyperfine
+
+      - name: Build aplint
+        run: cargo build --release --locked
+
+      - name: Compare
+        env:
+          ENGINE_VERSION: ${{ inputs.engine_version || '0.42.0' }}
+          RUNS: ${{ inputs.runs || '5' }}
+          PYTHON: python
+          OUT: ${{ runner.temp }}/compare-flows-out
+          WORK: ${{ runner.temp }}/compare-flows-work
+        run: |
+          scripts/compare-flows.sh
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compare-flow-scanner
+          path: ${{ runner.temp }}/compare-flows-out/
           retention-days: 30
           if-no-files-found: warn
