@@ -84,6 +84,7 @@ dependencies = [
  "globset",
  "ignore",
  "rayon",
+ "regex",
  "roxmltree",
  "serde",
  "serde_json",
