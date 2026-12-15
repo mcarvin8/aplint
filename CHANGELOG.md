@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1](https://github.com/mcarvin8/aplint/compare/v0.6.0...v0.6.1) - 2026-12-15
+
+### ⛰️ Features
+
+
+- *(flow)* Follow subflows in the dataflow rules ([#29](https://github.com/mcarvin8/aplint/pull/29)) - ([bc8e8af](https://github.com/mcarvin8/aplint/commit/bc8e8af77da171a37cf9bfb2373b0eaa363ff126))
+- *(flow)* Add PreventPassingUserData and SameRecordUpdate rules ([#27](https://github.com/mcarvin8/aplint/pull/27)) - ([cc96681](https://github.com/mcarvin8/aplint/commit/cc966818fcf3da4140bb502ee839176ebcabdd1b))
+
+
 ## [0.6.0](https://github.com/mcarvin8/aplint/compare/v0.5.0...v0.6.0) - 2026-12-15
 
 ### ⛰️ Features
