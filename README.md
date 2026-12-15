@@ -304,6 +304,8 @@ Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in
 
 ## Performance and parity
 
+The latest release, measured against the latest PMD and Code Analyzer's Flow Scanner after every release and weekly, with the history of every run: **<https://mcarvin8.github.io/aplint/>**. The tables below are a snapshot from earlier versions.
+
 ### Apex: aplint vs PMD
 
 From the [`compare.yml`](.github/workflows/compare.yml) run on `main` (aplint 0.3.0, PMD 7.30.0 limited to the rules aplint implements, GitHub-hosted `ubuntu-latest` runner, wall time from hyperfine):
@@ -337,6 +339,7 @@ Findings are the same apart from the differences listed under [Flow rules](#flow
 
 ### Continuous checks
 
+- [`pages.yml`](.github/workflows/pages.yml): runs the comparisons below with the latest release's Linux binary (not a build of `main`), the latest PMD and the latest Flow Scanner, after each release and weekly, and adds the result to the [benchmarks page](https://mcarvin8.github.io/aplint/) (the `gh-pages` branch).
 - [`bench.yml`](.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
 - [`compare.yml`](.github/workflows/compare.yml): runs aplint (Apex rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine).
 

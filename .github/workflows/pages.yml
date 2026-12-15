@@ -1,0 +1,185 @@
+name: Benchmarks page
+
+# Measures the latest published release (its Linux binary, not a build of
+# main) against the latest PMD and the latest Code Analyzer Flow Scanner, and
+# publishes the result to https://mcarvin8.github.io/aplint/ (the gh-pages
+# branch, which holds the page, tools/collect.py and every past result).
+#
+# Runs after each release's binaries are uploaded (CD), weekly to catch new
+# PMD and Flow Scanner releases, and by hand. compare.yml stays the check on
+# pull requests and main; this job only reports on released versions.
+#
+# The comparison scripts come from the release tag, so they match the binary.
+# A failed run publishes nothing and the page keeps the last good result.
+
+on:
+  workflow_run:
+    workflows: [CD]
+    types: [completed]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to measure (default the latest release)
+        type: string
+        default: ''
+      runs:
+        description: hyperfine runs per tool and corpus
+        type: string
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-page
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Resolve versions
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      engine: ${{ steps.v.outputs.engine }}
+    steps:
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [ -n "$TAG" ] || TAG=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "engine=$(npm view @salesforce/code-analyzer-flow-engine version)" >> "$GITHUB_OUTPUT"
+
+  pmd:
+    name: aplint vs PMD
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Setup Java (for PMD)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install hyperfine
+        uses: taiki-e/install-action@v2
+        with:
+          tool: hyperfine
+
+      - name: Download aplint release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: &download |
+          asset="aplint-$TAG-x86_64-unknown-linux-gnu"
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$asset.tar.gz" -p "$asset.sha256"
+          sha256sum -c "$asset.sha256"
+          tar -xzf "$asset.tar.gz"
+          ./aplint --version
+
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APLINT: ${{ runner.temp }}/bin/aplint
+          PMD_VERSION: latest
+          RUNS: ${{ inputs.runs || '5' }}
+          OUT: ${{ runner.temp }}/compare-out
+          WORK: ${{ runner.temp }}/compare-work
+        run: scripts/compare.sh
+
+      - name: Upload results
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages-pmd
+          path: ${{ runner.temp }}/compare-out/
+          retention-days: 30
+
+  flows:
+    name: aplint vs Flow Scanner
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Setup Python (for Flow Scanner)
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - name: Install hyperfine
+        uses: taiki-e/install-action@v2
+        with:
+          tool: hyperfine
+
+      - name: Download aplint release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: *download
+
+      - name: Compare
+        env:
+          APLINT: ${{ runner.temp }}/bin/aplint
+          ENGINE_VERSION: ${{ needs.release.outputs.engine }}
+          RUNS: ${{ inputs.runs || '5' }}
+          PYTHON: python
+          OUT: ${{ runner.temp }}/compare-flows-out
+          WORK: ${{ runner.temp }}/compare-flows-work
+        run: scripts/compare-flows.sh
+
+      - name: Upload results
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages-flows
+          path: ${{ runner.temp }}/compare-flows-out/
+          retention-days: 30
+
+  publish:
+    name: Publish to gh-pages
+    needs: [pmd, flows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout gh-pages
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+
+      - name: Download results
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/results
+
+      - name: Add result
+        env:
+          RUNNER_LABEL: GitHub-hosted ubuntu-latest (x86_64)
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 tools/collect.py "$RUNNER_TEMP/results/pages-pmd" "$RUNNER_TEMP/results/pages-flows" \
+            results "$RUN_URL"
+
+      - name: Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results
+          git commit -m "chore: benchmark results for $(jq -r '.[-1].aplint' results/index.json)"
+          git push
