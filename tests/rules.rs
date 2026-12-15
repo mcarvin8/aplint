@@ -39,6 +39,15 @@ fn rule_fixtures() {
         .map(|e| e.path())
         .collect();
     entries.sort();
+    // Every fixture flow, for rules that follow subflows across files.
+    let flows: Vec<(String, String)> = entries
+        .iter()
+        .filter(|p| p.to_str().is_some_and(aplint::flow::is_flow_path))
+        .map(|p| {
+            let name = p.file_name().unwrap().to_str().unwrap().to_string();
+            (name, fs::read_to_string(p).unwrap())
+        })
+        .collect();
     for path in entries {
         let file = path.file_name().unwrap().to_str().unwrap();
         let code = file.split(['_', '.']).next().unwrap();
@@ -51,7 +60,11 @@ fn rule_fixtures() {
         if !want.is_empty() {
             tested.insert(code.to_string());
         }
-        let got: Vec<usize> = Linter::new(vec![*rule])
+        let mut linter = Linter::new(vec![*rule]);
+        if linter.needs_all_flows() {
+            linter.set_flows(&flows);
+        }
+        let got: Vec<usize> = linter
             .lint(file, &src)
             .into_iter()
             .map(|d| d.line)
