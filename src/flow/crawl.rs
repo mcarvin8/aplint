@@ -208,6 +208,8 @@ pub struct Segment<'f> {
     pub traversed: Vec<(Option<&'f str>, &'f str)>,
     jumps: Vec<Jump<'f>>,
     is_multiple_inbound: bool,
+    /// The segment may end the flow (its last element is terminal).
+    pub is_terminal: bool,
 }
 
 /// A flow's control-flow graph.
@@ -317,6 +319,7 @@ impl<'f, 'a> Graph<'f, 'a> {
                 traversed,
                 jumps,
                 is_multiple_inbound,
+                is_terminal: terminal,
             });
         }
     }

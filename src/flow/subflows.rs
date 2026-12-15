@@ -108,13 +108,13 @@ impl Subflows {
     }
 }
 
-fn folder(path: &str) -> &Path {
+pub(super) fn folder(path: &str) -> &Path {
     Path::new(path).parent().unwrap_or(Path::new(""))
 }
 
 /// Flow Scanner's local label: the file name before the extension and any
 /// `-`, lowercased.
-fn label(path: &str) -> Option<String> {
+pub(super) fn label(path: &str) -> Option<String> {
     let file = Path::new(path).file_name()?.to_str()?;
     let name = super::flow_name(file)?;
     Some(name.split('-').next()?.to_lowercase())

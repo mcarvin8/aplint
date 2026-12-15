@@ -31,14 +31,14 @@ pub fn flow_name(file_name: &str) -> Option<&str> {
 pub struct Flow<'a> {
     pub doc: roxmltree::Document<'a>,
     /// Byte offset of each line start, built on the first `position` call.
-    line_starts: std::cell::OnceCell<Vec<usize>>,
+    line_starts: std::sync::OnceLock<Vec<usize>>,
 }
 
 impl<'a> Flow<'a> {
     pub fn parse(src: &'a str) -> Option<Self> {
         roxmltree::Document::parse(src).ok().map(|doc| Flow {
             doc,
-            line_starts: std::cell::OnceCell::new(),
+            line_starts: std::sync::OnceLock::new(),
         })
     }
 
@@ -137,7 +137,10 @@ pub struct FlowCtx<'f, 'a> {
     /// when the linter was given the workspace's flows.
     pub cycles: &'f [subflows::Cycle],
     graph: std::cell::OnceCell<Option<crawl::Graph<'f, 'a>>>,
-    taint: std::cell::OnceCell<taint::Taint<'f, 'a>>,
+    taint: std::cell::OnceCell<taint::Taint>,
+    /// Dataflow findings across the workspace, when the linter was given
+    /// its flows, and this flow's path in it.
+    pub(crate) dataflow: Option<(&'f taint::Dataflow, &'f str)>,
 }
 
 impl<'f, 'a> FlowCtx<'f, 'a> {
@@ -150,6 +153,7 @@ impl<'f, 'a> FlowCtx<'f, 'a> {
             cycles: &[],
             graph: std::cell::OnceCell::new(),
             taint: std::cell::OnceCell::new(),
+            dataflow: None,
         }
     }
 
@@ -162,12 +166,34 @@ impl<'f, 'a> FlowCtx<'f, 'a> {
     }
 
     /// The dataflow findings shared by the rules built on them, computed on
-    /// first use.
-    pub fn taint(&self) -> &taint::Taint<'f, 'a> {
-        self.taint.get_or_init(|| match self.graph() {
-            Some(g) => taint::analyze(self.flow, g),
-            None => taint::Taint::default(),
+    /// first use. With the workspace's flows, a flow that calls subflows has
+    /// the findings of its scan as the root (following them), and every flow
+    /// gets those found in it by the scans of the flows that call it.
+    pub fn taint(&self) -> &taint::Taint {
+        self.taint.get_or_init(|| {
+            let (rooted, found) = match self.dataflow {
+                Some((d, path)) => (d.rooted(path), d.findings(path)),
+                None => (false, None),
+            };
+            let mut t = match self.graph() {
+                Some(g) if !rooted => taint::analyze(self.flow, g),
+                _ => taint::Taint::default(),
+            };
+            if let Some(f) = found {
+                t.merge(f);
+            }
+            t
         })
+    }
+
+    /// Report a finding for the current rule at a line and column.
+    pub fn report_at(&mut self, line: usize, column: usize, message: impl Into<String>) {
+        self.findings.push(FlowFinding {
+            line,
+            column,
+            meta: self.rule,
+            message: message.into(),
+        });
     }
 
     /// Report a finding for the current rule at element `n`.

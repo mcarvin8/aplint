@@ -47,6 +47,8 @@ pub struct Linter<'r> {
     dispatch: Vec<Vec<usize>>,
     /// Subflow cycles across the linted flows, for `CyclicSubflow`.
     subflows: Option<flow::subflows::Subflows>,
+    /// Dataflow through subflows, for the dataflow rules.
+    dataflow: Option<flow::taint::Dataflow>,
 }
 
 impl<'r> Linter<'r> {
@@ -81,6 +83,7 @@ impl<'r> Linter<'r> {
             options,
             dispatch,
             subflows: None,
+            dataflow: None,
         }
     }
 
@@ -91,14 +94,22 @@ impl<'r> Linter<'r> {
     /// True if a selected rule needs every flow read up front (see
     /// [`Linter::set_flows`]).
     pub fn needs_all_flows(&self) -> bool {
-        self.rules.iter().any(|r| r.meta().code == "AL701")
+        self.rules
+            .iter()
+            .any(|r| matches!(r.meta().code, "AL701" | "AL708" | "AL709" | "AL710"))
     }
 
     /// Give the linter every flow in the workspace (`(path, source)` pairs,
     /// with the paths later passed to [`Linter::lint`]), so `CyclicSubflow`
-    /// can follow subflow calls across files.
+    /// and the dataflow rules can follow subflow calls across files.
     pub fn set_flows(&mut self, flows: &[(String, String)]) {
-        self.subflows = Some(flow::subflows::Subflows::build(flows));
+        let has = |codes: &[&str]| self.rules.iter().any(|r| codes.contains(&r.meta().code));
+        if has(&["AL701"]) {
+            self.subflows = Some(flow::subflows::Subflows::build(flows));
+        }
+        if has(&["AL708", "AL709", "AL710"]) {
+            self.dataflow = Some(flow::taint::Dataflow::build(flows));
+        }
     }
 
     /// True if any selected rule checks flows.
@@ -169,6 +180,9 @@ impl Linter<'_> {
         let mut ctx = flow::FlowCtx::new(&parsed, &self.options, self.rules[0].meta());
         if let Some(s) = &self.subflows {
             ctx.cycles = s.cycles(path);
+        }
+        if let Some(d) = &self.dataflow {
+            ctx.dataflow = Some((d, path));
         }
         for rule in self.rules.iter().filter(|r| r.meta().is_flow()) {
             ctx.rule = rule.meta();
