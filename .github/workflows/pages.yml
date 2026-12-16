@@ -1,7 +1,7 @@
 name: Benchmarks page
 
 # Measures the latest published release (its Linux binary, not a build of
-# main) against the latest PMD and the latest Code Analyzer Flow Scanner, and
+# main) against the latest PMD and the latest Code Analyzer Flow Scanner and Regex engines, and
 # publishes the result to https://mcarvin8.github.io/aplint/ (the gh-pages
 # branch, which holds the page, tools/collect.py and every past result).
 #
@@ -151,9 +151,54 @@ jobs:
           path: ${{ runner.temp }}/compare-flows-out/
           retention-days: 30
 
+  regex:
+    name: aplint vs Salesforce Regex
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Download aplint release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: *download
+
+      - name: Compare
+        if: hashFiles('scripts/benchmark-regex.cjs') != ''
+        env:
+          REGEX_VERSION: latest
+          APLINT: ${{ runner.temp }}/bin/aplint
+          RUNS: ${{ inputs.runs || '5' }}
+          OUT: ${{ runner.temp }}/compare-regex-out
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ripgrep time
+          npm install --prefix target/regex-ref --ignore-scripts "@salesforce/code-analyzer-regex-engine@$REGEX_VERSION"
+          node scripts/benchmark-regex.cjs
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: hashFiles('scripts/benchmark-regex.cjs') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages-regex
+          path: ${{ runner.temp }}/compare-regex-out/
+          retention-days: 30
+          if-no-files-found: error
+
   publish:
     name: Publish to gh-pages
-    needs: [pmd, flows]
+    needs: [pmd, flows, regex]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -173,6 +218,12 @@ jobs:
           RUNNER_LABEL: GitHub-hosted ubuntu-latest (x86_64)
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          # Render the Regex report after Flow using the current site's Markdown renderer.
+          regex="$RUNNER_TEMP/results/pages-regex/summary.md"
+          if [ -f "$regex" ]; then
+            printf '\n\n' >> "$RUNNER_TEMP/results/pages-flows/summary.md"
+            cat "$regex" >> "$RUNNER_TEMP/results/pages-flows/summary.md"
+          fi
           python3 tools/collect.py "$RUNNER_TEMP/results/pages-pmd" "$RUNNER_TEMP/results/pages-flows" \
             results "$RUN_URL"
 
