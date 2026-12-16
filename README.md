@@ -11,7 +11,7 @@ An extremely fast Salesforce Apex and Flow linter, written in Rust.
 
 - **No Java, no Python.** A single native binary. No JDK, PMD install, Python or Code Analyzer setup.
 - **Fast.** Parses with [tree-sitter-sfapex](https://github.com/aheber/tree-sitter-sfapex), shares a tree walk across rules, and lints files in parallel. It is many times faster than PMD and Code Analyzer's Flow Scanner on real projects; the [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) measures each release against the latest version of both.
-- **PMD-compatible.** Every rule has the same name as the PMD Apex rule it mirrors, and PMD's `@SuppressWarnings('PMD.<Rule>')` and `// NOPMD` suppressions work unchanged. The [Compare with PMD](.github/workflows/compare.yml) workflow measures speed and per-rule parity against PMD on real projects.
+- **PMD-compatible.** Each PMD-compatible Apex rule has the same name as the PMD Apex rule it mirrors, and PMD's `@SuppressWarnings('PMD.<Rule>')` and `// NOPMD` suppressions work unchanged. The [Compare with PMD](.github/workflows/compare.yml) workflow measures speed and per-rule parity against PMD on real projects.
 - **Flows too.** Every rule of [Code Analyzer's Flow Scanner](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html), by the same names and without its Python runtime, including its dataflow rules, followed across subflows. [Lightning Flow Scanner](https://github.com/Flow-Scanner/lightning-flow-scanner) rule names select the matching rule.
 
 ## Installation
@@ -25,7 +25,9 @@ Prebuilt binaries for macOS, Linux and Windows are attached to each [GitHub rele
 ## Usage
 
 ```sh
-aplint check force-app                 # lint all .cls / .trigger / .flow-meta.xml files (respects .gitignore)
+aplint check force-app                 # run all rules, including text checks (respects .gitignore)
+aplint check force-app --select regex  # only Code Analyzer Regex rules
+aplint check force-app --ignore regex  # only Apex and Flow engines
 aplint check . --select flow           # only flow rules
 aplint check . --select security       # a category
 aplint check . --select AL5,AL401      # a code prefix and a single rule
@@ -75,7 +77,7 @@ steps:
       category: aplint
 ```
 
-Run aplint from the repository root so file paths in the SARIF log are relative to it. Each rule links to PMD's documentation for the rule (flow rules to Code Analyzer's).
+Run aplint from the repository root so file paths in the SARIF log are relative to it. Each rule links to PMD's documentation for the rule (Flow and Regex rules link to Code Analyzer).
 
 ### Configuration
 
@@ -182,7 +184,7 @@ System.debug('x'); // NOPMD
 
 ## Rules
 
-Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security, `AL8xx` documentation. `AL7xx` are [flow rules](#flow-rules). The [rules page](https://mcarvin8.github.io/aplint/rules/) lists them with search and each rule's agreement with PMD or Flow Scanner. Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
+Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security, `AL8xx` documentation. `AL7xx` are [flow rules](#flow-rules) and `AL9xx` are [Regex rules](#regex-rules). The [rules page](https://mcarvin8.github.io/aplint/rules/) lists them with search and each rule's agreement with PMD or Flow Scanner. Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
 
 | Code | Rule (= PMD rule) | Category | Severity |
 |------|-------------------|----------|----------|
@@ -334,6 +336,31 @@ On the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and 560 
 
 Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in `aplint.toml`.
 
+### Regex rules
+
+All six built-in [Salesforce Code Analyzer Regex rules](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html) run in Rust. Select them with `--select regex`, `--select AL9`, or their individual names. They check source text, including comments and string literals.
+
+| Code | Rule | Files | Severity |
+|------|------|-------|----------|
+| AL901 | NoTrailingWhitespace | Apex | info |
+| AL902 | NoMixedIndentation | Apex | warning |
+| AL903 | AvoidTermsWithImplicitBias | All text | info |
+| AL904 | AvoidOldSalesforceApiVersions | XML | error |
+| AL905 | AvoidGetHeapSizeInLoop | Apex | error |
+| AL906 | MinVersionForAbstractVirtualClassesWithPrivateMethod | Apex with companion metadata | error |
+
+With all rules enabled, directory scans now include text files such as Markdown and JavaScript. Use `exclude` for generated or vendored files, or `--ignore AL903` to limit discovery to Apex, flows and XML. The manifest filter still limits findings to the selected classes, triggers and flows.
+
+AL904 flags API versions at or below the Salesforce release from three years ago, using Code Analyzer's seasonal cutoff. It also checks `.flow-meta.xml`. AL906 looks for a private method in a virtual or abstract class and checks the adjacent `-meta.xml` for an API version below 61.0. Missing metadata skips AL906.
+
+To compare rule names and start locations with Code Analyzer locally, install Node.js and ripgrep, then run the following from the repository root. The reference engine is only used by this comparison.
+
+```sh
+cargo build
+npm install --prefix target/regex-ref --ignore-scripts @salesforce/code-analyzer-regex-engine@0.41.0
+node scripts/compare-regex.cjs path/to/project
+```
+
 ## Performance and parity
 
 The comparison script adds the five managed-package namespaces used by NPSP (`npe01`, `npo02`, `npe03`, `npe4`, `npe5`) to the temporary checkout for both tools.
@@ -360,12 +387,31 @@ What explains the numbers:
 - [x] SARIF output for GitHub code scanning
 - [x] Code Analyzer's dataflow flow rules (`SameRecordUpdate`, `PreventPassingUserData...`)
 - [x] Dataflow through subflows
-- [ ] More of Lightning Flow Scanner's flow rules
 - [x] Scope a run to the Apex classes and triggers listed in a `package.xml` manifest (for example one generated by sfdx-git-delta), for PR-focused scans
 - [x] Performance comparison with PMD and Code Analyzer's Flow Scanner in this README, measured in CI
-- [ ] `--fix` for autofixable rules
-- [ ] npm distribution via napi-rs plus a Salesforce CLI plugin wrapper
-- [ ] LSP / VS Code extension
+- [x] All six built-in Salesforce Code Analyzer Regex rules
+
+### Distribution and editor support
+
+- [ ] Publish an npm package with native binaries and a Salesforce CLI plugin wrapper
+- [ ] Add safe autofixes with `--fix` and previews with `--diff`, with explicit opt-in for unsafe fixes
+- [ ] Provide an LSP server and VS Code extension with diagnostics and quick fixes
+
+### Configuration and CI
+
+- [ ] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
+- [ ] Allow per-rule severity overrides
+- [ ] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
+- [ ] Baseline existing findings so CI can fail on new violations
+- [ ] Cache unchanged files and invalidate dependent classes and subflows when their inputs change
+
+### Rule coverage
+
+- [ ] Port the remaining Lightning Flow Scanner rules
+- [ ] Add Salesforce-specific JavaScript and TypeScript checks for Lightning Web Components
+- [ ] Add Salesforce-specific JavaScript checks for Aura components
+- [ ] Check Salesforce metadata and references across components, including permissions, package dependencies and Flow calls to Apex
+- [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively
 
 ## Contributing
 

@@ -54,9 +54,16 @@ impl ApexFile {
     }
 }
 
+/// Whether the path denotes an Apex class or trigger.
+pub fn is_apex_path(p: &std::path::Path) -> bool {
+    p.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cls") || e.eq_ignore_ascii_case("trigger"))
+}
+
 /// A set of rules, prepared for linting many files. Cheap to share across threads.
 pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
+    text: rules::regex::Scanner,
     options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
     dispatch: Vec<Vec<usize>>,
@@ -95,6 +102,7 @@ impl<'r> Linter<'r> {
             }
         }
         Linter {
+            text: rules::regex::Scanner::new(&rules),
             rules,
             options,
             dispatch,
@@ -213,30 +221,36 @@ impl<'r> Linter<'r> {
 
     /// True if any selected rule checks Apex.
     pub fn has_apex_rules(&self) -> bool {
-        self.rules.iter().any(|r| !r.meta().is_flow())
+        self.rules.iter().any(|r| r.meta().is_apex())
     }
 
-    /// Lint one file: a flow (`.flow-meta.xml` or `.flow`) or Apex source.
-    /// `path` labels the diagnostics and tells flows from Apex.
+    /// Whether a selected Regex rule scans this file.
+    pub fn has_text_rules_for(&self, path: &std::path::Path) -> bool {
+        self.text.applies(path)
+    }
+
+    /// Lint Apex, flow metadata or a text file according to its extension.
     pub fn lint(&self, path: &str, src: &str) -> Vec<Diagnostic> {
-        if flow::is_flow_path(path) {
-            return self.lint_flow(path, src);
-        }
-        if !self.has_apex_rules() {
-            return Vec::new();
-        }
-        let Some(tree) = parse(src) else {
-            return Vec::new();
+        let mut out = if flow::is_flow_path(path) {
+            self.lint_flow(path, src)
+        } else if is_apex_path(path.as_ref()) && self.has_apex_rules() {
+            parse(src).map_or_else(Vec::new, |tree| self.lint_tree(path, src, &tree))
+        } else {
+            Vec::new()
         };
-        self.lint_tree(path, src, &tree)
+        self.text.scan(path, src, &mut out);
+        out
     }
 
     /// Lint the same parsed source used for the project index.
     pub fn lint_parsed(&self, path: &str, file: &ApexFile) -> Vec<Diagnostic> {
-        if !self.has_apex_rules() {
-            return Vec::new();
-        }
-        self.lint_tree(path, &file.src, &file.tree)
+        let mut out = if self.has_apex_rules() {
+            self.lint_tree(path, &file.src, &file.tree)
+        } else {
+            Vec::new()
+        };
+        self.text.scan(path, &file.src, &mut out);
+        out
     }
 
     fn lint_tree(&self, path: &str, src: &str, tree: &Tree) -> Vec<Diagnostic> {

@@ -121,7 +121,9 @@ fn main() -> Result<ExitCode> {
                 .then(|| Manifest::load(&manifest))
                 .transpose()?;
             let start = Instant::now();
-            let mut files = collect_files(&paths, &config);
+            let mut files = collect_matching(&paths, &config, |p| {
+                is_lintable(p) || linter.has_text_rules_for(p)
+            });
             let mut parsed = std::collections::HashMap::new();
             if linter.needs_all_apex() {
                 let mut controllers = Vec::new();
@@ -191,7 +193,11 @@ fn main() -> Result<ExitCode> {
                         linter.lint_parsed(&shown, file)
                     } else {
                         match std::fs::read_to_string(p) {
+                            Ok(src) if src.contains('\0') => return vec![],
                             Ok(src) => linter.lint(&shown, &src),
+                            Err(e) if !is_lintable(p) && e.kind() == io::ErrorKind::InvalidData => {
+                                return vec![];
+                            }
                             Err(e) => {
                                 eprintln!("aplint: cannot read {shown}: {e}");
                                 return vec![];
@@ -352,14 +358,9 @@ fn print_diagnostics(
     Ok(())
 }
 
-/// Apex files under `paths`, skipping the config's `exclude` (which applies to
-/// files named on the command line too).
 /// True for Apex classes and triggers, and flows.
 fn is_lintable(p: &Path) -> bool {
-    matches!(
-        p.extension().and_then(|e| e.to_str()),
-        Some("cls" | "trigger")
-    ) || p.to_str().is_some_and(aplint::flow::is_flow_path)
+    aplint::is_apex_path(p) || p.to_str().is_some_and(aplint::flow::is_flow_path)
 }
 
 fn is_visualforce(p: &Path) -> bool {
@@ -369,14 +370,10 @@ fn is_visualforce(p: &Path) -> bool {
     )
 }
 
-fn collect_files(paths: &[PathBuf], config: &Config) -> Vec<PathBuf> {
-    collect_matching(paths, config, is_lintable)
-}
-
 fn collect_matching(
     paths: &[PathBuf],
     config: &Config,
-    include: fn(&Path) -> bool,
+    include: impl Fn(&Path) -> bool,
 ) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for root in paths {
@@ -421,7 +418,7 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
     let mut dependencies = HashSet::new();
     let mut apex: BTreeSet<_> = files
         .iter()
-        .filter(|p| !p.to_str().is_some_and(aplint::flow::is_flow_path))
+        .filter(|p| aplint::is_apex_path(p))
         .filter_map(|p| std::path::absolute(p).ok())
         .collect();
     let dirs: BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
