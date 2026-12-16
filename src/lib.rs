@@ -12,6 +12,7 @@ pub mod config;
 pub mod diagnostic;
 pub mod flow;
 pub mod manifest;
+mod project;
 pub mod rules;
 pub mod sarif;
 mod suppress;
@@ -39,12 +40,27 @@ pub fn parse(src: &str) -> Option<Tree> {
     PARSER.with(|p| p.borrow_mut().parse(src, None))
 }
 
+/// Owned source and its matching syntax tree, reusable across indexing and linting.
+pub struct ApexFile {
+    src: String,
+    tree: Tree,
+}
+
+impl ApexFile {
+    /// Parse an Apex file once.
+    pub fn new(src: String) -> Option<Self> {
+        let tree = parse(&src)?;
+        Some(Self { src, tree })
+    }
+}
+
 /// A set of rules, prepared for linting many files. Cheap to share across threads.
 pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
     options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
     dispatch: Vec<Vec<usize>>,
+    project: Option<project::Project>,
     /// Subflow cycles across the linted flows, for `CyclicSubflow`.
     subflows: Option<flow::subflows::Subflows>,
     /// Dataflow through subflows, for the dataflow rules.
@@ -82,6 +98,7 @@ impl<'r> Linter<'r> {
             rules,
             options,
             dispatch,
+            project: None,
             subflows: None,
             dataflow: None,
         }
@@ -117,6 +134,83 @@ impl<'r> Linter<'r> {
         self.rules.iter().any(|r| r.meta().is_flow())
     }
 
+    /// Whether a selected rule uses cross-file Apex references.
+    pub fn needs_all_apex(&self) -> bool {
+        self.rules
+            .iter()
+            .any(|r| matches!(r.meta().code, "AL310" | "AL417"))
+    }
+
+    /// Index all Apex sources, including files omitted from diagnostic output.
+    pub fn set_apex<S: AsRef<str> + Send>(
+        &mut self,
+        sources: impl rayon::iter::IntoParallelIterator<Item = S>,
+    ) {
+        use rayon::prelude::*;
+        if !self.needs_all_apex() {
+            return;
+        }
+        self.set_parsed_apex(
+            sources
+                .into_par_iter()
+                .filter_map(|s| ApexFile::new(s.as_ref().to_owned())),
+        );
+    }
+
+    /// Build the index from owned or borrowed syntax trees.
+    pub fn set_parsed_apex<F: std::borrow::Borrow<ApexFile> + Send>(
+        &mut self,
+        files: impl rayon::iter::IntoParallelIterator<Item = F>,
+    ) {
+        use rayon::prelude::*;
+        let methods = self.rules.iter().any(|r| r.meta().code == "AL310");
+        let maps = self.rules.iter().any(|r| r.meta().code == "AL417");
+        if !methods && !maps {
+            return;
+        }
+        let mut project = files
+            .into_par_iter()
+            .fold(project::Project::default, |mut index, file| {
+                let file = file.borrow();
+                let ctx = Ctx::new(&file.src, "", &self.options, self.rules[0].meta());
+                let root = file.tree.root_node();
+                if maps && !methods {
+                    index.hierarchy(root, &ctx);
+                }
+                if methods {
+                    let mut refs = project::References::default();
+                    visit(root, &mut |n| refs.record(n, &ctx, &mut index));
+                }
+                index
+            })
+            .reduce(project::Project::default, project::Project::merge);
+        if methods {
+            project.resolve();
+        }
+        project.finish();
+        self.project = Some(project);
+    }
+
+    /// Resolve namespaced object types against lowercase metadata names from
+    /// the Salesforce packages and lowercase external namespaces declared
+    /// in `plugins.dependencies`. Call after indexing Apex.
+    pub fn set_apex_schema(
+        &mut self,
+        objects: &std::collections::HashSet<String>,
+        dependencies: &std::collections::HashSet<String>,
+    ) {
+        if let Some(project) = self.project.as_mut() {
+            project.resolve_schema(objects, dependencies);
+        }
+    }
+
+    /// Register controllers referenced by Visualforce after indexing Apex.
+    pub fn set_visualforce_controllers(&mut self, names: &[String]) {
+        if let Some(project) = self.project.as_mut() {
+            project.controllers = names.iter().map(|s| project::simple(s)).collect();
+        }
+    }
+
     /// True if any selected rule checks Apex.
     pub fn has_apex_rules(&self) -> bool {
         self.rules.iter().any(|r| !r.meta().is_flow())
@@ -134,16 +228,60 @@ impl<'r> Linter<'r> {
         let Some(tree) = parse(src) else {
             return Vec::new();
         };
+        self.lint_tree(path, src, &tree)
+    }
+
+    /// Lint the same parsed source used for the project index.
+    pub fn lint_parsed(&self, path: &str, file: &ApexFile) -> Vec<Diagnostic> {
+        if !self.has_apex_rules() {
+            return Vec::new();
+        }
+        self.lint_tree(path, &file.src, &file.tree)
+    }
+
+    fn lint_tree(&self, path: &str, src: &str, tree: &Tree) -> Vec<Diagnostic> {
         let mut ctx = Ctx::new(src, path, &self.options, self.rules[0].meta());
+        let mut hierarchy = project::Project::default();
+        ctx.project = self.project.as_ref();
+        let local = self.project.is_none();
+        if local && self.rules.iter().any(|r| r.meta().code == "AL417") {
+            hierarchy.hierarchy(tree.root_node(), &ctx);
+            hierarchy.finish();
+            ctx.project = Some(&hierarchy);
+        }
+        let methods = local && self.rules.iter().any(|r| r.meta().code == "AL310");
+        let mut refs = if methods {
+            project::References::local(tree.root_node())
+        } else {
+            project::References::default()
+        };
+        let mut calls = project::Project::default();
+        let mut pending = Vec::new();
         visit(tree.root_node(), &mut |n| {
+            if methods {
+                refs.record(n, &ctx, &mut calls);
+            }
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
                 for &i in idx {
                     let rule = self.rules[i];
+                    if methods && rule.meta().code == "AL310" {
+                        pending.push((rule, n));
+                        continue;
+                    }
                     ctx.rule = rule.meta();
                     rule.check(n, &mut ctx);
                 }
             }
         });
+        // A later method or sibling class may call an earlier declaration.
+        if methods {
+            calls.resolve();
+        }
+        ctx.project = Some(&calls);
+        for (rule, n) in pending {
+            ctx.rule = rule.meta();
+            rule.check(n, &mut ctx);
+        }
         if ctx.findings.is_empty() {
             return Vec::new();
         }

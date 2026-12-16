@@ -289,3 +289,129 @@ fn rules_exist_in_pmd() {
         );
     }
 }
+
+#[test]
+fn apex_index_and_one_file_agree() {
+    for (code, src) in [
+        ("AL310", include_str!("fixtures/rules/AL310_scope.cls")),
+        ("AL310", include_str!("fixtures/rules/AL310_resolution.cls")),
+        ("AL310", include_str!("fixtures/rules/AL310_dispatch.cls")),
+        ("AL310", include_str!("fixtures/rules/AL310_properties.cls")),
+        ("AL310", include_str!("fixtures/rules/AL310_overloads.cls")),
+        ("AL310", include_str!("fixtures/rules/AL310_tests.cls")),
+        ("AL417", include_str!("fixtures/rules/AL417_inherited.cls")),
+    ] {
+        let mut linter = Linter::new(
+            rules::all()
+                .into_iter()
+                .filter(|r| r.meta().code == code)
+                .collect(),
+        );
+        let lines = |ds: Vec<aplint::diagnostic::Diagnostic>| {
+            ds.into_iter()
+                .map(|d| (d.line, d.message))
+                .collect::<Vec<_>>()
+        };
+        let expected = lines(linter.lint("Example.cls", src));
+        assert!(!expected.is_empty());
+        let file = aplint::ApexFile::new(src.to_owned()).unwrap();
+        linter.set_parsed_apex([&file]);
+        assert_eq!(lines(linter.lint_parsed("Example.cls", &file)), expected);
+        linter.set_apex([src]);
+        assert_eq!(lines(linter.lint("Example.cls", src)), expected);
+    }
+}
+
+#[test]
+fn unused_method_resolves_cross_file_arguments_in_either_order() {
+    let service = "class Service {
+        static void load(Id key) {}
+        static void load(String key) {}
+        static void clear(Set<Id> keys) {}
+        static void clear(Set<String> keys) {}
+        static void ambiguous(Id key) {}
+        static void ambiguous(String key) {}
+    }";
+    let factory = "class Factory {
+        static Id key() { return null; }
+        static String key(Integer x) { return null; }
+        static Id choose(Integer x) { return null; }
+        static String choose(String x) { return null; }
+    }";
+    let client = "class Client {
+        void run(Map<Id, Map<String, Account>> records) {
+            Service.load(Factory.key());
+            Service.clear(records.keySet());
+            Service.ambiguous(Factory.choose(unknown));
+        }
+    }";
+    for sources in [[service, factory, client], [client, factory, service]] {
+        let mut linter = Linter::new(
+            rules::all()
+                .into_iter()
+                .filter(|r| r.meta().code == "AL310")
+                .collect(),
+        );
+        linter.set_apex(sources);
+        let lines: Vec<_> = linter
+            .lint("Service.cls", service)
+            .into_iter()
+            .map(|d| d.line)
+            .collect();
+        assert_eq!(lines, [3, 5]);
+    }
+}
+
+#[test]
+fn unused_method_keeps_nested_test_helpers_separate() {
+    let first = "@IsTest class FirstTest {
+        class Builder {
+            public Builder configure() { return this; }
+            public void save() {}
+        }
+        static Builder create() { return new Builder(); }
+        @IsTest static void testSave() { create().configure().save(); }
+    }";
+    let second = "@IsTest class SecondTest {
+        class Builder {
+            public Builder configure() { return this; }
+            public void save() {}
+        }
+        @IsTest static void testSetupOnly() { new Builder().configure(); }
+    }";
+    let mut linter = Linter::new(
+        rules::all()
+            .into_iter()
+            .filter(|r| r.meta().code == "AL310")
+            .collect(),
+    );
+    linter.set_apex([first, second]);
+    assert!(linter.lint("FirstTest.cls", first).is_empty());
+    let findings = linter.lint("SecondTest.cls", second);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].line, 4);
+}
+
+#[test]
+fn unused_method_distinguishes_standalone_and_indexed_public_apis() {
+    let src = "public class Counter {
+        private Integer count = 0;
+        public Integer increment() { return ++count; }
+    }";
+    let mut linter = Linter::new(
+        rules::all()
+            .into_iter()
+            .filter(|r| r.meta().code == "AL310")
+            .collect(),
+    );
+    assert!(linter.lint("Counter.cls", src).is_empty());
+    linter.set_apex([src]);
+    let findings = linter.lint("Counter.cls", src);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].line, 3);
+    linter.set_apex([
+        src,
+        "class Client { Integer next(Counter c) { return c.increment(); } }",
+    ]);
+    assert!(linter.lint("Counter.cls", src).is_empty());
+}

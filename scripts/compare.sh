@@ -28,6 +28,9 @@ while read -r name repo; do
   dir="$WORK/corpus/$name"
   [ -d "$dir" ] || git clone --quiet --depth 1 "https://github.com/$repo.git" "$dir"
   printf '%s\t%s\t%s\n' "$name" "$repo" "$(git -C "$dir" rev-parse --short HEAD)" >> "$OUT/corpus.tsv"
+  if [ "$repo" = SalesforceFoundation/NPSP ]; then
+    python3 "$ROOT/scripts/configure_npsp.py" "$dir"
+  fi
   NAMES+=("$name")
 done < "$ROOT/scripts/corpus.txt"
 
@@ -65,6 +68,10 @@ have_gnu_time=false
 
 for name in "${NAMES[@]}"; do
   dir="$WORK/corpus/$name"
+  unset PMD_APEX_ROOT_DIRECTORY
+  if [ -f "$dir/sfdx-project.json" ]; then
+    export PMD_APEX_ROOT_DIRECTORY="$(cd "$dir" && pwd)"
+  fi
   echo "== $name"
   # Findings (one untimed run each).
   $(aplint_cmd "$dir") > "$OUT/$name.aplint.json"

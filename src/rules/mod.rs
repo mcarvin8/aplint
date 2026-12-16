@@ -162,6 +162,7 @@ pub struct Ctx<'a, 't> {
     /// The file's path as given to [`crate::Linter::lint`].
     pub path: &'a str,
     pub options: &'a options::Options,
+    pub(crate) project: Option<&'a crate::project::Project>,
     pub(crate) rule: &'static Meta,
     pub(crate) findings: Vec<Finding>,
     /// False if the source never mentions `SuppressWarnings`, so reports can
@@ -183,6 +184,7 @@ impl<'a> Ctx<'a, '_> {
             src,
             path,
             options,
+            project: None,
             rule,
             findings: Vec::new(),
             may_suppress: contains_ci(src, "SuppressWarnings"),

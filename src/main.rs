@@ -4,6 +4,7 @@ use aplint::{
 };
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rayon::prelude::*;
+use std::collections::{BTreeSet, HashSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -121,6 +122,41 @@ fn main() -> Result<ExitCode> {
                 .transpose()?;
             let start = Instant::now();
             let mut files = collect_files(&paths, &config);
+            let mut parsed = std::collections::HashMap::new();
+            if linter.needs_all_apex() {
+                let mut controllers = Vec::new();
+                let ApexSources {
+                    mut sources,
+                    objects,
+                    dependencies,
+                    configured,
+                } = apex_sources(&files, &config)?;
+                if linter.rules().iter().any(|r| r.meta().code == "AL310") {
+                    let attributes = regex::Regex::new(
+                        r#"(?i)\b(?:controller|extensions)\s*=\s*["']([^"']+)["']"#,
+                    )?;
+                    for path in sources.iter().filter(|p| is_visualforce(p)) {
+                        if let Ok(text) = std::fs::read_to_string(path) {
+                            for caps in attributes.captures_iter(&text) {
+                                controllers.extend(caps[1].split(',').map(|s| s.trim().to_owned()));
+                            }
+                        }
+                    }
+                }
+                sources.retain(|p| !is_visualforce(p));
+                parsed = sources
+                    .into_par_iter()
+                    .filter_map(|p| {
+                        let file = aplint::ApexFile::new(std::fs::read_to_string(&p).ok()?)?;
+                        Some((p, file))
+                    })
+                    .collect();
+                linter.set_parsed_apex(parsed.par_iter().map(|(_, file)| file));
+                linter.set_visualforce_controllers(&controllers);
+                if configured {
+                    linter.set_apex_schema(&objects, &dependencies);
+                }
+            }
             if linter.needs_all_flows() {
                 // Before the manifest filter: subflows it leaves out are still called.
                 let flows: Vec<(String, String)> = files
@@ -148,20 +184,25 @@ fn main() -> Result<ExitCode> {
                 .par_iter()
                 .flat_map_iter(|p| {
                     let shown = p.display().to_string();
-                    match std::fs::read_to_string(p) {
-                        Ok(src) => {
-                            let mut diags = linter.lint(&shown, &src);
-                            let ignored = config.ignored_codes(p);
-                            if !ignored.is_empty() {
-                                diags.retain(|d| !ignored.contains(&d.code));
+                    let mut diags = if let Some(file) = std::path::absolute(p)
+                        .ok()
+                        .and_then(|path| parsed.get(&path))
+                    {
+                        linter.lint_parsed(&shown, file)
+                    } else {
+                        match std::fs::read_to_string(p) {
+                            Ok(src) => linter.lint(&shown, &src),
+                            Err(e) => {
+                                eprintln!("aplint: cannot read {shown}: {e}");
+                                return vec![];
                             }
-                            diags
                         }
-                        Err(e) => {
-                            eprintln!("aplint: cannot read {shown}: {e}");
-                            vec![]
-                        }
+                    };
+                    let ignored = config.ignored_codes(p);
+                    if !ignored.is_empty() {
+                        diags.retain(|d| !ignored.contains(&d.code));
                     }
+                    diags
                 })
                 .collect();
             diags.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
@@ -321,7 +362,22 @@ fn is_lintable(p: &Path) -> bool {
     ) || p.to_str().is_some_and(aplint::flow::is_flow_path)
 }
 
+fn is_visualforce(p: &Path) -> bool {
+    matches!(
+        p.extension().and_then(|s| s.to_str()),
+        Some("page" | "component")
+    )
+}
+
 fn collect_files(paths: &[PathBuf], config: &Config) -> Vec<PathBuf> {
+    collect_matching(paths, config, is_lintable)
+}
+
+fn collect_matching(
+    paths: &[PathBuf],
+    config: &Config,
+    include: fn(&Path) -> bool,
+) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for root in paths {
         if root.is_file() {
@@ -337,10 +393,100 @@ fn collect_files(paths: &[PathBuf], config: &Config) -> Vec<PathBuf> {
             .build();
         for entry in walker.flatten() {
             let p = entry.path();
-            if entry.file_type().is_some_and(|t| t.is_file()) && is_lintable(p) {
+            if entry.file_type().is_some_and(|t| t.is_file()) && include(p) {
                 out.push(p.to_path_buf());
             }
         }
     }
     out
+}
+
+struct ApexSources {
+    sources: BTreeSet<PathBuf>,
+    objects: HashSet<String>,
+    dependencies: HashSet<String>,
+    configured: bool,
+}
+
+fn object_name(p: &Path) -> Option<&str> {
+    let file = p.file_name()?.to_str()?;
+    file.strip_suffix(".object-meta.xml")
+        .or_else(|| file.strip_suffix(".object"))
+}
+
+// Keep diagnostic paths separate from the Salesforce package index.
+fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
+    let mut configured = false;
+    let mut objects = HashSet::new();
+    let mut dependencies = HashSet::new();
+    let mut apex: BTreeSet<_> = files
+        .iter()
+        .filter(|p| !p.to_str().is_some_and(aplint::flow::is_flow_path))
+        .filter_map(|p| std::path::absolute(p).ok())
+        .collect();
+    let dirs: BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
+    let roots: BTreeSet<_> = dirs
+        .iter()
+        .filter_map(|p| {
+            p.ancestors()
+                .find(|d| d.join("sfdx-project.json").is_file())
+                .map(Path::to_owned)
+        })
+        .collect();
+    for root in roots {
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("sfdx-project.json"))?)?;
+        if let Some(deps) = json["plugins"]["dependencies"].as_array() {
+            for ns in deps.iter().filter_map(|dep| dep["namespace"].as_str()) {
+                dependencies.insert(ns.trim().to_ascii_lowercase());
+            }
+        }
+        let Some(packages) = json["packageDirectories"].as_array() else {
+            continue;
+        };
+        let paths: Vec<_> = packages
+            .iter()
+            .filter_map(|p| p["path"].as_str())
+            .filter(|dir| {
+                Path::new(dir).components().all(|c| {
+                    matches!(
+                        c,
+                        std::path::Component::Normal(_) | std::path::Component::CurDir
+                    )
+                })
+            })
+            .map(|dir| root.join(dir))
+            .filter(|path| path.is_dir())
+            .collect();
+        if paths.is_empty() {
+            continue;
+        }
+        configured = true;
+        apex.retain(|p| {
+            !p.starts_with(&root) || paths.iter().any(|package| p.starts_with(package))
+        });
+        for path in paths {
+            for p in collect_matching(&[path], config, |p| {
+                object_name(p).is_some()
+                    || is_visualforce(p)
+                    || (is_lintable(p) && !p.to_str().is_some_and(aplint::flow::is_flow_path))
+            }) {
+                if let Some(name) = object_name(&p) {
+                    let name = name.to_ascii_lowercase();
+                    if let Some(ns) = json["namespace"].as_str().filter(|s| !s.is_empty()) {
+                        objects.insert(format!("{}__{}", ns.to_ascii_lowercase(), name));
+                    }
+                    objects.insert(name);
+                } else {
+                    apex.insert(p);
+                }
+            }
+        }
+    }
+    Ok(ApexSources {
+        sources: apex,
+        objects,
+        dependencies,
+        configured,
+    })
 }

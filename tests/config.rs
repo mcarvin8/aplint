@@ -878,3 +878,190 @@ fn cli_cyclic_subflow_follows_other_files() {
     let (found, _) = run(&dir, &dir, &["--manifest", manifest.to_str().unwrap()]);
     assert_eq!(found, "AL701.flow-meta.xml AL701");
 }
+
+#[test]
+fn apex_index_includes_sibling_packages_without_reporting_them() {
+    let dir = project("apex-index", "");
+    std::fs::write(
+        dir.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"src"},{"path":"other"}]}"#,
+    )
+    .unwrap();
+    std::fs::create_dir(dir.join("other")).unwrap();
+    for (name, src) in [
+        ("Key", "public interface Key {}"),
+        (
+            "Base",
+            "public abstract class Base implements Key { public Boolean equals(Object x) { return true; } }",
+        ),
+        (
+            "Caller",
+            "class Caller { Map<Key,String> hidden; void go(){ Service.RUN(); } }",
+        ),
+    ] {
+        std::fs::write(dir.join(format!("other/{name}.cls")), src).unwrap();
+    }
+    std::fs::write(dir.join("src/Service.cls"),"public class Service { Map<KEY,String> keys; public static void run(){} public static void dead(){} }").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(&dir)
+        .args([
+            "check",
+            "src/Service.cls",
+            "--select",
+            "UnusedMethod,AvoidInterfaceAsMapKey",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    let results: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(results.len(), 2, "{results:?}");
+    assert!(
+        results
+            .iter()
+            .all(|d| d["path"].as_str().unwrap().ends_with("Service.cls"))
+    );
+    assert!(results.iter().any(|d| d["code"] == "AL417"));
+    assert!(
+        results
+            .iter()
+            .any(|d| d["code"] == "AL310" && d["message"].as_str().unwrap().contains("dead"))
+    );
+}
+
+#[test]
+fn unused_method_excludes_visualforce_controllers() {
+    let dir = project("visualforce", "");
+    std::fs::write(
+        dir.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"src"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/View.page"),
+        r#"<apex:page controller="Screen" extensions="First, Second"/>"#,
+    )
+    .unwrap();
+    for class in ["Screen", "First", "Second", "Other"] {
+        std::fs::write(
+            dir.join(format!("src/{class}.cls")),
+            format!("class {class} {{ public void unused() {{}} }}"),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        dir.join("src/Caller.cls"),
+        "class Caller { Screen a; First b; Second c; Other d; }",
+    )
+    .unwrap();
+    let (found, _) = run(&dir, &dir, &["--select", "AL310"]);
+    assert_eq!(found, "Other.cls AL310");
+}
+
+#[test]
+fn unused_method_keeps_findings_when_an_external_call_is_unresolved() {
+    let dir = project("unresolved-call", "");
+    std::fs::write(
+        dir.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"src"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/Worker.cls"),
+        "public class Worker {
+            public void run() { ExternalLogger.log(); }
+            public void unused() {}
+        }",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/Caller.cls"),
+        "public class Caller { public void invoke(Worker worker) { worker.run(); } }",
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(&dir)
+        .args([
+            "check",
+            "src/Worker.cls",
+            "--select",
+            "AL310",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0]["code"], "AL310");
+    assert_eq!(findings[0]["line"], 3);
+    assert!(
+        findings[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("'unused'")
+    );
+}
+
+#[test]
+fn unused_method_managed_packages() {
+    let dir = project("managed", "");
+    let config = dir.join("sfdx-project.json");
+    let setup = |deps: &str| {
+        std::fs::write(
+            &config,
+            format!(
+                r#"{{"packageDirectories":[{{"path":"src"}}],"plugins":{{"dependencies":{deps}}}}}"#
+            ),
+        )
+        .unwrap()
+    };
+    std::fs::write(
+        dir.join("src/Worker.cls"),
+        r#"
+        class Worker {
+          aa__Thing__c item;
+          public void run() {}
+          public void unused() {}
+          public void takesObject(List<AA__Thing__c> objects) {}
+          public void takesClass(aa.Service svc) {}
+        }
+    "#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/Caller.cls"),
+        "class Caller { void invoke(Worker w) {w.run();} }",
+    )
+    .unwrap();
+    // Incomplete project metadata suppresses AL310 for Worker.
+    setup("[]");
+    assert_eq!(run(&dir, &dir, &["--select", "AL310"]), ("".into(), 0));
+    setup(r#"[{"namespace":"AA"}]"#);
+    let output = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(&dir)
+        .args([
+            "check",
+            "src/Worker.cls",
+            "--select",
+            "UnusedMethod",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    let matches: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(matches.len(), 1, "{matches:?}");
+    assert!(matches[0]["message"].as_str().unwrap().contains("'unused'"));
+    setup("[]");
+    std::fs::write(
+        dir.join("src/aa__Thing__c.object-meta.xml"),
+        "<CustomObject/>",
+    )
+    .unwrap();
+    assert_eq!(
+        run(&dir, &dir, &["--select", "AL310"]).0,
+        "Worker.cls AL310"
+    );
+}

@@ -124,6 +124,10 @@ def main():
     print(f"{read_text(f'{out}/aplint-version.txt')} vs PMD {read_text(f'{out}/pmd-version.txt')}, "
           f"PMD limited to the {len(rules)} rules aplint implements.\n")
 
+    if any(repo == "SalesforceFoundation/NPSP" for repo, _ in shas.values()):
+        print("Both tools use the same NPSP checkout with `npe01`, `npo02`, `npe03`, `npe4` and "
+              "`npe5` declared in `plugins.dependencies`.\n")
+
     print("### Speed\n")
     print("| Project | Files | aplint | PMD | Speedup | aplint max RSS | PMD max RSS |")
     print("|---|---:|---:|---:|---:|---:|---:|")
