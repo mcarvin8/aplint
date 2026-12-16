@@ -44,3 +44,23 @@ class Caller {
         new Child().inherited();
     }
 }
+class Gateway {
+    public void deliver() {}
+    public void stale() {} // expect: AL310
+}
+virtual class Handler {
+    protected Gateway gateway;
+    protected void process(Set<String> fields) {}
+    protected void process(Set<Id> keys) {} // expect: AL310
+}
+class SpecializedHandler extends Handler {
+    public void process(String field) { process(new Set<String>{field}); }
+    public void process(Id key) {} // expect: AL310
+    public void dispatch() { gateway.deliver(); }
+}
+class Driver {
+    void start(SpecializedHandler handler) {
+        handler.process('key');
+        handler.dispatch();
+    }
+}

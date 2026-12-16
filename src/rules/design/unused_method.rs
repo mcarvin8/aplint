@@ -1,4 +1,4 @@
-use crate::project::{arity, simple};
+use crate::project::{arity, inline_accessors, simple};
 use crate::rules::prelude::*;
 
 pub struct UnusedMethod;
@@ -47,6 +47,7 @@ impl Rule for UnusedMethod {
         let calls = project.calls.get(&class);
         let mut cursor = body.walk();
         let mut unused = Vec::new();
+        let mut properties = Vec::new();
         let mut used = project.types.contains(&class) || has_modifier(n, "global", ctx);
         let mut rooted = used;
         let mut external = project.external.contains(&class);
@@ -59,13 +60,25 @@ impl Rule for UnusedMethod {
                 continue;
             }
             if m.kind() == "field_declaration" {
-                rooted |= annotation(m, "TestVisible", ctx).is_some()
+                let exposed = annotation(m, "TestVisible", ctx).is_some()
                     || annotation(m, "AuraEnabled", ctx).is_some();
+                rooted |= exposed;
                 let mut c = m.walk();
                 let accessed = m
                     .named_children(&mut c)
                     .filter_map(|v| name_of(v, ctx))
                     .any(|f| project.fields.contains(&(class.clone(), simple(f))));
+                if !test && !accessed && !exposed {
+                    if let Some((id, list)) = inline_accessors(m) {
+                        if project.check_property(&class, ctx.text(id))
+                            && !suppressed(m, ctx)
+                            && !has_modifier(m, "global", ctx)
+                            && annotation(m, "InvocableVariable", ctx).is_none()
+                        {
+                            properties.push((id, list));
+                        }
+                    }
+                }
                 external |= accessed;
                 used |= accessed;
                 continue;
@@ -138,6 +151,24 @@ impl Rule for UnusedMethod {
             }
         }
         if used || rooted {
+            for (id, list) in properties {
+                let mut c = list.walk();
+                for accessor in list.named_children(&mut c).filter(|a| {
+                    a.k() == "accessor_declaration"
+                        && a.start_position().row == id.start_position().row
+                }) {
+                    let mut cursor = accessor.walk();
+                    let kind = if accessor.children(&mut cursor).any(|t| t.kind() == "set") {
+                        "setter"
+                    } else {
+                        "getter"
+                    };
+                    ctx.report(
+                        accessor,
+                        format!("The {kind} for property '{}' is unused", ctx.text(id)),
+                    );
+                }
+            }
             for (name, public) in unused {
                 if public && !external && !rooted {
                     continue;

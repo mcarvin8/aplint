@@ -295,6 +295,7 @@ fn apex_index_and_one_file_agree() {
     for (code, src) in [
         ("AL310", include_str!("fixtures/rules/AL310_scope.cls")),
         ("AL310", include_str!("fixtures/rules/AL310_dispatch.cls")),
+        ("AL310", include_str!("fixtures/rules/AL310_properties.cls")),
         ("AL310", include_str!("fixtures/rules/AL310_overloads.cls")),
         ("AL310", include_str!("fixtures/rules/AL310_tests.cls")),
         ("AL417", include_str!("fixtures/rules/AL417_inherited.cls")),

@@ -38,6 +38,7 @@ struct Chain {
     test: bool,
     receiver: Option<String>,
     factory: Option<Signature>,
+    implicit_field: bool,
     member: String,
     arity: Option<usize>,
     sig: Signature,
@@ -68,6 +69,7 @@ pub(crate) struct Project {
     incomplete: HashSet<String>,
     pub external: HashSet<String>,
     pub fields: HashSet<(String, String)>,
+    property_uses: HashSet<(String, String)>,
     parents: HashMap<String, Vec<String>>,
     interfaces: HashSet<String>,
     pub risky: HashSet<String>,
@@ -148,6 +150,22 @@ pub fn simple(s: &str) -> String {
         .to_ascii_lowercase()
 }
 
+// PMD associates unused properties with accessors beginning on the
+// same source line. A getter and setter can each produce a finding.
+pub fn inline_accessors(field: Node) -> Option<(Node, Node)> {
+    let list = field.named_child(field.named_child_count().checked_sub(1)? as u32)?;
+    if list.k() != "accessor_list" {
+        return None;
+    }
+    let id = field
+        .child_by_field_name("declarator")?
+        .child_by_field_name("name")?;
+    if list.named_child(0)?.start_position().row != id.start_position().row {
+        return None;
+    }
+    Some((id, list))
+}
+
 pub fn arity(n: Node) -> usize {
     n.child_by_field_name("parameters").map_or(0, |p| {
         let mut c = p.walk();
@@ -155,6 +173,24 @@ pub fn arity(n: Node) -> usize {
             .filter(|x| x.kind() == "formal_parameter")
             .count()
     })
+}
+
+// Walk only the superclass chain. Invalid projects may contain cycles.
+fn bases<'a>(
+    class: &'a str,
+    parents: &'a HashMap<String, Vec<String>>,
+    interfaces: &'a HashSet<String>,
+) -> impl Iterator<Item = &'a str> {
+    let mut seen = HashSet::new();
+    std::iter::successors(Some(class), move |name| {
+        parents
+            .get(*name)?
+            .iter()
+            .find(|p| !interfaces.contains(*p))
+            .map(String::as_str)
+    })
+    .take_while(move |name| seen.insert(*name))
+    .skip(1)
 }
 
 impl Project {
@@ -193,6 +229,14 @@ impl Project {
                 || !top_level_class(n)
                     .and_then(|t| name_of(t, ctx))
                     .is_some_and(|name| self.unresolved.contains(&simple(name))))
+    }
+
+    pub fn check_property(&self, class: &str, id: &str) -> bool {
+        // Data-only types may be populated by deserialization.
+        self.declared
+            .get(class)
+            .is_some_and(|methods| !methods.is_empty())
+            && !self.property_uses.contains(&(class.to_owned(), simple(id)))
     }
 
     pub fn incomplete(&self, class: &str) -> bool {
@@ -399,6 +443,7 @@ impl Project {
         self.external.extend(other.external);
 
         self.fields.extend(other.fields);
+        self.property_uses.extend(other.property_uses);
         self.interfaces.extend(other.interfaces);
         self.risky.extend(other.risky);
         self
@@ -422,9 +467,60 @@ impl Project {
             }
         }
         self.resolve_chains();
+        self.inherited_overloads();
         self.resolve_inheritance();
         self.resolve_bases();
         self.resolve_overloads();
+    }
+
+    // A child can add overloads of an inherited method. An exact base
+    // signature wins over less specific local candidates of the same arity.
+    fn inherited_overloads(&mut self) {
+        if self.parents.is_empty() || self.overloads.is_empty() {
+            return;
+        }
+        for (test, arguments, calls) in [
+            (false, &mut self.arguments, &mut self.calls),
+            (true, &mut self.test_arguments, &mut self.tests),
+        ] {
+            arguments.retain(|key, invocations| {
+                let (class, sig) = key;
+                if !self.parents.contains_key(class) {
+                    return true;
+                }
+                let Some(local) = self.overloads.get(key) else {
+                    return true;
+                };
+                invocations.retain(|call| {
+                    if local.contains(&call.types) || call.types.iter().any(String::is_empty) {
+                        return true;
+                    }
+                    for parent in bases(class, &self.parents, &self.interfaces) {
+                        if !self.declared.get(parent).is_some_and(|d| d.contains(sig)) {
+                            continue;
+                        }
+                        if self
+                            .overloads
+                            .get(&(parent.to_owned(), sig.clone()))
+                            .is_some_and(|params| params.contains(&call.types))
+                        {
+                            self.super_calls
+                                .push((test, class.clone(), sig.clone(), call.clone()));
+                            return false;
+                        }
+                        break;
+                    }
+                    true
+                });
+                if invocations.is_empty() {
+                    if let Some(sigs) = calls.get_mut(class) {
+                        sigs.remove(sig);
+                    }
+                    return false;
+                }
+                true
+            });
+        }
     }
 
     // A super call is statically bound. A concrete override also uses its
@@ -441,17 +537,7 @@ impl Project {
             }
         }
         for (test, class, sig, args) in pending {
-            let mut base = &class;
-            let mut visited = HashSet::new();
-            while visited.insert(base) {
-                let Some(parent) = self
-                    .parents
-                    .get(base)
-                    .and_then(|p| p.iter().find(|p| !self.interfaces.contains(*p)))
-                else {
-                    break;
-                };
-                base = parent;
+            for parent in bases(&class, &self.parents, &self.interfaces) {
                 if !self.declared.get(parent).is_some_and(|d| d.contains(&sig)) {
                     continue;
                 }
@@ -460,8 +546,11 @@ impl Project {
                 } else {
                     &mut self.calls
                 };
-                calls.entry(parent.clone()).or_default().insert(sig.clone());
-                self.external.insert(parent.clone());
+                calls
+                    .entry(parent.to_owned())
+                    .or_default()
+                    .insert(sig.clone());
+                self.external.insert(parent.to_owned());
                 if !args.types.is_empty() {
                     let arguments = if test {
                         &mut self.test_arguments
@@ -469,7 +558,7 @@ impl Project {
                         &mut self.arguments
                     };
                     arguments
-                        .entry((parent.clone(), sig.clone()))
+                        .entry((parent.to_owned(), sig.clone()))
                         .or_default()
                         .insert(args.clone());
                 }
@@ -486,6 +575,7 @@ impl Project {
             test,
             receiver,
             factory,
+            implicit_field,
             member,
             arity,
             sig,
@@ -512,7 +602,14 @@ impl Project {
             let candidates = types.iter().filter(|m| m.arity == arity);
             // An inherited or unresolved member may not have a declaration
             // on the receiver itself. Preserve all plausible targets then.
-            let known = receiver.filter(|r| candidates.clone().any(|m| m.owner == *r));
+            let known = receiver.and_then(|r| {
+                std::iter::once(r)
+                    .chain(bases(r, &self.parents, &self.interfaces))
+                    .find(|ty| candidates.clone().any(|m| m.owner == *ty))
+            });
+            if implicit_field && known.is_none() {
+                continue;
+            }
             for member in candidates {
                 if known.is_some_and(|r| r != member.owner) {
                     continue;
@@ -597,6 +694,22 @@ impl Project {
                     .push(child.clone());
             }
         }
+        // A field accessed on a subclass may be declared on a base class.
+        for (class, field) in &self.fields {
+            if !self.parents.contains_key(class) {
+                continue;
+            }
+            let Some(declarations) = self.returns.get(field) else {
+                continue;
+            };
+            if let Some(base) = bases(class, &self.parents, &self.interfaces).find(|ty| {
+                declarations
+                    .iter()
+                    .any(|m| m.arity.is_none() && m.owner == *ty)
+            }) {
+                self.property_uses.insert((base.to_owned(), field.clone()));
+            }
+        }
         for calls in [&mut self.calls, &mut self.tests] {
             let mut queue: Vec<_> = calls
                 .iter()
@@ -659,6 +772,13 @@ impl Project {
     }
 }
 
+struct Property<'a> {
+    owner: &'a str,
+    class_end: usize,
+    declaration: std::ops::Range<usize>,
+    binding: usize,
+}
+
 // Preorder traversal lets us expire bindings by source range instead of walking
 // ancestors and searching the method body again for each receiver.
 #[derive(Default)]
@@ -666,12 +786,14 @@ pub(crate) struct References<'a> {
     test: bool,
     test_inner: Vec<&'a str>,
     test_method_end: usize,
+    subclass: Option<(usize, String)>,
     method: Option<(usize, &'a str, usize)>,
     enums: Vec<(&'a str, &'a str)>,
     single: bool,
     classes: Vec<(usize, &'a str)>,
     scopes: Vec<(usize, usize)>,
     bindings: Vec<(&'a str, &'a str)>,
+    properties: Vec<Property<'a>>,
 }
 
 impl<'a> References<'a> {
@@ -717,11 +839,41 @@ impl<'a> References<'a> {
         }
     }
 
+    fn property_use(&mut self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
+        let pos = n.start_byte();
+        let id = ctx.text(n);
+        self.properties.retain(|prop| {
+            if pos >= prop.class_end {
+                return false;
+            }
+            if prop.declaration.contains(&pos) || !eq_ci(self.bindings[prop.binding].0, id) {
+                return true;
+            }
+            // A local or parameter shadows the property. Qualified
+            // accesses are resolved separately by reference().
+            if self.bindings[prop.binding + 1..]
+                .iter()
+                .any(|(name, _)| eq_ci(name, id))
+                || n.parent().is_some_and(|parent| {
+                    parent.k() == "field_access" && parent.child_by_field_name("field") == Some(n)
+                })
+            {
+                return true;
+            }
+            index.property_uses.insert((simple(prop.owner), simple(id)));
+            false
+        });
+    }
+
     pub fn record(&mut self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
         let kind = n.k();
+        if kind == "identifier" && self.properties.is_empty() {
+            return;
+        }
         if !matches!(
             kind,
-            "class_declaration"
+            "identifier"
+                | "class_declaration"
                 | "interface_declaration"
                 | "method_declaration"
                 | "constructor_declaration"
@@ -751,6 +903,11 @@ impl<'a> References<'a> {
             self.classes.pop();
         }
         match kind {
+            "identifier" => {
+                if start >= self.test_method_end {
+                    self.property_use(n, ctx, index);
+                }
+            }
             "class_declaration" | "interface_declaration" => {
                 self.enter_type(n, ctx, index);
             }
@@ -827,6 +984,9 @@ impl<'a> References<'a> {
             let Some(class) = name_of(n, ctx).map(|id| self.class_key(id)) else {
                 return;
             };
+            if n.child_by_field_name("superclass").is_some() {
+                self.subclass = Some((n.end_byte(), class.clone()));
+            }
             if self.test {
                 index.test_types.insert(class.clone());
             }
@@ -844,6 +1004,19 @@ impl<'a> References<'a> {
                     "field_declaration" => {
                         let start = self.bindings.len();
                         self.bind(f, ctx);
+                        if !self.test
+                            && start < self.bindings.len()
+                            && inline_accessors(f).is_some()
+                        {
+                            if let Some(&(class_end, owner)) = self.classes.last() {
+                                self.properties.push(Property {
+                                    class_end,
+                                    owner,
+                                    declaration: f.byte_range(),
+                                    binding: start,
+                                });
+                            }
+                        }
                         for (name, ty) in &self.bindings[start..] {
                             index
                                 .returns
@@ -993,6 +1166,27 @@ impl<'a> References<'a> {
                 } else {
                     simple(class)
                 };
+                // An unbound identifier may name a static type or a field
+                // declared by a superclass in a different file.
+                if let Some((_, receiver)) = self.subclass.as_ref().filter(|(end, receiver)| {
+                    !same_owner
+                        && n.start_byte() < *end
+                        && owner.is_some_and(|o| eq_ci(o, receiver))
+                        && object
+                            .is_some_and(|o| o.k() == "identifier" && eq_ci(ctx.text(o), &class))
+                        && !self.bindings.iter().any(|(id, _)| eq_ci(id, &class))
+                }) {
+                    index.chains.push(Chain {
+                        test,
+                        receiver: Some(receiver.clone()),
+                        factory: None,
+                        implicit_field: true,
+                        member: class.clone(),
+                        arity: None,
+                        sig: sig.clone(),
+                        args: self.argument_types(n, ctx),
+                    });
+                }
                 if !same_owner {
                     index.external.insert(class.clone());
                 } else if self.method.is_some_and(|(end, id, size)| {
@@ -1040,6 +1234,7 @@ impl<'a> References<'a> {
                         None => owner,
                     };
                     index.chains.push(Chain {
+                        implicit_field: false,
                         test,
                         receiver: receiver.map(|name| self.class_key(name)),
                         factory: obj
