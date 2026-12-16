@@ -36,18 +36,9 @@ on:
         description: Timed runs per tool and corpus (minimum 2)
         type: string
         default: '5'
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - 'scripts/**'
-      - 'Cargo.lock'
-      - '.github/workflows/compare.yml'
   pull_request:
     paths:
       - 'scripts/**'
-      - '.github/workflows/compare.yml'
 
 permissions:
   contents: read
