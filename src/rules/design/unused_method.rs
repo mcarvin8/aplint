@@ -22,7 +22,10 @@ impl Rule for UnusedMethod {
         ) else {
             return;
         };
-        if suppressed(n, ctx) {
+        if !project.can_check(&class, n, ctx)
+            || suppressed(n, ctx)
+            || (n.k() == "interface_declaration" && has_modifier(n, "global", ctx))
+        {
             return;
         }
         let controller = !project.controllers.is_empty()
@@ -66,10 +69,19 @@ impl Rule for UnusedMethod {
             let Some(name) = m.child_by_field_name("name") else {
                 continue;
             };
+            if m.child_by_field_name("body").is_none()
+                && has_modifier(m, "abstract", ctx)
+                && !["public", "protected", "global"]
+                    .iter()
+                    .any(|kw| has_modifier(m, kw, ctx))
+            {
+                return;
+            }
             let sig = (simple(ctx.text(name)), arity(m));
             if (calls.is_some_and(|set| set.contains(&sig))
                 && project.matches_overload(&class, &sig, m, ctx))
                 || (test && tests.is_some_and(|set| set.contains(&sig)))
+                || project.external_parameter(m, ctx)
             {
                 used = true;
                 continue;
@@ -99,7 +111,7 @@ impl Rule for UnusedMethod {
                             || unused_suppression(text);
                     } else if eq_ci(text, "public") {
                         public = true;
-                        skip |= project.platform_method(&class, &sig.0);
+                        skip |= project.incomplete(&class);
                     } else if eq_ci(text, "protected") {
                         public = true;
                     } else {

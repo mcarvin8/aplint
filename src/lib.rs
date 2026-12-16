@@ -191,6 +191,19 @@ impl<'r> Linter<'r> {
         self.project = Some(project);
     }
 
+    /// Resolve namespaced object types against lowercase metadata names from
+    /// the Salesforce packages and lowercase external namespaces declared
+    /// in `plugins.dependencies`. Call after indexing Apex.
+    pub fn set_apex_schema(
+        &mut self,
+        objects: &std::collections::HashSet<String>,
+        dependencies: &std::collections::HashSet<String>,
+    ) {
+        if let Some(project) = self.project.as_mut() {
+            project.resolve_schema(objects, dependencies);
+        }
+    }
+
     /// Register controllers referenced by Visualforce after indexing Apex.
     pub fn set_visualforce_controllers(&mut self, names: &[String]) {
         if let Some(project) = self.project.as_mut() {

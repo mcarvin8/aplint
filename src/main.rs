@@ -4,6 +4,7 @@ use aplint::{
 };
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rayon::prelude::*;
+use std::collections::{BTreeSet, HashSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -124,7 +125,12 @@ fn main() -> Result<ExitCode> {
             let mut parsed = std::collections::HashMap::new();
             if linter.needs_all_apex() {
                 let mut controllers = Vec::new();
-                let mut sources = apex_sources(&files, &config)?;
+                let ApexSources {
+                    mut sources,
+                    objects,
+                    dependencies,
+                    configured,
+                } = apex_sources(&files, &config)?;
                 if linter.rules().iter().any(|r| r.meta().code == "AL310") {
                     let attributes = regex::Regex::new(
                         r#"(?i)\b(?:controller|extensions)\s*=\s*["']([^"']+)["']"#,
@@ -147,6 +153,9 @@ fn main() -> Result<ExitCode> {
                     .collect();
                 linter.set_parsed_apex(parsed.par_iter().map(|(_, file)| file));
                 linter.set_visualforce_controllers(&controllers);
+                if configured {
+                    linter.set_apex_schema(&objects, &dependencies);
+                }
             }
             if linter.needs_all_flows() {
                 // Before the manifest filter: subflows it leaves out are still called.
@@ -392,15 +401,31 @@ fn collect_matching(
     out
 }
 
-/// Expand the analysis scope without changing which files receive diagnostics.
-fn apex_sources(files: &[PathBuf], config: &Config) -> Result<std::collections::BTreeSet<PathBuf>> {
-    let mut apex: std::collections::BTreeSet<_> = files
+struct ApexSources {
+    sources: BTreeSet<PathBuf>,
+    objects: HashSet<String>,
+    dependencies: HashSet<String>,
+    configured: bool,
+}
+
+fn object_name(p: &Path) -> Option<&str> {
+    let file = p.file_name()?.to_str()?;
+    file.strip_suffix(".object-meta.xml")
+        .or_else(|| file.strip_suffix(".object"))
+}
+
+// Keep diagnostic paths separate from the Salesforce package index.
+fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
+    let mut configured = false;
+    let mut objects = HashSet::new();
+    let mut dependencies = HashSet::new();
+    let mut apex: BTreeSet<_> = files
         .iter()
         .filter(|p| !p.to_str().is_some_and(aplint::flow::is_flow_path))
         .filter_map(|p| std::path::absolute(p).ok())
         .collect();
-    let dirs: std::collections::BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
-    let roots: std::collections::BTreeSet<_> = dirs
+    let dirs: BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
+    let roots: BTreeSet<_> = dirs
         .iter()
         .filter_map(|p| {
             p.ancestors()
@@ -411,26 +436,57 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<std::collections::
     for root in roots {
         let json: serde_json::Value =
             serde_json::from_slice(&std::fs::read(root.join("sfdx-project.json"))?)?;
-        if let Some(packages) = json["packageDirectories"].as_array() {
-            for dir in packages.iter().filter_map(|p| p["path"].as_str()) {
-                if Path::new(dir).components().any(|c| {
-                    !matches!(
+        if let Some(deps) = json["plugins"]["dependencies"].as_array() {
+            for ns in deps.iter().filter_map(|dep| dep["namespace"].as_str()) {
+                dependencies.insert(ns.trim().to_ascii_lowercase());
+            }
+        }
+        let Some(packages) = json["packageDirectories"].as_array() else {
+            continue;
+        };
+        let paths: Vec<_> = packages
+            .iter()
+            .filter_map(|p| p["path"].as_str())
+            .filter(|dir| {
+                Path::new(dir).components().all(|c| {
+                    matches!(
                         c,
                         std::path::Component::Normal(_) | std::path::Component::CurDir
                     )
-                }) {
-                    continue;
-                }
-                let path = root.join(dir);
-                if path.is_dir() {
-                    apex.extend(collect_matching(&[path], config, |p| {
-                        is_visualforce(p)
-                            || (is_lintable(p)
-                                && !p.to_str().is_some_and(aplint::flow::is_flow_path))
-                    }));
+                })
+            })
+            .map(|dir| root.join(dir))
+            .filter(|path| path.is_dir())
+            .collect();
+        if paths.is_empty() {
+            continue;
+        }
+        configured = true;
+        apex.retain(|p| {
+            !p.starts_with(&root) || paths.iter().any(|package| p.starts_with(package))
+        });
+        for path in paths {
+            for p in collect_matching(&[path], config, |p| {
+                object_name(p).is_some()
+                    || is_visualforce(p)
+                    || (is_lintable(p) && !p.to_str().is_some_and(aplint::flow::is_flow_path))
+            }) {
+                if let Some(name) = object_name(&p) {
+                    let name = name.to_ascii_lowercase();
+                    if let Some(ns) = json["namespace"].as_str().filter(|s| !s.is_empty()) {
+                        objects.insert(format!("{}__{}", ns.to_ascii_lowercase(), name));
+                    }
+                    objects.insert(name);
+                } else {
+                    apex.insert(p);
                 }
             }
         }
     }
-    Ok(apex)
+    Ok(ApexSources {
+        sources: apex,
+        objects,
+        dependencies,
+        configured,
+    })
 }

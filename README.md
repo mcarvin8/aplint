@@ -259,6 +259,19 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 
 For `UnusedMethod` and `AvoidInterfaceAsMapKey`, aplint looks up the nearest `sfdx-project.json` for each Apex input and indexes Apex files in its `packageDirectories`. No environment variable or Apex Language Server is required. Even when checking one file or using `--manifest`, sibling packages supply references without adding diagnostics outside the requested scope. Without a project file, pass all related sources together. Library callers can use `Linter::set_apex` before linting individual files.
 
+If your project references managed packages whose source is unavailable, declare their namespaces in `sfdx-project.json`. For example, a dependency with namespace `aa` can supply `aa__Thing__c` or `aa.Service`.
+
+```json
+{
+  "packageDirectories": [{ "path": "force-app", "default": true }],
+  "plugins": {
+    "dependencies": [{ "namespace": "aa" }]
+  }
+}
+```
+
+With Salesforce package directories configured, `UnusedMethod` checks the indexed packages. It skips a class if it references a namespaced custom object type that has neither local metadata nor a declared dependency. Methods taking an external package type as a parameter are treated as used, including collection parameters. Other rules still check the requested files.
+
 Known differences from PMD:
 
 - `UnusedMethod` distinguishes test calls from production calls and follows inheritance, interface implementations and chained calls. It uses known argument types to distinguish overloads and keeps tied candidates. A test-only reference does not count as production use. The CLI skips member checks on controllers and extensions referenced by Visualforce pages and components in Salesforce packages. Like PMD, it can flag an unused constructor parameter on the declaration line. Type names, overload resolution, dynamic references, incomplete dependencies and class-level usage are approximate. Review findings before removing methods.
@@ -314,6 +327,8 @@ On the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and 560 
 Comment suppressions don't apply to flows; use `ignore` or `per-file-ignores` in `aplint.toml`.
 
 ## Performance and parity
+
+The comparison script adds the five managed-package namespaces used by NPSP (`npe01`, `npo02`, `npe03`, `npe4`, `npe5`) to the temporary checkout for both tools.
 
 The [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) runs the latest release against the latest PMD (limited to the rules aplint implements) and the latest Code Analyzer Flow Scanner after each release and weekly, on GitHub-hosted `ubuntu-latest` runners, and keeps every run: wall time (hyperfine), peak memory and per-rule agreement on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt). Flow Scanner runs directly as `python -m flow_scanner`, without the `sf code-analyzer` CLI around it.
 

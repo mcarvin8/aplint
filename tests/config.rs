@@ -957,3 +957,65 @@ fn unused_method_excludes_visualforce_controllers() {
     let (found, _) = run(&dir, &dir, &["--select", "AL310"]);
     assert_eq!(found, "Other.cls AL310");
 }
+
+#[test]
+fn unused_method_managed_packages() {
+    let dir = project("managed", "");
+    let config = dir.join("sfdx-project.json");
+    let setup = |deps: &str| {
+        std::fs::write(
+            &config,
+            format!(
+                r#"{{"packageDirectories":[{{"path":"src"}}],"plugins":{{"dependencies":{deps}}}}}"#
+            ),
+        )
+        .unwrap()
+    };
+    std::fs::write(
+        dir.join("src/Worker.cls"),
+        r#"
+        class Worker {
+          aa__Thing__c item;
+          public void run() {}
+          public void unused() {}
+          public void takesObject(List<AA__Thing__c> objects) {}
+          public void takesClass(aa.Service svc) {}
+        }
+    "#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/Caller.cls"),
+        "class Caller { void invoke(Worker w) {w.run();} }",
+    )
+    .unwrap();
+    // Incomplete project metadata suppresses AL310 for Worker.
+    setup("[]");
+    assert_eq!(run(&dir, &dir, &["--select", "AL310"]), ("".into(), 0));
+    setup(r#"[{"namespace":"AA"}]"#);
+    let output = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(&dir)
+        .args([
+            "check",
+            "src/Worker.cls",
+            "--select",
+            "UnusedMethod",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    let matches: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(matches.len(), 1, "{matches:?}");
+    assert!(matches[0]["message"].as_str().unwrap().contains("'unused'"));
+    setup("[]");
+    std::fs::write(
+        dir.join("src/aa__Thing__c.object-meta.xml"),
+        "<CustomObject/>",
+    )
+    .unwrap();
+    assert_eq!(
+        run(&dir, &dir, &["--select", "AL310"]).0,
+        "Worker.cls AL310"
+    );
+}

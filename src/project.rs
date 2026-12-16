@@ -13,10 +13,14 @@ pub(crate) struct Project {
     declared: Calls,
     overloads: Overloads,
     arguments: Overloads,
-    platform: HashMap<String, HashSet<String>>,
+
     pub test_types: HashSet<String>,
     returns: HashMap<String, HashSet<String>>,
     chains: Vec<(bool, String, Signature)>,
+    // Apex LS withholds Unused issues for types with unresolved schema references.
+    schema_references: HashSet<(String, String)>,
+    unresolved: HashSet<String>,
+    dependencies: HashSet<String>,
     pub controllers: HashSet<String>,
     pub types: HashSet<String>,
     incomplete: HashSet<String>,
@@ -79,12 +83,45 @@ pub fn arity(n: Node) -> usize {
 }
 
 impl Project {
-    pub fn platform_method(&self, class: &str, method: &str) -> bool {
+    pub fn resolve_schema(&mut self, objects: &HashSet<String>, dependencies: &HashSet<String>) {
+        self.unresolved.clear();
+        self.dependencies.clone_from(dependencies);
+        for (owner, ty) in &self.schema_references {
+            if !objects.contains(ty)
+                && !ty
+                    .split_once("__")
+                    .is_some_and(|(ns, _)| dependencies.contains(ns))
+            {
+                self.unresolved.insert(owner.clone());
+            }
+        }
+    }
+
+    // Apex LS treats methods with parameters from namespace-only package
+    // dependencies as used, since their signatures cannot be resolved.
+    pub fn external_parameter(&self, m: Node, ctx: &Ctx) -> bool {
+        if self.dependencies.is_empty() {
+            return false;
+        }
+        parameters(m, ctx).iter().any(|ty| {
+            ty.split(['<', '>', ',', '[', ']']).any(|part| {
+                part.split_once("__")
+                    .or_else(|| part.split_once('.'))
+                    .is_some_and(|(prefix, _)| self.dependencies.contains(prefix))
+            })
+        })
+    }
+
+    pub fn can_check(&self, class: &str, n: Node, ctx: &Ctx) -> bool {
+        self.declared.contains_key(class)
+            && (self.unresolved.is_empty()
+                || !top_level_class(n)
+                    .and_then(|t| name_of(t, ctx))
+                    .is_some_and(|name| self.unresolved.contains(&simple(name))))
+    }
+
+    pub fn incomplete(&self, class: &str) -> bool {
         self.incomplete.contains(class)
-            || self
-                .platform
-                .get(class)
-                .is_some_and(|ms| ms.contains(method))
     }
 
     // Prefer exact parameter types, then assignable base types. Keep all
@@ -242,6 +279,7 @@ impl Project {
         for (name, types) in other.returns {
             self.returns.entry(name).or_default().extend(types);
         }
+        self.schema_references.extend(other.schema_references);
         self.types.extend(other.types);
         self.external.extend(other.external);
 
@@ -276,6 +314,7 @@ impl Project {
                     .declared
                     .get(ty)
                     .is_some_and(|methods| methods.contains(&sig))
+                    || self.parents.contains_key(ty)
                 {
                     calls.entry(ty.clone()).or_default().insert(sig.clone());
                     self.external.insert(ty.clone());
@@ -289,49 +328,46 @@ impl Project {
             return;
         }
         let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        let mut callbacks = Vec::new();
         for (child, parents) in &self.parents {
             for parent in parents {
                 if !self.declared.contains_key(parent) {
-                    let methods: &[&str] = match simple(parent).as_str() {
-                        "stubprovider" => &["handlemethodcall"],
-                        "comparable" => &["compareto"],
-                        "httpcalloutmock" | "webservicemock" => &["respond", "doinvoke"],
-                        "queueable" | "schedulable" | "finalizer" => &["execute"],
-                        "batchable" => &["start", "execute", "finish"],
+                    let methods: &[(&str, usize)] = match simple(parent).as_str() {
+                        "stubprovider" => &[("handlemethodcall", 6)],
+                        "comparable" => &[("compareto", 1)],
+                        "httpcalloutmock" => &[("respond", 1)],
+                        "webservicemock" => &[("doinvoke", 9)],
+                        "queueable" | "schedulable" | "finalizer" => &[("execute", 1)],
+                        "batchable" => &[("start", 1), ("execute", 2), ("finish", 1)],
                         "stateful" | "allowscallouts" | "raisesplatformevents" => &[],
-                        "iterable" => &["iterator"],
-                        "iterator" => &["hasnext", "next"],
+                        "iterable" => &[("iterator", 0)],
+                        "iterator" => &[("hasnext", 0), ("next", 0)],
                         _ => {
                             self.incomplete.insert(child.clone());
                             continue;
                         }
                     };
-                    self.platform
-                        .entry(child.clone())
-                        .or_default()
-                        .extend(methods.iter().map(|s| s.to_string()));
+                    // Platform calls dispatch like normal calls. The first
+                    // implementation may live in a superclass.
+                    if !methods.is_empty() {
+                        self.external.insert(child.clone());
+                        callbacks.extend(
+                            methods
+                                .iter()
+                                .map(|&(name, arity)| (child.clone(), (name.to_string(), arity))),
+                        );
+                        self.calls.entry(child.clone()).or_default().extend(
+                            methods
+                                .iter()
+                                .map(|&(name, count)| (name.to_owned(), count)),
+                        );
+                    }
                     continue;
                 }
                 children
                     .entry(parent.clone())
                     .or_default()
                     .push(child.clone());
-            }
-        }
-        // An implementation can inherit a platform callback from its base.
-        let mut pending: Vec<_> = self.platform.keys().cloned().collect();
-        while let Some(base) = pending.pop() {
-            let Some(subtypes) = children.get(&base) else {
-                continue;
-            };
-            let callbacks = self.platform[&base].clone();
-            for subtype in subtypes {
-                let methods = self.platform.entry(subtype.clone()).or_default();
-                let before = methods.len();
-                methods.extend(callbacks.iter().cloned());
-                if methods.len() != before {
-                    pending.push(subtype.clone());
-                }
             }
         }
         for calls in [&mut self.calls, &mut self.tests] {
@@ -341,27 +377,38 @@ impl Project {
                 .flat_map(|(c, sigs)| sigs.iter().map(|sig| (c.clone(), sig.clone())))
                 .collect();
             let mut seen = HashSet::new();
+            // A platform interface may be implemented by an abstract base
+            // with the actual callback supplied only by a concrete subtype.
+            let mut dispatch = std::mem::take(&mut callbacks);
+            // Resolve each receiver to the nearest declaration first.
             while let Some((class, sig)) = queue.pop() {
                 if !seen.insert((class.clone(), sig.clone())) {
                     continue;
                 }
-                let declared = self.declared.get(&class).is_some_and(|d| d.contains(&sig));
-                if declared {
-                    if calls.entry(class.clone()).or_default().insert(sig.clone()) {
-                        self.external.insert(class.clone());
-                    }
-                    if let Some(subtypes) = children.get(&class) {
-                        for child in subtypes {
-                            queue.push((child.clone(), sig.clone()));
-                        }
-                    }
+                if self.declared.get(&class).is_some_and(|d| d.contains(&sig)) {
+                    dispatch.push((class, sig));
                 } else if let Some(parents) = self.parents.get(&class) {
                     for parent in parents {
-                        if !self.interfaces.contains(&class) && self.interfaces.contains(parent) {
-                            continue;
+                        if self.interfaces.contains(&class) || !self.interfaces.contains(parent) {
+                            queue.push((parent.clone(), sig.clone()));
                         }
-                        queue.push((parent.clone(), sig.clone()));
                     }
+                }
+            }
+            // Dispatch through intermediate types even if they don't
+            // redeclare the method. Never climb into a sibling interface.
+            seen.clear();
+            while let Some((class, sig)) = dispatch.pop() {
+                if !seen.insert((class.clone(), sig.clone())) {
+                    continue;
+                }
+                if self.declared.get(&class).is_some_and(|d| d.contains(&sig))
+                    && calls.entry(class.clone()).or_default().insert(sig.clone())
+                {
+                    self.external.insert(class.clone());
+                }
+                if let Some(subtypes) = children.get(&class) {
+                    dispatch.extend(subtypes.iter().map(|child| (child.clone(), sig.clone())));
                 }
             }
         }
@@ -485,6 +532,7 @@ impl<'a> References<'a> {
                 }
             }
             "type_identifier" => {
+                self.schema_reference(ctx.text(n), index);
                 if !self.single
                     && !self.test
                     && start >= self.test_method_end
@@ -572,42 +620,36 @@ impl<'a> References<'a> {
         }
     }
 
+    fn schema_reference(&self, ty: &str, index: &mut Project) {
+        // Only explicit namespace__Object__c types, never ordinary custom
+        // fields or namespace-like text in SOQL, comments or strings.
+        let Some((prefix, rest)) = ty.split_once("__") else {
+            return;
+        };
+        let Some((name, suffix)) = rest.split_once("__") else {
+            return;
+        };
+        if !prefix.is_empty() && !name.is_empty() && (eq_ci(suffix, "c") || eq_ci(suffix, "mdt")) {
+            if let Some((_, owner)) = self.classes.first() {
+                index.schema_references.insert((simple(owner), simple(ty)));
+            }
+        }
+    }
+
     fn reference(&self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
         let kind = n.k();
         let test = self.test || n.start_byte() < self.test_method_end;
         let owner = self.classes.last().map(|&(_, name)| name);
-        let target = match n.child_by_field_name("object") {
+        let object = n.child_by_field_name("object");
+        let target = match object {
             None => owner,
-            Some(o) if eq_ci(ctx.text(o), "this") => owner,
-            Some(o) if o.k() == "identifier" => {
-                let id = ctx.text(o);
-                Some(
-                    self.bindings
-                        .iter()
-                        .rev()
-                        .find(|(name, _)| eq_ci(name, id))
-                        .map_or(id, |&(_, ty)| ty),
-                )
-            }
-            Some(o)
-                if o.k() == "field_access"
-                    && o.child_by_field_name("object")
-                        .is_some_and(|t| eq_ci(ctx.text(t), "this")) =>
-            {
-                o.child_by_field_name("field").and_then(|f| {
-                    self.bindings
-                        .iter()
-                        .find(|(id, _)| eq_ci(id, ctx.text(f)))
-                        .map(|(_, ty)| *ty)
-                })
-            }
-            Some(o) if o.k() == "object_creation_expression" => {
-                o.child_by_field_name("type").map(|t| ctx.text(t))
-            }
-            _ => None,
+            Some(o) => self.receiver(o, ctx, owner, 0),
         };
         if self.single && target.is_some_and(|ty| !owner.is_some_and(|c| eq_ci(ty, c))) {
             return;
+        }
+        if let Some(ty) = object.filter(|o| o.k() == "identifier" && ctx.text(*o).contains("__")) {
+            self.schema_reference(ctx.text(ty), index);
         }
         if kind == "field_access" {
             if test {
@@ -626,6 +668,22 @@ impl<'a> References<'a> {
                     .count()
             });
             let sig = (simple(method), count);
+            // A bare call in a nested class can refer to an enclosing static method.
+            let target = if object.is_none() && self.classes.len() > 1 {
+                self.classes
+                    .iter()
+                    .rev()
+                    .map(|&(_, id)| id)
+                    .find(|id| {
+                        index
+                            .declared
+                            .get(&simple(id))
+                            .is_some_and(|decls| decls.contains(&sig))
+                    })
+                    .or(target)
+            } else {
+                target
+            };
             if let Some(class) = target {
                 let class = simple(class);
                 if !owner.is_some_and(|o| eq_ci(o, &class)) {
@@ -661,6 +719,52 @@ impl<'a> References<'a> {
         }
     }
 
+    fn receiver(
+        &self,
+        o: Node,
+        ctx: &Ctx<'a, '_>,
+        owner: Option<&'a str>,
+        depth: usize,
+    ) -> Option<&'a str> {
+        if depth > 16 {
+            return None;
+        }
+        let child = |n| self.receiver(n, ctx, owner, depth + 1);
+        match o.k() {
+            "this" => owner,
+            "identifier" => {
+                let id = ctx.text(o);
+                Some(
+                    self.bindings
+                        .iter()
+                        .rev()
+                        .find(|(name, _)| eq_ci(name, id))
+                        .map_or(id, |&(_, ty)| ty),
+                )
+            }
+            "field_access" => {
+                let qualifier = ctx.text(o.child_by_field_name("object")?);
+                if !(eq_ci(qualifier, "this") || owner.is_some_and(|id| eq_ci(qualifier, id))) {
+                    return None;
+                }
+                let field = ctx.text(o.child_by_field_name("field")?);
+                self.bindings
+                    .iter()
+                    .find(|(id, _)| eq_ci(id, field))
+                    .map(|(_, ty)| *ty)
+            }
+            "parenthesized_expression" => child(o.named_child(0)?),
+            "cast_expression" | "object_creation_expression" => {
+                o.child_by_field_name("type").map(|t| ctx.text(t))
+            }
+            "array_access" => element_type(child(o.child_by_field_name("array")?)?),
+            "method_invocation" if name_of(o, ctx).is_some_and(|m| eq_ci(m, "get")) => {
+                element_type(child(o.child_by_field_name("object")?)?)
+            }
+            _ => None,
+        }
+    }
+
     fn argument_types(&self, n: Node, ctx: &Ctx) -> ArgTypes {
         args(n)
             .into_iter()
@@ -683,4 +787,30 @@ impl<'a> References<'a> {
             })
             .collect()
     }
+}
+
+// List.get and Map.get return the final type argument. Ignore commas within
+// nested generics, as in Map<Id, Map<String, Work>>.
+fn element_type(ty: &str) -> Option<&str> {
+    let ty = ty.trim();
+    if let Some(element) = ty.strip_suffix("[]") {
+        return Some(element.trim());
+    }
+    let (container, args) = ty.strip_suffix('>')?.split_once('<')?;
+    if eq_ci(container.trim(), "List") {
+        return Some(args.trim());
+    }
+    if !eq_ci(container.trim(), "Map") {
+        return None;
+    }
+    let mut depth = 0;
+    for (i, c) in args.char_indices() {
+        match c {
+            '<' => depth += 1,
+            '>' => depth -= 1,
+            ',' if depth == 0 => return Some(args[i + 1..].trim()),
+            _ => {}
+        }
+    }
+    None
 }
