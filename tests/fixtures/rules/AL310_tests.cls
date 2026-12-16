@@ -18,3 +18,23 @@ class Work {
 class Client {
     public void invoke() { Work.live(); }
 }
+@IsTest class FakeContext implements Database.BatchableContext, LocalContract {
+    interface LocalContract {
+        void unused(); // expect: AL310
+    }
+    public void unused() {} // expect: AL310
+    public Id getJobId() { return null; }
+    public Id getChildJobId() { return null; }
+    public void helper() {} // expect: AL310
+}
+@IsTest class BusTest {
+    class MockBus {
+        public void deliver() {} // expect: AL310
+        public void prepare() {}
+    }
+    static MockBus getEventBus() { return new MockBus(); }
+    @IsTest static void runTest() {
+        getEventBus().prepare();
+        System.Test.getEventBus().deliver();
+    }
+}

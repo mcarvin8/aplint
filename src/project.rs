@@ -34,6 +34,24 @@ pub(crate) struct Project {
     pub risky: HashSet<String>,
 }
 
+fn record_type_name(arg: &str) -> bool {
+    matches!(
+        arg,
+        "sobject"
+            | "account"
+            | "contact"
+            | "lead"
+            | "opportunity"
+            | "case"
+            | "user"
+            | "task"
+            | "event"
+            | "campaign"
+    ) || ["__c", "__e", "__mdt", "__b", "__x"]
+        .iter()
+        .any(|suffix| arg.ends_with(suffix))
+}
+
 fn normalized(ty: &str) -> String {
     let ty = ty
         .to_ascii_lowercase()
@@ -135,32 +153,29 @@ impl Project {
 
     // Prefer exact parameter types, then assignable base types. Keep all
     // tied candidates when Apex expressions don't give enough information.
-    fn match_score(&self, param: &str, arg: &str) -> usize {
+    fn match_score(&self, owner: &str, param: &str, arg: &str) -> usize {
         if arg.is_empty() {
             return 0;
         }
         if param == arg {
             return 2;
         }
+        // An inner type can be unqualified within its declaring class.
+        if arg.contains('.') || param.contains('.') {
+            fn parts<'a>(ty: &'a str, owner: &'a str) -> impl Iterator<Item = &'a str> {
+                ty.split_inclusive(['<', ',']).map(move |part| {
+                    part.strip_prefix(owner)
+                        .and_then(|tail| tail.strip_prefix('.'))
+                        .unwrap_or(part)
+                })
+            }
+            if parts(param, owner).eq(parts(arg, owner)) {
+                return 2;
+            }
+        }
         // Prefer an SObject overload for known record types. Keep ties for
         // unknown types and allow local classes to shadow standard objects.
-        if param == "sobject"
-            && !self.declared.contains_key(arg)
-            && (matches!(
-                arg,
-                "account"
-                    | "contact"
-                    | "lead"
-                    | "opportunity"
-                    | "case"
-                    | "user"
-                    | "task"
-                    | "event"
-                    | "campaign"
-            ) || ["__c", "__e", "__mdt", "__b", "__x"]
-                .iter()
-                .any(|suffix| arg.ends_with(suffix)))
-        {
+        if param == "sobject" && !self.declared.contains_key(arg) && record_type_name(arg) {
             return 1;
         }
         if !self.parents.contains_key(arg) {
@@ -203,7 +218,7 @@ impl Project {
                         let score: usize = params
                             .iter()
                             .zip(&call)
-                            .map(|(p, a)| self.match_score(p, a))
+                            .map(|(p, a)| self.match_score(&key.0, p, a))
                             .sum();
                         (params, score)
                     })
@@ -439,6 +454,11 @@ impl Project {
         let mut callbacks = Vec::new();
         for (child, parents) in &self.parents {
             for parent in parents {
+                // Implementing a test-local interface references the type,
+                // even when its methods have no callers.
+                if self.interfaces.contains(parent) && self.test_types.contains(parent) {
+                    self.types.insert(parent.clone());
+                }
                 if !self.declared.contains_key(parent) {
                     let methods: &[(&str, usize)] = match simple(parent).as_str() {
                         "stubprovider" => &[("handlemethodcall", 6)],
@@ -446,6 +466,7 @@ impl Project {
                         "httpcalloutmock" => &[("respond", 1)],
                         "webservicemock" => &[("doinvoke", 9)],
                         "queueable" | "schedulable" | "finalizer" => &[("execute", 1)],
+                        "batchablecontext" => &[("getjobid", 0), ("getchildjobid", 0)],
                         "batchable" => &[("start", 1), ("execute", 2), ("finish", 1)],
                         "stateful" | "allowscallouts" | "raisesplatformevents" => &[],
                         "iterable" => &[("iterator", 0)],
@@ -547,6 +568,7 @@ pub(crate) struct References<'a> {
     test: bool,
     test_method_end: usize,
     method: Option<(usize, &'a str, usize)>,
+    enums: Vec<(&'a str, &'a str)>,
     local_returns: Vec<(&'a str, &'a str, usize, &'a str)>,
     single: bool,
     classes: Vec<(usize, &'a str)>,
@@ -685,6 +707,13 @@ impl<'a> References<'a> {
             let mut overloaded = false;
             for f in body.named_children(&mut c) {
                 match f.k() {
+                    "enum_declaration" => {
+                        if let (Some(&(_, owner)), Some(id)) =
+                            (self.classes.last(), name_of(f, ctx))
+                        {
+                            self.enums.push((owner, id));
+                        }
+                    }
                     "field_declaration" => {
                         let start = self.bindings.len();
                         self.bind(f, ctx);
@@ -868,6 +897,12 @@ impl<'a> References<'a> {
                     .child_by_field_name("name")
                     .or_else(|| obj.child_by_field_name("field"))
                 {
+                    if obj.child_by_field_name("object").is_some_and(|receiver| {
+                        let qualifier = ctx.text(receiver).split('.').next().unwrap_or_default();
+                        eq_ci(qualifier, "System") || eq_ci(qualifier, "Schema")
+                    }) {
+                        return;
+                    }
                     index.chains.push((
                         test,
                         simple(ctx.text(member)),
@@ -925,6 +960,16 @@ impl<'a> References<'a> {
         }
     }
 
+    fn enum_constant(&self, n: Node, ctx: &Ctx<'a, '_>) -> Option<&'a str> {
+        if n.k() != "field_access" {
+            return None;
+        }
+        let qualifier = ctx.text(n.child_by_field_name("object")?);
+        self.enums.iter().find_map(|&(owner, id)| {
+            (eq_ci(id, qualifier) && self.classes.iter().any(|&(_, c)| c == owner)).then_some(id)
+        })
+    }
+
     fn argument_types(&self, n: Node, ctx: &Ctx<'a, '_>) -> ArgTypes {
         args(n)
             .into_iter()
@@ -950,11 +995,53 @@ impl<'a> References<'a> {
                         }
                     })
                     .unwrap_or_default(),
-                "field_access"
-                    if a.child_by_field_name("field")
-                        .is_some_and(|f| eq_ci(ctx.text(f), "SObjectType")) =>
-                {
-                    "sobjecttype".into()
+                "binary_expression" if string_concat(a, 0) => "string".into(),
+                "ternary_expression" => {
+                    let left = a
+                        .child_by_field_name("consequence")
+                        .and_then(|n| self.enum_constant(n, ctx));
+                    let right = a
+                        .child_by_field_name("alternative")
+                        .and_then(|n| self.enum_constant(n, ctx));
+                    if left == right {
+                        left.map(normalized).unwrap_or_default()
+                    } else {
+                        String::new()
+                    }
+                }
+                "field_access" => {
+                    let owner = self.classes.last().map(|&(_, name)| name);
+                    if let Some(ty) = self.enum_constant(a, ctx) {
+                        return normalized(ty);
+                    }
+                    let field = a
+                        .child_by_field_name("field")
+                        .map(|f| ctx.text(f))
+                        .unwrap_or_default();
+                    if eq_ci(field, "SObjectType") {
+                        return "sobjecttype".into();
+                    }
+                    // A record's Id is a value, whereas Account.Id is a schema token.
+                    if let Some(obj) = a
+                        .child_by_field_name("object")
+                        .filter(|_| eq_ci(field, "Id"))
+                    {
+                        let ty = if obj.k() == "identifier" {
+                            self.bindings
+                                .iter()
+                                .rev()
+                                .find(|(name, _)| eq_ci(name, ctx.text(obj)))
+                                .map(|(_, ty)| *ty)
+                        } else {
+                            self.receiver(obj, ctx, owner, 0)
+                        };
+                        if ty.is_some_and(|ty| record_type_name(&normalized(ty))) {
+                            return "id".into();
+                        }
+                    }
+                    self.receiver(a, ctx, owner, 0)
+                        .map(normalized)
+                        .unwrap_or_default()
                 }
                 "method_invocation" if a.child_by_field_name("object").is_none() => {
                     let Some((_, owner)) = self.classes.last() else {
@@ -980,7 +1067,7 @@ impl<'a> References<'a> {
                 {
                     "sobjecttype".into()
                 }
-                "array_access" | "method_invocation" | "field_access" | "this" => self
+                "array_access" | "method_invocation" | "this" => self
                     .receiver(a, ctx, self.classes.last().map(|&(_, name)| name), 0)
                     .map(normalized)
                     .unwrap_or_default(),
@@ -991,6 +1078,20 @@ impl<'a> References<'a> {
             })
             .collect()
     }
+}
+
+// A literal on either side of a chain of additions forces string concatenation.
+fn string_concat(n: Node, depth: usize) -> bool {
+    if n.k() == "string_literal" {
+        return true;
+    }
+    if n.k() != "binary_expression" || depth >= 16 || n.child(1).is_none_or(|op| op.kind() != "+") {
+        return false;
+    }
+    ["left", "right"].iter().any(|field| {
+        n.child_by_field_name(field)
+            .is_some_and(|c| string_concat(c, depth + 1))
+    })
 }
 
 // List.get and Map.get return the final type argument. Ignore commas within
