@@ -6,6 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2](https://github.com/mcarvin8/aplint/compare/v0.6.1...v0.6.2) - 2026-12-16
+
+### ⛰️ Features
+
+
+- Add UnusedMethod and AvoidInterfaceAsMapKey ([#33](https://github.com/mcarvin8/aplint/pull/33)) - ([dcd1ec9](https://github.com/mcarvin8/aplint/commit/dcd1ec90204bd2bc3311630056965c30bed63229))
+
+### 📚 Documentation
+
+
+- Point the README at the site and drop stale numbers ([#32](https://github.com/mcarvin8/aplint/pull/32)) - ([44f1856](https://github.com/mcarvin8/aplint/commit/44f1856d29f4f53df6d868e9df6b8e9201a36f96))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Publish release benchmarks to GitHub Pages ([#30](https://github.com/mcarvin8/aplint/pull/30)) - ([80f65a4](https://github.com/mcarvin8/aplint/commit/80f65a49c74a27aaaa069c31f202c55def417d9d))
+
+
 ## [0.6.1](https://github.com/mcarvin8/aplint/compare/v0.6.0...v0.6.1) - 2026-12-15
 
 ### ⛰️ Features
