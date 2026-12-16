@@ -272,10 +272,18 @@ If your project references managed packages whose source is unavailable, declare
 
 With Salesforce package directories configured, `UnusedMethod` checks the indexed packages. It skips a class if it references a namespaced custom object type that has neither local metadata nor a declared dependency. Methods taking an external package type as a parameter are treated as used, including collection parameters. Other rules still check the requested files.
 
-Known differences from PMD:
+`AvoidInterfaceAsMapKey` follows inheritance by simple type name. Names shared by different namespaces or outer classes can collide. Both rules share one index per run, so check unrelated projects separately.
 
-- `UnusedMethod` distinguishes test calls from production calls and follows inheritance, interface implementations and chained calls. It uses known argument types to distinguish overloads and keeps tied candidates. A test-only reference does not count as production use. The CLI skips member checks on controllers and extensions referenced by Visualforce pages and components in Salesforce packages. Like PMD, it can flag an unused constructor parameter on the declaration line. For unused properties, each accessor starting on the declaration line can produce a finding. The property check skips classes without methods because deserialization can populate their fields. Type names, overload resolution, dynamic references, incomplete dependencies and class-level usage are approximate. Review findings before removing methods.
-- `AvoidInterfaceAsMapKey` follows inheritance by simple type name. Names shared by different namespaces or outer classes can collide. Both rules share one index per run, so check unrelated projects separately.
+#### Reviewing `UnusedMethod` findings
+
+A test-only call does not count as production use. aplint follows inheritance, interface implementations and chained calls. When several overloads match the known argument types equally well, aplint treats each as potentially used.
+
+- **Intentional difference from PMD.** Apex Language Server can withhold unused-method findings for a whole class when it encounters a semantic error. aplint keeps checking other methods when it cannot resolve a call such as `ExternalLogger.log()`. An unresolved call alone does not trigger the missing-object rule described above.
+- **Resolution limits.** Incomplete type information can make aplint miss a caller or credit a call to the wrong overload or override. Check dynamic calls, inherited methods and similarly named nested types before removing code.
+
+The CLI skips member checks on controllers and extensions referenced by Visualforce pages and components in Salesforce packages. Like PMD, aplint can flag an unused constructor parameter on the declaration line. For unused properties, each accessor starting on the declaration line can produce a finding. The property check skips classes without methods because deserialization can populate their fields.
+
+### Other known differences from PMD
 
 - `ApexAssertionsShouldIncludeMessage` also flags `System.Assert.x(...)` calls, which are the same methods as `Assert.x(...)`; PMD only matches the `Assert.x` spelling.
 - `OperationWithLimitsInLoop` also flags `EventBus.publish`, which counts against the DML statement limit.

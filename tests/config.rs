@@ -959,6 +959,52 @@ fn unused_method_excludes_visualforce_controllers() {
 }
 
 #[test]
+fn unused_method_keeps_findings_when_an_external_call_is_unresolved() {
+    let dir = project("unresolved-call", "");
+    std::fs::write(
+        dir.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"src"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/Worker.cls"),
+        "public class Worker {
+            public void run() { ExternalLogger.log(); }
+            public void unused() {}
+        }",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/Caller.cls"),
+        "public class Caller { public void invoke(Worker worker) { worker.run(); } }",
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(&dir)
+        .args([
+            "check",
+            "src/Worker.cls",
+            "--select",
+            "AL310",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0]["code"], "AL310");
+    assert_eq!(findings[0]["line"], 3);
+    assert!(
+        findings[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("'unused'")
+    );
+}
+
+#[test]
 fn unused_method_managed_packages() {
     let dir = project("managed", "");
     let config = dir.join("sfdx-project.json");
