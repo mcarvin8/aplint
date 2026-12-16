@@ -1,5 +1,5 @@
 {
- "aplint": "0.6.2",
+ "aplint": "0.7.0",
  "rules": [
   {
    "aliases": [],
@@ -777,6 +777,60 @@
    "name": "ApexDoc",
    "pmd": "category/apex/documentation.xml/ApexDoc",
    "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "regex",
+   "code": "AL901",
+   "description": "Remove trailing whitespace or the extra blank line.",
+   "name": "NoTrailingWhitespace",
+   "pmd": null,
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "regex",
+   "code": "AL902",
+   "description": "Use either tabs or spaces for indentation.",
+   "name": "NoMixedIndentation",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "regex",
+   "code": "AL903",
+   "description": "Replace a term that can carry implicit bias.",
+   "name": "AvoidTermsWithImplicitBias",
+   "pmd": null,
+   "severity": "info"
+  },
+  {
+   "aliases": [],
+   "category": "regex",
+   "code": "AL904",
+   "description": "Upgrade this Salesforce API version to one released within the past three years.",
+   "name": "AvoidOldSalesforceApiVersions",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "regex",
+   "code": "AL905",
+   "description": "Avoid calling Limits.getHeapSize() in a loop.",
+   "name": "AvoidGetHeapSizeInLoop",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "regex",
+   "code": "AL906",
+   "description": "Use API version 61.0 or later for abstract or virtual classes with private methods.",
+   "name": "MinVersionForAbstractVirtualClassesWithPrivateMethod",
+   "pmd": null,
+   "severity": "error"
   }
  ]
 }

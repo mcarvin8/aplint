@@ -24,5 +24,22 @@
   "flows_agreement": 100.0,
   "apex_rules": 68,
   "flow_rules": 15
+ },
+ {
+  "file": "2026-12-16-v0.7.0.json",
+  "date": "2026-12-16T21:38:04Z",
+  "aplint": "0.7.0",
+  "pmd_version": "7.30.0",
+  "engine_version": "0.42.0",
+  "pmd_speedup": 51.89,
+  "flows_speedup": 24.71,
+  "pmd_agreement": 84.06,
+  "flows_agreement": 100.0,
+  "apex_rules": 68,
+  "flow_rules": 15,
+  "regex_rules": 6,
+  "regex_version": "0.41.0",
+  "regex_speedup": 10.32,
+  "regex_agreement": 100.0
  }
 ]
