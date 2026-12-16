@@ -11,6 +11,8 @@ pub(crate) struct Project {
     pub calls: Calls,
     pub tests: Calls,
     declared: Calls,
+    overrides: Calls,
+    super_calls: Vec<(bool, String, Signature, ArgTypes)>,
     overloads: Overloads,
     arguments: Overloads,
     test_arguments: Overloads,
@@ -299,6 +301,9 @@ impl Project {
         for (class, calls) in other.tests {
             self.tests.entry(class).or_default().extend(calls);
         }
+        for (class, methods) in other.overrides {
+            self.overrides.entry(class).or_default().extend(methods);
+        }
         for (class, methods) in other.declared {
             self.declared.entry(class).or_default().extend(methods);
         }
@@ -313,6 +318,7 @@ impl Project {
         }
         self.test_types.extend(other.test_types);
         self.chains.extend(other.chains);
+        self.super_calls.extend(other.super_calls);
         for (name, types) in other.returns {
             self.returns.entry(name).or_default().extend(types);
         }
@@ -331,8 +337,62 @@ impl Project {
     // across sibling classes just because they have the same parent.
     pub fn resolve(&mut self) {
         self.resolve_chains();
-        self.resolve_overloads();
         self.resolve_inheritance();
+        self.resolve_bases();
+        self.resolve_overloads();
+    }
+
+    // A super call is statically bound. A concrete override also uses its
+    // base contract. Neither should trigger dispatch into sibling classes.
+    fn resolve_bases(&mut self) {
+        let mut pending = std::mem::take(&mut self.super_calls);
+        for (class, overrides) in &self.overrides {
+            for (test, calls) in [(false, &self.calls), (true, &self.tests)] {
+                if let Some(called) = calls.get(class) {
+                    for sig in overrides.intersection(called) {
+                        pending.push((test, class.clone(), sig.clone(), Vec::new()));
+                    }
+                }
+            }
+        }
+        for (test, class, sig, args) in pending {
+            let mut base = &class;
+            let mut visited = HashSet::new();
+            while visited.insert(base) {
+                let Some(parent) = self
+                    .parents
+                    .get(base)
+                    .and_then(|p| p.iter().find(|p| !self.interfaces.contains(*p)))
+                else {
+                    break;
+                };
+                base = parent;
+                if !self.declared.get(parent).is_some_and(|d| d.contains(&sig)) {
+                    continue;
+                }
+                let calls = if test {
+                    &mut self.tests
+                } else {
+                    &mut self.calls
+                };
+                calls.entry(parent.clone()).or_default().insert(sig.clone());
+                self.external.insert(parent.clone());
+                if !args.is_empty() {
+                    let arguments = if test {
+                        &mut self.test_arguments
+                    } else {
+                        &mut self.arguments
+                    };
+                    arguments
+                        .entry((parent.clone(), sig.clone()))
+                        .or_default()
+                        .insert(args.clone());
+                }
+                if !self.overrides.get(parent).is_some_and(|d| d.contains(&sig)) {
+                    break;
+                }
+            }
+        }
     }
 
     // Restrict chained calls to types returned by the preceding member.
@@ -486,6 +546,8 @@ impl Project {
 pub(crate) struct References<'a> {
     test: bool,
     test_method_end: usize,
+    method: Option<(usize, &'a str, usize)>,
+    local_returns: Vec<(&'a str, &'a str, usize, &'a str)>,
     single: bool,
     classes: Vec<(usize, &'a str)>,
     scopes: Vec<(usize, usize)>,
@@ -555,8 +617,11 @@ impl<'a> References<'a> {
             return;
         }
         let start = n.start_byte();
-        if !self.test && kind == "method_declaration" && is_test_method(n, ctx) {
-            self.test_method_end = n.end_byte();
+        if kind == "method_declaration" {
+            self.method = name_of(n, ctx).map(|id| (n.end_byte(), id, arity(n)));
+            if !self.test && is_test_method(n, ctx) {
+                self.test_method_end = n.end_byte();
+            }
         }
         while self.scopes.last().is_some_and(|&(end, _)| end <= start) {
             let (_, size) = self.scopes.pop().unwrap();
@@ -633,11 +698,25 @@ impl<'a> References<'a> {
                     }
                     "method_declaration" => {
                         if let Some(id) = name_of(f, ctx) {
-                            overloaded |= !methods.insert((simple(id), arity(f)));
+                            let sig = (simple(id), arity(f));
+                            if index.parents.contains_key(&class)
+                                && has_modifier(f, "override", ctx)
+                            {
+                                index
+                                    .overrides
+                                    .entry(class.clone())
+                                    .or_default()
+                                    .insert(sig.clone());
+                            }
+                            let count = sig.1;
+                            overloaded |= !methods.insert(sig);
                             if let Some(ty) = f
                                 .child_by_field_name("type")
                                 .filter(|t| t.k() != "void_type")
                             {
+                                if let Some(&(_, owner)) = self.classes.last() {
+                                    self.local_returns.push((owner, id, count, ctx.text(ty)));
+                                }
                                 index
                                     .returns
                                     .entry(simple(id))
@@ -693,6 +772,13 @@ impl<'a> References<'a> {
             None => owner,
             Some(o) => self.receiver(o, ctx, owner, 0),
         };
+        // Explicit platform qualifiers take precedence over local names.
+        if target.is_some_and(|ty| {
+            ty.split_once('.')
+                .is_some_and(|(ns, _)| eq_ci(ns, "Schema") || eq_ci(ns, "System"))
+        }) {
+            return;
+        }
         if self.single && target.is_some_and(|ty| !owner.is_some_and(|c| eq_ci(ty, c))) {
             return;
         }
@@ -716,6 +802,14 @@ impl<'a> References<'a> {
                     .count()
             });
             let sig = (simple(method), count);
+            if object.is_some_and(|o| o.k() == "super") {
+                if let Some(class) = owner {
+                    index
+                        .super_calls
+                        .push((test, simple(class), sig, self.argument_types(n, ctx)));
+                }
+                return;
+            }
             // A bare call in a nested class can refer to an enclosing static method.
             let target = if object.is_none() && self.classes.len() > 1 {
                 self.classes
@@ -736,6 +830,16 @@ impl<'a> References<'a> {
                 let class = simple(class);
                 if !owner.is_some_and(|o| eq_ci(o, &class)) {
                     index.external.insert(class.clone());
+                } else if self.method.is_some_and(|(end, id, size)| {
+                    n.start_byte() < end && eq_ci(id, method) && size == count
+                }) && (count == 0
+                    || index
+                        .overloads
+                        .get(&(class.clone(), sig.clone()))
+                        .is_none_or(|s| s.len() <= 1))
+                {
+                    // A recursive call alone cannot make a method reachable.
+                    return;
                 }
                 if count > 0
                     && (!self.single
@@ -851,6 +955,24 @@ impl<'a> References<'a> {
                         .is_some_and(|f| eq_ci(ctx.text(f), "SObjectType")) =>
                 {
                     "sobjecttype".into()
+                }
+                "method_invocation" if a.child_by_field_name("object").is_none() => {
+                    let Some((_, owner)) = self.classes.last() else {
+                        return String::new();
+                    };
+                    let name = name_of(a, ctx).unwrap_or_default();
+                    let count = args(a).len();
+                    let mut types = self
+                        .local_returns
+                        .iter()
+                        .filter(|(class, id, size, _)| {
+                            class == owner && *size == count && eq_ci(id, name)
+                        })
+                        .map(|(_, _, _, ty)| normalized(ty));
+                    match types.next() {
+                        Some(first) if types.all(|ty| ty == first) => first,
+                        _ => String::new(),
+                    }
                 }
                 "method_invocation"
                     if name_of(a, ctx).is_some_and(|m| eq_ci(m, "getSObjectType"))
