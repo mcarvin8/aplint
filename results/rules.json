@@ -1,5 +1,5 @@
 {
- "aplint": "0.6.1",
+ "aplint": "0.6.2",
  "rules": [
   {
    "aliases": [],
@@ -309,6 +309,15 @@
   },
   {
    "aliases": [],
+   "category": "design",
+   "code": "AL310",
+   "description": "Remove unused methods in referenced Apex types. Production methods need non-test callers. Overload and inheritance resolution is approximate.",
+   "name": "UnusedMethod",
+   "pmd": "category/apex/design.xml/UnusedMethod",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
    "category": "errorprone",
    "code": "AL401",
    "description": "Empty catch blocks swallow exceptions silently.",
@@ -449,6 +458,15 @@
    "description": "A top-level class, interface or enum named like a `System` or `Schema` type hides the built-in type.",
    "name": "TypeShadowsBuiltInNamespace",
    "pmd": "category/apex/errorprone.xml/TypeShadowsBuiltInNamespace",
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "errorprone",
+   "code": "AL417",
+   "description": "Map lookups can fail when an abstract implementation overrides equals or hashCode. Interfaces are matched by simple name.",
+   "name": "AvoidInterfaceAsMapKey",
+   "pmd": "category/apex/errorprone.xml/AvoidInterfaceAsMapKey",
    "severity": "warning"
   },
   {
