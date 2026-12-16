@@ -257,7 +257,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 
 ### Project-wide Apex rules
 
-For `UnusedMethod` and `AvoidInterfaceAsMapKey`, aplint looks up the nearest `sfdx-project.json` for each Apex input and indexes Apex files in its `packageDirectories`. No environment variable or Apex Language Server is required. Even when checking one file or using `--manifest`, sibling packages supply references without adding diagnostics outside the requested scope. Without a project file, pass all related sources together. Library callers can use `Linter::set_apex` before linting individual files.
+For `UnusedMethod` and `AvoidInterfaceAsMapKey`, aplint looks up the nearest `sfdx-project.json` for each Apex input and indexes Apex files in its `packageDirectories`. No environment variable or Apex Language Server is required. Even when checking one file or using `--manifest`, sibling packages supply references without adding diagnostics outside the requested scope. Without a project file, pass all related sources together. Library callers can use `Linter::set_apex` before linting individual files. In a single class without a project index, internal calls and field reads alone do not trigger unused public method warnings.
 
 If your project references managed packages whose source is unavailable, declare their namespaces in `sfdx-project.json`. For example, a dependency with namespace `aa` can supply `aa__Thing__c` or `aa.Service`.
 

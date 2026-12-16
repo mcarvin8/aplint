@@ -49,8 +49,9 @@ impl Rule for UnusedMethod {
         let mut unused = Vec::new();
         let mut properties = Vec::new();
         let mut used = project.types.contains(&class) || has_modifier(n, "global", ctx);
-        let mut rooted = used;
-        let mut external = project.external.contains(&class);
+        // In an isolated class, internal references alone cannot establish
+        // whether public methods have callers in other files.
+        let mut check_public = !project.standalone || used;
         for m in body.named_children(&mut cursor) {
             if m.k() == "constructor_declaration" {
                 check_constructor(m, ctx);
@@ -62,7 +63,8 @@ impl Rule for UnusedMethod {
             if m.kind() == "field_declaration" {
                 let exposed = annotation(m, "TestVisible", ctx).is_some()
                     || annotation(m, "AuraEnabled", ctx).is_some();
-                rooted |= exposed;
+                check_public |= exposed;
+                used |= exposed;
                 let mut c = m.walk();
                 let accessed = m
                     .named_children(&mut c)
@@ -70,7 +72,7 @@ impl Rule for UnusedMethod {
                     .any(|f| project.fields.contains(&(class.clone(), simple(f))));
                 if !test && !accessed && !exposed {
                     if let Some((id, list)) = inline_accessors(m) {
-                        if project.check_property(&class, ctx.text(id))
+                        if project.check_properties(&class)
                             && !suppressed(m, ctx)
                             && !has_modifier(m, "global", ctx)
                             && annotation(m, "InvocableVariable", ctx).is_none()
@@ -79,12 +81,11 @@ impl Rule for UnusedMethod {
                         }
                     }
                 }
-                external |= accessed;
                 used |= accessed;
                 continue;
             }
             if m.kind() == "class_declaration" {
-                rooted |= name_of(m, ctx).is_some_and(|id| project.types.contains(&simple(id)));
+                used |= name_of(m, ctx).is_some_and(|id| project.types.contains(&simple(id)));
             }
             if m.kind() != "method_declaration" {
                 continue;
@@ -145,12 +146,17 @@ impl Rule for UnusedMethod {
                 }
             }
             if skip {
-                rooted |= test || !is_test_method(m, ctx);
+                let entry = test || !is_test_method(m, ctx);
+                used |= entry;
+                check_public |= entry;
             } else {
                 unused.push((name, public));
             }
         }
-        if used || rooted {
+        // Apex LS reports the entire type when none of its members are
+        // referenced. A field read or internal call is enough to switch
+        // to individual unused-member findings.
+        if used {
             for (id, list) in properties {
                 let mut c = list.walk();
                 for accessor in list.named_children(&mut c).filter(|a| {
@@ -170,7 +176,7 @@ impl Rule for UnusedMethod {
                 }
             }
             for (name, public) in unused {
-                if public && !external && !rooted {
+                if public && !check_public {
                     continue;
                 }
                 ctx.report(name, format!("Method '{}' is unused", ctx.text(name)));

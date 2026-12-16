@@ -8,8 +8,9 @@ type Overloads<T = Vec<String>> = HashMap<(String, Signature), HashSet<T>>;
 #[derive(Clone, Default, Eq, PartialEq, Hash)]
 struct ArgTypes {
     types: Vec<String>,
-    // Calls used as arguments may be declared in files indexed later.
-    pending: Vec<(usize, String, Signature)>,
+    // Fields and method results may be declared in other files. A missing
+    // arity denotes a field, including an enum constant.
+    pending: Vec<(usize, String, String, Option<usize>)>,
 }
 
 #[derive(Eq, PartialEq, Hash)]
@@ -24,11 +25,11 @@ struct Member {
 fn unique_return<'a>(
     members: &'a HashSet<Member>,
     owner: Option<&str>,
-    count: usize,
+    count: Option<usize>,
 ) -> Option<&'a str> {
     let mut types = members
         .iter()
-        .filter(|m| m.arity == Some(count) && owner.is_none_or(|o| o == m.owner))
+        .filter(|m| m.arity == count && owner.is_none_or(|o| o == m.owner))
         .map(|m| m.ty.as_str());
     let first = types.next()?;
     types.all(|ty| ty == first).then_some(first)
@@ -37,7 +38,7 @@ fn unique_return<'a>(
 struct Chain {
     test: bool,
     receiver: Option<String>,
-    factory: Option<Signature>,
+    factories: Vec<Signature>,
     implicit_field: bool,
     member: String,
     arity: Option<usize>,
@@ -47,6 +48,7 @@ struct Chain {
 
 #[derive(Default)]
 pub(crate) struct Project {
+    pub standalone: bool,
     pub calls: Calls,
     pub tests: Calls,
     declared: Calls,
@@ -59,6 +61,7 @@ pub(crate) struct Project {
 
     pub test_types: HashSet<String>,
     returns: HashMap<String, HashSet<Member>>,
+    enum_types: HashSet<String>,
     chains: Vec<Chain>,
     // Apex LS withholds Unused issues for types with unresolved schema references.
     schema_references: HashSet<(String, String)>,
@@ -67,9 +70,7 @@ pub(crate) struct Project {
     pub controllers: HashSet<String>,
     pub types: HashSet<String>,
     incomplete: HashSet<String>,
-    pub external: HashSet<String>,
     pub fields: HashSet<(String, String)>,
-    property_uses: HashSet<(String, String)>,
     parents: HashMap<String, Vec<String>>,
     interfaces: HashSet<String>,
     pub risky: HashSet<String>,
@@ -231,12 +232,11 @@ impl Project {
                     .is_some_and(|name| self.unresolved.contains(&simple(name))))
     }
 
-    pub fn check_property(&self, class: &str, id: &str) -> bool {
+    pub fn check_properties(&self, class: &str) -> bool {
         // Data-only types may be populated by deserialization.
         self.declared
             .get(class)
             .is_some_and(|methods| !methods.is_empty())
-            && !self.property_uses.contains(&(class.to_owned(), simple(id)))
     }
 
     pub fn incomplete(&self, class: &str) -> bool {
@@ -268,6 +268,31 @@ impl Project {
         // Prefer an SObject overload for known record types. Keep ties for
         // unknown types and allow local classes to shadow standard objects.
         if param == "sobject" && !self.declared.contains_key(arg) && record_type_name(arg) {
+            return 1;
+        }
+        if param == "exception"
+            && matches!(
+                arg,
+                "aurahandledexception"
+                    | "dmlexception"
+                    | "queryexception"
+                    | "calloutexception"
+                    | "nullpointerexception"
+                    | "typeexception"
+                    | "stringexception"
+                    | "listexception"
+                    | "mathexception"
+            )
+            && !self.declared.contains_key(arg)
+        {
+            return 1;
+        }
+        if param == "list<sobject>"
+            && arg
+                .strip_prefix("list<")
+                .and_then(|ty| ty.strip_suffix('>'))
+                .is_some_and(|ty| record_type_name(ty) && !self.declared.contains_key(ty))
+        {
             return 1;
         }
         if !self.parents.contains_key(arg) {
@@ -304,7 +329,11 @@ impl Project {
             };
             let mut selected = HashSet::new();
             for mut call in args {
-                for (i, owner, (name, count)) in call.pending {
+                for (i, owner, name, count) in call.pending {
+                    if count.is_none() && self.enum_types.contains(&owner) {
+                        call.types[i] = owner;
+                        continue;
+                    }
                     let Some(members) = self.returns.get(&name) else {
                         continue;
                     };
@@ -432,6 +461,7 @@ impl Project {
         for (k, v) in other.overloads {
             self.overloads.entry(k).or_default().extend(v);
         }
+        self.enum_types.extend(other.enum_types);
         self.test_types.extend(other.test_types);
         self.chains.extend(other.chains);
         self.super_calls.extend(other.super_calls);
@@ -440,10 +470,8 @@ impl Project {
         }
         self.schema_references.extend(other.schema_references);
         self.types.extend(other.types);
-        self.external.extend(other.external);
 
         self.fields.extend(other.fields);
-        self.property_uses.extend(other.property_uses);
         self.interfaces.extend(other.interfaces);
         self.risky.extend(other.risky);
         self
@@ -462,7 +490,6 @@ impl Project {
         for name in aliases {
             let short = simple(&name);
             if let Some(calls) = self.tests.remove(&name) {
-                self.external.insert(short.clone());
                 self.tests.entry(short).or_default().extend(calls);
             }
         }
@@ -550,7 +577,6 @@ impl Project {
                     .entry(parent.to_owned())
                     .or_default()
                     .insert(sig.clone());
-                self.external.insert(parent.to_owned());
                 if !args.types.is_empty() {
                     let arguments = if test {
                         &mut self.test_arguments
@@ -574,7 +600,7 @@ impl Project {
         for Chain {
             test,
             receiver,
-            factory,
+            factories,
             implicit_field,
             member,
             arity,
@@ -590,15 +616,18 @@ impl Project {
             } else {
                 &mut self.calls
             };
-            // For factory().configure().run(), narrow configure to a
-            // unique factory result. A tie must keep both possible owners.
-            let receiver = receiver
+            // Work outwards from the first known receiver. Keep a result
+            // only when the matching overloads agree on its type.
+            let mut receiver = receiver
                 .as_deref()
-                .or_else(|| {
-                    let (name, count) = factory?;
-                    unique_return(self.returns.get(&name)?, None, count)
-                })
                 .map(|ty| indexed_name(&self.declared, ty));
+            for (name, count) in factories.iter().rev() {
+                receiver = self
+                    .returns
+                    .get(name)
+                    .and_then(|members| unique_return(members, receiver, Some(*count)))
+                    .map(|ty| indexed_name(&self.declared, ty));
+            }
             let candidates = types.iter().filter(|m| m.arity == arity);
             // An inherited or unresolved member may not have a declaration
             // on the receiver itself. Preserve all plausible targets then.
@@ -635,7 +664,6 @@ impl Project {
                             .insert(args.clone());
                     }
                     calls.entry(ty.to_owned()).or_default().insert(sig.clone());
-                    self.external.insert(ty.to_owned());
                 }
             }
         }
@@ -674,7 +702,6 @@ impl Project {
                     // Platform calls dispatch like normal calls. The first
                     // implementation may live in a superclass.
                     if !methods.is_empty() {
-                        self.external.insert(child.clone());
                         callbacks.extend(
                             methods
                                 .iter()
@@ -695,6 +722,7 @@ impl Project {
             }
         }
         // A field accessed on a subclass may be declared on a base class.
+        let mut inherited_fields = Vec::new();
         for (class, field) in &self.fields {
             if !self.parents.contains_key(class) {
                 continue;
@@ -707,9 +735,10 @@ impl Project {
                     .iter()
                     .any(|m| m.arity.is_none() && m.owner == *ty)
             }) {
-                self.property_uses.insert((base.to_owned(), field.clone()));
+                inherited_fields.push((base.to_owned(), field.clone()));
             }
         }
+        self.fields.extend(inherited_fields);
         for calls in [&mut self.calls, &mut self.tests] {
             let mut queue: Vec<_> = calls
                 .iter()
@@ -742,10 +771,8 @@ impl Project {
                 if !seen.insert((class.clone(), sig.clone())) {
                     continue;
                 }
-                if self.declared.get(&class).is_some_and(|d| d.contains(&sig))
-                    && calls.entry(class.clone()).or_default().insert(sig.clone())
-                {
-                    self.external.insert(class.clone());
+                if self.declared.get(&class).is_some_and(|d| d.contains(&sig)) {
+                    calls.entry(class.clone()).or_default().insert(sig.clone());
                 }
                 if let Some(subtypes) = children.get(&class) {
                     dispatch.extend(subtypes.iter().map(|child| (child.clone(), sig.clone())));
@@ -772,7 +799,7 @@ impl Project {
     }
 }
 
-struct Property<'a> {
+struct LocalField<'a> {
     owner: &'a str,
     class_end: usize,
     declaration: std::ops::Range<usize>,
@@ -793,7 +820,7 @@ pub(crate) struct References<'a> {
     classes: Vec<(usize, &'a str)>,
     scopes: Vec<(usize, usize)>,
     bindings: Vec<(&'a str, &'a str)>,
-    properties: Vec<Property<'a>>,
+    local_fields: Vec<LocalField<'a>>,
 }
 
 impl<'a> References<'a> {
@@ -839,19 +866,19 @@ impl<'a> References<'a> {
         }
     }
 
-    fn property_use(&mut self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
+    fn local_field_use(&mut self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
         let pos = n.start_byte();
         let id = ctx.text(n);
-        self.properties.retain(|prop| {
-            if pos >= prop.class_end {
+        self.local_fields.retain(|field| {
+            if pos >= field.class_end {
                 return false;
             }
-            if prop.declaration.contains(&pos) || !eq_ci(self.bindings[prop.binding].0, id) {
+            if field.declaration.contains(&pos) || !eq_ci(self.bindings[field.binding].0, id) {
                 return true;
             }
-            // A local or parameter shadows the property. Qualified
+            // A local or parameter shadows the field. Qualified
             // accesses are resolved separately by reference().
-            if self.bindings[prop.binding + 1..]
+            if self.bindings[field.binding + 1..]
                 .iter()
                 .any(|(name, _)| eq_ci(name, id))
                 || n.parent().is_some_and(|parent| {
@@ -860,14 +887,14 @@ impl<'a> References<'a> {
             {
                 return true;
             }
-            index.property_uses.insert((simple(prop.owner), simple(id)));
+            index.fields.insert((simple(field.owner), simple(id)));
             false
         });
     }
 
     pub fn record(&mut self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
         let kind = n.k();
-        if kind == "identifier" && self.properties.is_empty() {
+        if kind == "identifier" && self.local_fields.is_empty() {
             return;
         }
         if !matches!(
@@ -905,7 +932,7 @@ impl<'a> References<'a> {
         match kind {
             "identifier" => {
                 if start >= self.test_method_end {
-                    self.property_use(n, ctx, index);
+                    self.local_field_use(n, ctx, index);
                 }
             }
             "class_declaration" | "interface_declaration" => {
@@ -961,6 +988,7 @@ impl<'a> References<'a> {
 
     fn enter_type(&mut self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
         if self.classes.is_empty() {
+            index.standalone = self.single;
             self.test = is_test_class(n, ctx);
             self.test_inner.clear();
         }
@@ -999,22 +1027,22 @@ impl<'a> References<'a> {
                             (self.classes.last(), name_of(f, ctx))
                         {
                             self.enums.push((owner, id));
+                            index.enum_types.insert(format!("{}.{}", class, simple(id)));
                         }
                     }
                     "field_declaration" => {
                         let start = self.bindings.len();
                         self.bind(f, ctx);
-                        if !self.test
-                            && start < self.bindings.len()
-                            && inline_accessors(f).is_some()
-                        {
+                        if !self.test {
                             if let Some(&(class_end, owner)) = self.classes.last() {
-                                self.properties.push(Property {
-                                    class_end,
-                                    owner,
-                                    declaration: f.byte_range(),
-                                    binding: start,
-                                });
+                                for binding in start..self.bindings.len() {
+                                    self.local_fields.push(LocalField {
+                                        class_end,
+                                        owner,
+                                        declaration: f.byte_range(),
+                                        binding,
+                                    });
+                                }
                             }
                         }
                         for (name, ty) in &self.bindings[start..] {
@@ -1179,7 +1207,7 @@ impl<'a> References<'a> {
                     index.chains.push(Chain {
                         test,
                         receiver: Some(receiver.clone()),
-                        factory: None,
+                        factories: Vec::new(),
                         implicit_field: true,
                         member: class.clone(),
                         arity: None,
@@ -1187,15 +1215,15 @@ impl<'a> References<'a> {
                         args: self.argument_types(n, ctx),
                     });
                 }
-                if !same_owner {
-                    index.external.insert(class.clone());
-                } else if self.method.is_some_and(|(end, id, size)| {
-                    n.start_byte() < end && eq_ci(id, method) && size == count
-                }) && (count == 0
-                    || index
-                        .overloads
-                        .get(&(class.clone(), sig.clone()))
-                        .is_none_or(|s| s.len() <= 1))
+                if same_owner
+                    && self.method.is_some_and(|(end, id, size)| {
+                        n.start_byte() < end && eq_ci(id, method) && size == count
+                    })
+                    && (count == 0
+                        || index
+                            .overloads
+                            .get(&(class.clone(), sig.clone()))
+                            .is_none_or(|s| s.len() <= 1))
                 {
                     // A recursive call alone cannot make a method reachable.
                     return;
@@ -1229,20 +1257,27 @@ impl<'a> References<'a> {
                     }) {
                         return;
                     }
-                    let receiver = match obj.child_by_field_name("object") {
-                        Some(base) => self.receiver(base, ctx, owner, 0),
-                        None => owner,
+                    let mut factories = Vec::new();
+                    let mut base = obj.child_by_field_name("object");
+                    let receiver = loop {
+                        let Some(node) = base else { break owner };
+                        if let Some(ty) = self.receiver(node, ctx, owner, 0) {
+                            break Some(ty);
+                        }
+                        if node.k() != "method_invocation" || factories.len() >= 16 {
+                            break None;
+                        }
+                        let Some(id) = name_of(node, ctx) else {
+                            break None;
+                        };
+                        factories.push((simple(id), args(node).len()));
+                        base = node.child_by_field_name("object");
                     };
                     index.chains.push(Chain {
                         implicit_field: false,
                         test,
                         receiver: receiver.map(|name| self.class_key(name)),
-                        factory: obj
-                            .child_by_field_name("object")
-                            .filter(|base| receiver.is_none() && base.k() == "method_invocation")
-                            .and_then(|base| {
-                                name_of(base, ctx).map(|name| (simple(name), args(base).len()))
-                            }),
+                        factories,
                         member: simple(ctx.text(member)),
                         arity: (obj.k() == "method_invocation").then(|| args(obj).len()),
                         sig,
@@ -1380,9 +1415,25 @@ impl<'a> References<'a> {
                             return "id".into();
                         }
                     }
-                    self.receiver(a, ctx, owner, 0)
-                        .map(normalized)
-                        .unwrap_or_default()
+                    if let Some(ty) = self.receiver(a, ctx, owner, 0) {
+                        return normalized(ty);
+                    }
+                    if let Some(obj) = a.child_by_field_name("object") {
+                        if let Some(ty) = self.receiver(obj, ctx, owner, 0) {
+                            if obj.k() == "identifier" && record_type_name(&normalized(ty)) {
+                                if !self.bindings.iter().any(|(id, _)| eq_ci(id, ctx.text(obj))) {
+                                    return "sobjectfield".into();
+                                }
+                                if eq_ci(ty, "Account") && eq_ci(field, "Contacts") {
+                                    return "list<contact>".into();
+                                }
+                            }
+                            pending.push((i, self.class_key(ty), simple(field), None));
+                        } else if obj.k() == "field_access" {
+                            pending.push((i, normalized(ctx.text(obj)), simple(field), None));
+                        }
+                    }
+                    String::new()
                 }
                 "method_invocation"
                     if name_of(a, ctx).is_some_and(|m| eq_ci(m, "getSObjectType"))
@@ -1406,7 +1457,13 @@ impl<'a> References<'a> {
                                 return format!("set<{}>", normalized(key));
                             }
                         }
-                        pending.push((i, self.class_key(class), (simple(id), count)));
+                        if count == 0
+                            && eq_ci(class, "ApexPages.StandardSetController")
+                            && eq_ci(id, "getSelected")
+                        {
+                            return "list<sobject>".into();
+                        }
+                        pending.push((i, self.class_key(class), simple(id), Some(count)));
                     }
                     String::new()
                 }

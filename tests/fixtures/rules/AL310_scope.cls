@@ -9,13 +9,13 @@ class Other {
     public void fromField() {} // expect: AL310
 }
 class Consumer {
-    void first(Other task) { task.fromParameter(); }
-    void second() {
+    private void first(Other task) { task.fromParameter(); } // expect: AL310
+    private void second(Boolean enabled) { // expect: AL310
         if (enabled) {
             Other task = new Other();
             task.fromBlock();
         }
         task.fromField();
     }
-    Worker task;
+    private Worker task;
 }

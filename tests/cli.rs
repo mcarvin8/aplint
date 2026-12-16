@@ -294,6 +294,7 @@ fn rules_exist_in_pmd() {
 fn apex_index_and_one_file_agree() {
     for (code, src) in [
         ("AL310", include_str!("fixtures/rules/AL310_scope.cls")),
+        ("AL310", include_str!("fixtures/rules/AL310_resolution.cls")),
         ("AL310", include_str!("fixtures/rules/AL310_dispatch.cls")),
         ("AL310", include_str!("fixtures/rules/AL310_properties.cls")),
         ("AL310", include_str!("fixtures/rules/AL310_overloads.cls")),
@@ -389,4 +390,28 @@ fn unused_method_keeps_nested_test_helpers_separate() {
     let findings = linter.lint("SecondTest.cls", second);
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].line, 4);
+}
+
+#[test]
+fn unused_method_distinguishes_standalone_and_indexed_public_apis() {
+    let src = "public class Counter {
+        private Integer count = 0;
+        public Integer increment() { return ++count; }
+    }";
+    let mut linter = Linter::new(
+        rules::all()
+            .into_iter()
+            .filter(|r| r.meta().code == "AL310")
+            .collect(),
+    );
+    assert!(linter.lint("Counter.cls", src).is_empty());
+    linter.set_apex([src]);
+    let findings = linter.lint("Counter.cls", src);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].line, 3);
+    linter.set_apex([
+        src,
+        "class Client { Integer next(Counter c) { return c.increment(); } }",
+    ]);
+    assert!(linter.lint("Counter.cls", src).is_empty());
 }
