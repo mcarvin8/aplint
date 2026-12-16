@@ -668,7 +668,7 @@ exclude = ['legacy']",
         "A.cls AL406,A_Test.cls AL406"
     );
 
-    std::fs::write(dir.join("aplint.toml"), "select = ['AL9']").unwrap();
+    std::fs::write(dir.join("aplint.toml"), "select = ['AL99']").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
         .current_dir(&dir)
         .args(["check", "src"])
@@ -677,7 +677,7 @@ exclude = ['legacy']",
     assert_eq!(out.status.code(), Some(1));
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("aplint.toml") && err.contains("unknown rule selector 'AL9'"),
+        err.contains("aplint.toml") && err.contains("unknown rule selector 'AL99'"),
         "{err}"
     );
     std::fs::remove_dir_all(&dir).unwrap();
@@ -1064,4 +1064,21 @@ fn unused_method_managed_packages() {
         run(&dir, &dir, &["--select", "AL310"]).0,
         "Worker.cls AL310"
     );
+}
+
+#[test]
+fn regex_file_discovery_and_companion_metadata() {
+    let dir = project("regex", "select = ['regex']");
+    let write = |name: &str, src: &str| std::fs::write(dir.join("src").join(name), src).unwrap();
+    write("notes.md", "blacklist");
+    write("binary.dat", "blacklist\0");
+    write("Old.XML", "<apiVersion>20.0</apiVersion>");
+    write("V.cls", "virtual class V {\nprivate void f() {}\n}");
+    assert_eq!(run(&dir, &dir, &[]).0, "Old.XML AL904,notes.md AL903");
+    write("V.cls-meta.xml", "<apiVersion>60.0</apiVersion>");
+    let args = ["--select", "AL906"];
+    assert_eq!(run(&dir, &dir, &args).0, "V.cls AL906");
+    write("V.cls-meta.xml", "<apiVersion>61.0</apiVersion>");
+    assert!(run(&dir, &dir, &args).0.is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
 }

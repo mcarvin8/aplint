@@ -32,6 +32,7 @@ fn codes_are_unique_and_match_category() {
             rules::Category::Performance => '5',
             rules::Category::Security => '6',
             rules::Category::Flow => '7',
+            rules::Category::Regex => '9',
             rules::Category::Documentation => '8',
         };
         assert_eq!(
@@ -40,8 +41,12 @@ fn codes_are_unique_and_match_category() {
             "{} is in the wrong range",
             m.code
         );
-        if m.is_flow() {
-            assert!(m.kinds.is_empty(), "flow rule {} lists node kinds", m.code);
+        if !m.is_apex() {
+            assert!(
+                m.kinds.is_empty(),
+                "text or flow rule {} lists node kinds",
+                m.code
+            );
             assert_eq!(m.pmd_ref(), None);
         } else {
             assert!(!m.kinds.is_empty(), "{} listens to no node kinds", m.code);
@@ -277,7 +282,7 @@ fn rules_exist_in_pmd() {
         .filter_map(|l| l.split_once(' '))
         .collect();
     // Flow rules are named after Code Analyzer's Flow Scanner, not PMD.
-    for r in rules::all().into_iter().filter(|r| !r.meta().is_flow()) {
+    for r in rules::all().into_iter().filter(|r| r.meta().is_apex()) {
         let m = r.meta();
         assert!(
             known.contains(&(m.category.as_str(), m.name)),
@@ -414,4 +419,45 @@ fn unused_method_distinguishes_standalone_and_indexed_public_apis() {
         "class Client { Integer next(Counter c) { return c.increment(); } }",
     ]);
     assert!(linter.lint("Counter.cls", src).is_empty());
+}
+
+#[test]
+fn regex_targets_and_scopes() {
+    let linter = Linter::new(
+        rules::all()
+            .into_iter()
+            .filter(|r| rules::matches(r.meta(), "regex"))
+            .collect(),
+    );
+    assert_eq!(linter.rules().len(), 6);
+    assert!(!linter.has_apex_rules());
+    let scan = |path, src| {
+        linter
+            .lint(path, src)
+            .into_iter()
+            .map(|d| (d.code, d.line, d.column))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        scan(
+            "X.TRIGGER",
+            "?  \r\n\r\n\t \r\n// aplint-disable-next-line AL903\r\nblacklist\r\n"
+        ),
+        [("AL901", 1, 2), ("AL901", 3, 1), ("AL902", 3, 1)]
+    );
+    assert_eq!(
+        scan("x.js", "? WHITE list2 slaves enslaved  \n"),
+        [("AL903", 1, 3), ("AL903", 1, 15)]
+    );
+    assert_eq!(
+        scan("x.flow-meta.xml", "<apiVersion>19.0</apiVersion>"),
+        [("AL904", 1, 13)]
+    );
+    assert_eq!(
+        scan(
+            "x.cls",
+            "do { Limits.getHeapSize(); Limits.getHeapSize(); }"
+        ),
+        [("AL905", 1, 6)]
+    );
 }

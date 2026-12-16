@@ -1,8 +1,8 @@
-name: Compare with PMD and Flow Scanner
+name: Compare with External Tools
 
 # Runs aplint and PMD side by side on real open-source Apex code and reports:
 #
-#   - speed: hyperfine wall time (mean ± stddev) and max RSS for each tool,
+#   - speed: hyperfine wall time (mean Ã‚Â± stddev) and max RSS for each tool,
 #     with PMD restricted to the same rules aplint implements
 #     (`aplint rules --format pmd-ruleset`), so the comparison is like for like.
 #   - parity: per rule, how many findings both tools report on the same
@@ -28,22 +28,17 @@ on:
         description: code-analyzer-flow-engine version for the Flow Scanner comparison
         type: string
         default: 0.42.0
+      regex_version:
+        description: code-analyzer-regex-engine version
+        type: string
+        default: 0.41.0
       runs:
-        description: hyperfine runs per tool and corpus
+        description: Timed runs per tool and corpus (minimum 2)
         type: string
         default: '5'
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - 'scripts/**'
-      - 'Cargo.lock'
-      - '.github/workflows/compare.yml'
   pull_request:
     paths:
       - 'scripts/**'
-      - '.github/workflows/compare.yml'
 
 permissions:
   contents: read
@@ -157,5 +152,53 @@ jobs:
         with:
           name: compare-flow-scanner
           path: ${{ runner.temp }}/compare-flows-out/
+          retention-days: 30
+          if-no-files-found: warn
+
+  regex:
+    name: aplint vs Salesforce Regex
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Build aplint
+        run: cargo build --release --locked
+
+      - name: Compare
+        env:
+          REGEX_VERSION: ${{ inputs.regex_version || '0.41.0' }}
+          RUNS: ${{ inputs.runs || '5' }}
+          OUT: ${{ runner.temp }}/compare-regex-out
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ripgrep time
+          npm install --prefix target/regex-ref --ignore-scripts "@salesforce/code-analyzer-regex-engine@$REGEX_VERSION"
+          node scripts/benchmark-regex.cjs
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compare-regex
+          path: ${{ runner.temp }}/compare-regex-out/
           retention-days: 30
           if-no-files-found: warn

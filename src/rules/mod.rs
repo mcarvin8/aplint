@@ -6,7 +6,7 @@
 //!
 //! Codes encode the category: `AL1xx` best practices, `AL2xx` code style,
 //! `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security,
-//! `AL7xx` flow.
+//! `AL7xx` flow, `AL8xx` documentation, `AL9xx` regex.
 //!
 //! To add a rule: create `src/rules/<category>/<rule_name>.rs`, implement [`Rule`],
 //! register it in that category's `rules()`, and add a fixture under
@@ -26,6 +26,7 @@ mod documentation;
 mod errorprone;
 pub(crate) mod flow;
 mod performance;
+pub(crate) mod regex;
 mod security;
 
 /// Everything a rule file needs.
@@ -48,10 +49,11 @@ pub enum Category {
     Security,
     Documentation,
     Flow,
+    Regex,
 }
 
 impl Category {
-    pub const ALL: [Category; 8] = [
+    pub const ALL: [Category; 9] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
@@ -60,6 +62,7 @@ impl Category {
         Category::Security,
         Category::Documentation,
         Category::Flow,
+        Category::Regex,
     ];
 
     /// The category's name: PMD's (also its ruleset file name), or `flow`.
@@ -73,6 +76,7 @@ impl Category {
             Category::Security => "security",
             Category::Documentation => "documentation",
             Category::Flow => "flow",
+            Category::Regex => "regex",
         }
     }
 }
@@ -100,6 +104,11 @@ pub struct Meta {
 }
 
 impl Meta {
+    /// True for rules dispatched on the Apex syntax tree.
+    pub fn is_apex(&self) -> bool {
+        !matches!(self.category, Category::Flow | Category::Regex)
+    }
+
     /// True for rules that check flows rather than Apex.
     pub fn is_flow(&self) -> bool {
         self.category == Category::Flow
@@ -108,7 +117,8 @@ impl Meta {
     /// The PMD rule reference, usable in a PMD ruleset XML file (Apex rules
     /// only).
     pub fn pmd_ref(&self) -> Option<String> {
-        (!self.is_flow()).then(|| format!("category/apex/{}.xml/{}", self.category, self.name))
+        self.is_apex()
+            .then(|| format!("category/apex/{}.xml/{}", self.category, self.name))
     }
 
     /// Other names that select the rule: Lightning Flow Scanner's rule names
@@ -119,7 +129,9 @@ impl Meta {
 
     /// Documentation for the rule.
     pub fn help_url(&self) -> String {
-        if self.is_flow() {
+        if self.category == Category::Regex {
+            "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html".to_string()
+        } else if self.is_flow() {
             "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html"
                 .to_string()
         } else {
@@ -231,6 +243,7 @@ pub fn all() -> Vec<&'static dyn Rule> {
     v.extend(performance::rules());
     v.extend(security::rules());
     v.extend(flow::rules());
+    v.extend(regex::rules());
     v.sort_by_key(|r| r.meta().code);
     v
 }

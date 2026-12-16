@@ -56,11 +56,17 @@ RULESET="$OUT/ruleset.xml"
 "$APLINT" rules --format pmd-ruleset > "$RULESET"
 "$APLINT" rules --format json > "$OUT/rules.json"
 
+# pages.yml also compares older release binaries that predate Regex rules.
+IGNORE=flow
+if grep -q '"regex"' "$OUT/rules.json"; then
+  IGNORE=flow,regex
+fi
+
 pmd_cmd() { # dir report
   echo "$PMD check -d $1 -R $RULESET -f json -r $2 --no-cache --no-progress --no-fail-on-violation"
 }
 aplint_cmd() { # dir
-  echo "$APLINT check $1 --format json --exit-zero --ignore flow"
+  echo "$APLINT check $1 --format json --exit-zero --ignore $IGNORE"
 }
 
 have_gnu_time=false

@@ -62,6 +62,12 @@ fn rule_fixtures() {
             .find(|r| r.meta().code == code)
             .unwrap_or_else(|| panic!("{}: no rule with code {code}", path.display()));
         let src = fs::read_to_string(&path).unwrap();
+        // Keep intentional trailing spaces visible in the fixture.
+        let src = if code == "AL901" {
+            src.replace("<SPACE>", " ")
+        } else {
+            src
+        };
         let want = expected(&src, code);
         if !want.is_empty() {
             tested.insert(code.to_string());
