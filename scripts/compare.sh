@@ -65,6 +65,10 @@ have_gnu_time=false
 
 for name in "${NAMES[@]}"; do
   dir="$WORK/corpus/$name"
+  unset PMD_APEX_ROOT_DIRECTORY
+  if [ -f "$dir/sfdx-project.json" ]; then
+    export PMD_APEX_ROOT_DIRECTORY="$(cd "$dir" && pwd)"
+  fi
   echo "== $name"
   # Findings (one untimed run each).
   $(aplint_cmd "$dir") > "$OUT/$name.aplint.json"

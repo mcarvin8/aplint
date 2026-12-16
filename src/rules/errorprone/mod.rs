@@ -1,6 +1,7 @@
 //! PMD category `errorprone` (codes `AL4xx`).
 
 use super::Rule;
+mod avoid_interface_as_map_key;
 
 mod apex_csrf;
 mod avoid_direct_access_trigger_map;
@@ -36,5 +37,6 @@ pub(crate) fn rules() -> Vec<&'static dyn Rule> {
         &inaccessible_aura_enabled_getter::InaccessibleAuraEnabledGetter,
         &invocable_class_no_arg_constructor::InvocableClassNoArgConstructor,
         &type_shadows_built_in_namespace::TypeShadowsBuiltInNamespace,
+        &avoid_interface_as_map_key::AvoidInterfaceAsMapKey,
     ]
 }

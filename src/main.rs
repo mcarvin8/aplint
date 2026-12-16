@@ -121,6 +121,13 @@ fn main() -> Result<ExitCode> {
                 .transpose()?;
             let start = Instant::now();
             let mut files = collect_files(&paths, &config);
+            if linter.needs_all_apex() {
+                let apex = apex_sources(&files, &config)?;
+                linter.set_apex(
+                    apex.par_iter()
+                        .filter_map(|p| std::fs::read_to_string(p).ok()),
+                );
+            }
             if linter.needs_all_flows() {
                 // Before the manifest filter: subflows it leaves out are still called.
                 let flows: Vec<(String, String)> = files
@@ -343,4 +350,47 @@ fn collect_files(paths: &[PathBuf], config: &Config) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+/// Expand the analysis scope without changing which files receive diagnostics.
+fn apex_sources(files: &[PathBuf], config: &Config) -> Result<std::collections::BTreeSet<PathBuf>> {
+    let mut apex: std::collections::BTreeSet<_> = files
+        .iter()
+        .filter(|p| !p.to_str().is_some_and(aplint::flow::is_flow_path))
+        .filter_map(|p| std::path::absolute(p).ok())
+        .collect();
+    let dirs: std::collections::BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
+    let roots: std::collections::BTreeSet<_> = dirs
+        .iter()
+        .filter_map(|p| {
+            p.ancestors()
+                .find(|d| d.join("sfdx-project.json").is_file())
+                .map(Path::to_owned)
+        })
+        .collect();
+    for root in roots {
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("sfdx-project.json"))?)?;
+        if let Some(packages) = json["packageDirectories"].as_array() {
+            for dir in packages.iter().filter_map(|p| p["path"].as_str()) {
+                if Path::new(dir).components().any(|c| {
+                    !matches!(
+                        c,
+                        std::path::Component::Normal(_) | std::path::Component::CurDir
+                    )
+                }) {
+                    continue;
+                }
+                let path = root.join(dir);
+                if path.is_dir() {
+                    apex.extend(
+                        collect_files(&[path], config)
+                            .into_iter()
+                            .filter(|p| !p.to_str().is_some_and(aplint::flow::is_flow_path)),
+                    );
+                }
+            }
+        }
+    }
+    Ok(apex)
 }

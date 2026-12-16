@@ -10,7 +10,7 @@ An extremely fast Salesforce Apex and Flow linter, written in Rust.
 **Website: <https://mcarvin8.github.io/aplint/>**: [rules](https://mcarvin8.github.io/aplint/rules/) and [benchmarks](https://mcarvin8.github.io/aplint/benchmarks/) of the latest release.
 
 - **No Java, no Python.** A single native binary. No JDK, PMD install, Python or Code Analyzer setup.
-- **Fast.** Parses with [tree-sitter-sfapex](https://github.com/aheber/tree-sitter-sfapex), walks each tree once for all rules, and lints files in parallel. It is many times faster than PMD and Code Analyzer's Flow Scanner on real projects; the [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) measures each release against the latest version of both.
+- **Fast.** Parses with [tree-sitter-sfapex](https://github.com/aheber/tree-sitter-sfapex), shares a tree walk across rules, and lints files in parallel. It is many times faster than PMD and Code Analyzer's Flow Scanner on real projects; the [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) measures each release against the latest version of both.
 - **PMD-compatible.** Every rule has the same name as the PMD Apex rule it mirrors, and PMD's `@SuppressWarnings('PMD.<Rule>')` and `// NOPMD` suppressions work unchanged. The [Compare with PMD](.github/workflows/compare.yml) workflow measures speed and per-rule parity against PMD on real projects.
 - **Flows too.** Every rule of [Code Analyzer's Flow Scanner](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html), by the same names and without its Python runtime, including its dataflow rules, followed across subflows. [Lightning Flow Scanner](https://github.com/Flow-Scanner/lightning-flow-scanner) rule names select the matching rule.
 
@@ -220,6 +220,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL307 | ExcessivePublicCount | design | info |
 | AL308 | TooManyFields | design | info |
 | AL309 | NcssCount | design | warning |
+| AL310 | UnusedMethod | design | warning |
 | AL401 | EmptyCatchBlock | errorprone | warning |
 | AL402 | AvoidHardcodingId | errorprone | error |
 | AL403 | AvoidDirectAccessTriggerMap | errorprone | error |
@@ -236,6 +237,7 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL414 | InaccessibleAuraEnabledGetter | errorprone | warning |
 | AL415 | InvocableClassNoArgConstructor | errorprone | error |
 | AL416 | TypeShadowsBuiltInNamespace | errorprone | warning |
+| AL417 | AvoidInterfaceAsMapKey | errorprone | warning |
 | AL501 | OperationWithLimitsInLoop | performance | error |
 | AL502 | AvoidDebugStatements | performance | info |
 | AL503 | EagerlyLoadedDescribeSObjectResult | performance | warning |
@@ -253,7 +255,14 @@ Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx`
 | AL610 | ApexXSSFromURLParam | security | error |
 | AL801 | ApexDoc | documentation | info |
 
+### Project-wide Apex rules
+
+For `UnusedMethod` and `AvoidInterfaceAsMapKey`, aplint looks up the nearest `sfdx-project.json` for each Apex input and indexes Apex files in its `packageDirectories`. No environment variable or Apex Language Server is required. Even when checking one file or using `--manifest`, sibling packages supply references without adding diagnostics outside the requested scope. Without a project file, pass all related sources together. Library callers can use `Linter::set_apex` before linting individual files.
+
 Known differences from PMD:
+
+- `UnusedMethod` matches Apex calls by simple receiver type, method name and argument count. It skips public and protected methods without evidence of outside use, and conservatively skips annotated entry points and public methods on interface implementations. Same-arity overloads, dynamic calls and references from non-Apex metadata can lead to missed or extra findings.
+- `AvoidInterfaceAsMapKey` follows inheritance by simple type name. Names shared by different namespaces or outer classes can collide. Both rules share one index per run, so check unrelated projects separately.
 
 - `ApexAssertionsShouldIncludeMessage` also flags `System.Assert.x(...)` calls, which are the same methods as `Assert.x(...)`; PMD only matches the `Assert.x` spelling.
 - `OperationWithLimitsInLoop` also flags `EventBus.publish`, which counts against the DML statement limit.
@@ -311,7 +320,7 @@ The [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) runs the la
 What explains the numbers:
 
 - Part of PMD's time on small projects is JVM startup, so the gap narrows on the largest project (NPSP, about 1,000 classes).
-- Apex findings agree with PMD for every rule except `ApexAssertionsShouldIncludeMessage` (aplint also checks `System.Assert` calls) and `UnusedLocalVariable`; see [known differences](#rules).
+- Earlier Apex benchmarks predate the project-wide rules. Findings agreed with PMD except for `ApexAssertionsShouldIncludeMessage` (aplint also checks `System.Assert` calls) and `UnusedLocalVariable`; see [known differences](#rules).
 - Flow Scanner's startup (Python and its imports) is about 0.1 s of its time on each project. On the generated subflow projects, Flow Scanner runs every flow again each time a subflow calls it, while aplint crawls each flow once.
 - Flow findings are the same apart from the differences listed under [Flow rules](#flow-rules). The rules that follow connectors (`DbInLoop`, `UnreachableElement`) are the costly part: like Flow Scanner's, their crawl keeps each path's history, so its time grows faster than the flow on long connected flows (about 43 ms for a 600-element chain). That doesn't show on real flows.
 
@@ -323,7 +332,7 @@ What explains the numbers:
 
 ## Roadmap
 
-- [ ] More PMD Apex rules: `UnusedMethod`, `AvoidInterfaceAsMapKey`
+- [x] More PMD Apex rules: `UnusedMethod`, `AvoidInterfaceAsMapKey`
 - [x] `aplint.toml` config file (rule selection, excludes, per-file ignores, rule options)
 - [x] SARIF output for GitHub code scanning
 - [x] Code Analyzer's dataflow flow rules (`SameRecordUpdate`, `PreventPassingUserData...`)

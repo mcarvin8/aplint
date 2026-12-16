@@ -12,6 +12,7 @@ pub mod config;
 pub mod diagnostic;
 pub mod flow;
 pub mod manifest;
+mod project;
 pub mod rules;
 pub mod sarif;
 mod suppress;
@@ -45,6 +46,7 @@ pub struct Linter<'r> {
     options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
     dispatch: Vec<Vec<usize>>,
+    project: Option<project::Project>,
     /// Subflow cycles across the linted flows, for `CyclicSubflow`.
     subflows: Option<flow::subflows::Subflows>,
     /// Dataflow through subflows, for the dataflow rules.
@@ -82,6 +84,7 @@ impl<'r> Linter<'r> {
             rules,
             options,
             dispatch,
+            project: None,
             subflows: None,
             dataflow: None,
         }
@@ -117,6 +120,37 @@ impl<'r> Linter<'r> {
         self.rules.iter().any(|r| r.meta().is_flow())
     }
 
+    /// Whether a selected rule uses cross-file Apex references.
+    pub fn needs_all_apex(&self) -> bool {
+        self.rules
+            .iter()
+            .any(|r| matches!(r.meta().code, "AL310" | "AL417"))
+    }
+
+    /// Index all Apex sources, including files omitted from diagnostic output.
+    pub fn set_apex<S: AsRef<str> + Send>(
+        &mut self,
+        sources: impl rayon::iter::IntoParallelIterator<Item = S>,
+    ) {
+        use rayon::prelude::*;
+        if !self.needs_all_apex() {
+            return;
+        }
+        let mut project = sources
+            .into_par_iter()
+            .fold(project::Project::default, |mut index, source| {
+                let src = source.as_ref();
+                if let Some(tree) = parse(src) {
+                    let ctx = Ctx::new(src, "", &self.options, self.rules[0].meta());
+                    index.scan(tree.root_node(), &ctx);
+                }
+                index
+            })
+            .reduce(project::Project::default, project::Project::merge);
+        project.finish();
+        self.project = Some(project);
+    }
+
     /// True if any selected rule checks Apex.
     pub fn has_apex_rules(&self) -> bool {
         self.rules.iter().any(|r| !r.meta().is_flow())
@@ -135,6 +169,13 @@ impl<'r> Linter<'r> {
             return Vec::new();
         };
         let mut ctx = Ctx::new(src, path, &self.options, self.rules[0].meta());
+        let mut local = project::Project::default();
+        ctx.project = self.project.as_ref();
+        if ctx.project.is_none() && self.needs_all_apex() {
+            local.scan(tree.root_node(), &ctx);
+            local.finish();
+            ctx.project = Some(&local);
+        }
         visit(tree.root_node(), &mut |n| {
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
                 for &i in idx {

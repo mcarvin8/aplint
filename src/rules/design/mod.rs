@@ -11,6 +11,7 @@ mod excessive_public_count;
 mod ncss_count;
 mod std_cyclomatic_complexity;
 mod too_many_fields;
+mod unused_method;
 
 pub(crate) fn rules() -> Vec<&'static dyn Rule> {
     vec![
@@ -23,5 +24,6 @@ pub(crate) fn rules() -> Vec<&'static dyn Rule> {
         &excessive_public_count::ExcessivePublicCount,
         &too_many_fields::TooManyFields,
         &ncss_count::NcssCount,
+        &unused_method::UnusedMethod,
     ]
 }

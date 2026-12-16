@@ -878,3 +878,53 @@ fn cli_cyclic_subflow_follows_other_files() {
     let (found, _) = run(&dir, &dir, &["--manifest", manifest.to_str().unwrap()]);
     assert_eq!(found, "AL701.flow-meta.xml AL701");
 }
+
+#[test]
+fn apex_index_includes_sibling_packages_without_reporting_them() {
+    let dir = project("apex-index", "");
+    std::fs::write(
+        dir.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"src"},{"path":"other"}]}"#,
+    )
+    .unwrap();
+    std::fs::create_dir(dir.join("other")).unwrap();
+    for (name, src) in [
+        ("Key", "public interface Key {}"),
+        (
+            "Base",
+            "public abstract class Base implements Key { public Boolean equals(Object x) { return true; } }",
+        ),
+        (
+            "Caller",
+            "class Caller { Map<Key,String> hidden; void go(){ Service.RUN(); } }",
+        ),
+    ] {
+        std::fs::write(dir.join(format!("other/{name}.cls")), src).unwrap();
+    }
+    std::fs::write(dir.join("src/Service.cls"),"public class Service { Map<KEY,String> keys; public static void run(){} public static void dead(){} }").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(&dir)
+        .args([
+            "check",
+            "src/Service.cls",
+            "--select",
+            "UnusedMethod,AvoidInterfaceAsMapKey",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    let results: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(results.len(), 2, "{results:?}");
+    assert!(
+        results
+            .iter()
+            .all(|d| d["path"].as_str().unwrap().ends_with("Service.cls"))
+    );
+    assert!(results.iter().any(|d| d["code"] == "AL417"));
+    assert!(
+        results
+            .iter()
+            .any(|d| d["code"] == "AL310" && d["message"].as_str().unwrap().contains("dead"))
+    );
+}
