@@ -7,6 +7,7 @@ description = "An extremely fast Salesforce Apex and Flow linter, written in Rus
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/mcarvin8/aplint"
+homepage = "https://mcarvin8.github.io/aplint/"
 keywords = ["salesforce", "apex", "flow", "linter", "pmd"]
 categories = ["command-line-utilities", "development-tools"]
 exclude = [".github/", ".cargo-husky/", "scripts/", "benches/", "tests/"]
