@@ -78,9 +78,9 @@ impl Rule for UnusedMethod {
                 return;
             }
             let sig = (simple(ctx.text(name)), arity(m));
-            if (calls.is_some_and(|set| set.contains(&sig))
+            if ((calls.is_some_and(|set| set.contains(&sig))
+                || (test && tests.is_some_and(|set| set.contains(&sig))))
                 && project.matches_overload(&class, &sig, m, ctx))
-                || (test && tests.is_some_and(|set| set.contains(&sig)))
                 || project.external_parameter(m, ctx)
             {
                 used = true;

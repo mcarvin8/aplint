@@ -9,7 +9,10 @@ class Work {
     @IsTest static void testWork() {
         Work.testsOnly();
         checkWork();
+        verify(new Set<Schema.SObjectField>{Account.Name});
     }
+    private static void verify(Set<SObjectField> fields) {}
+    private static void verify(SObjectField field) {} // expect: AL310
     private static void checkWork() {}
 }
 class Client {

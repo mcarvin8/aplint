@@ -13,10 +13,11 @@ pub(crate) struct Project {
     declared: Calls,
     overloads: Overloads,
     arguments: Overloads,
+    test_arguments: Overloads,
 
     pub test_types: HashSet<String>,
     returns: HashMap<String, HashSet<String>>,
-    chains: Vec<(bool, String, Signature)>,
+    chains: Vec<(bool, String, Signature, ArgTypes)>,
     // Apex LS withholds Unused issues for types with unresolved schema references.
     schema_references: HashSet<(String, String)>,
     unresolved: HashSet<String>,
@@ -32,10 +33,16 @@ pub(crate) struct Project {
 }
 
 fn normalized(ty: &str) -> String {
-    ty.to_ascii_lowercase()
+    let ty = ty
+        .to_ascii_lowercase()
         .replace(char::is_whitespace, "")
         .replace("schema.", "")
-        .replace("system.", "")
+        .replace("system.", "");
+    if let Some(element) = ty.strip_suffix("[]") {
+        format!("list<{element}>")
+    } else {
+        ty
+    }
 }
 
 fn parameters(n: Node, ctx: &Ctx) -> ArgTypes {
@@ -133,6 +140,27 @@ impl Project {
         if param == arg {
             return 2;
         }
+        // Prefer an SObject overload for known record types. Keep ties for
+        // unknown types and allow local classes to shadow standard objects.
+        if param == "sobject"
+            && !self.declared.contains_key(arg)
+            && (matches!(
+                arg,
+                "account"
+                    | "contact"
+                    | "lead"
+                    | "opportunity"
+                    | "case"
+                    | "user"
+                    | "task"
+                    | "event"
+                    | "campaign"
+            ) || ["__c", "__e", "__mdt", "__b", "__x"]
+                .iter()
+                .any(|suffix| arg.ends_with(suffix)))
+        {
+            return 1;
+        }
         if !self.parents.contains_key(arg) {
             return 0;
         }
@@ -155,6 +183,12 @@ impl Project {
     }
 
     fn resolve_overloads(&mut self) {
+        // Test calls count only for helpers declared in test classes.
+        for (key, args) in std::mem::take(&mut self.test_arguments) {
+            if self.test_types.contains(&key.0) {
+                self.arguments.entry(key).or_default().extend(args);
+            }
+        }
         for (key, args) in std::mem::take(&mut self.arguments) {
             let Some(options) = self.overloads.get(&key).filter(|s| s.len() > 1) else {
                 continue;
@@ -271,6 +305,9 @@ impl Project {
         for (k, v) in other.arguments {
             self.arguments.entry(k).or_default().extend(v);
         }
+        for (k, v) in other.test_arguments {
+            self.test_arguments.entry(k).or_default().extend(v);
+        }
         for (k, v) in other.overloads {
             self.overloads.entry(k).or_default().extend(v);
         }
@@ -293,14 +330,14 @@ impl Project {
     // the base to overriding methods. Never propagate unrelated overloads
     // across sibling classes just because they have the same parent.
     pub fn resolve(&mut self) {
-        self.resolve_overloads();
         self.resolve_chains();
+        self.resolve_overloads();
         self.resolve_inheritance();
     }
 
     // Restrict chained calls to types returned by the preceding member.
     fn resolve_chains(&mut self) {
-        for (test, member, sig) in self.chains.drain(..) {
+        for (test, member, sig, args) in self.chains.drain(..) {
             let Some(types) = self.returns.get(&member) else {
                 continue;
             };
@@ -316,6 +353,17 @@ impl Project {
                     .is_some_and(|methods| methods.contains(&sig))
                     || self.parents.contains_key(ty)
                 {
+                    if !args.is_empty() && self.overloads.contains_key(&(ty.clone(), sig.clone())) {
+                        let arguments = if test {
+                            &mut self.test_arguments
+                        } else {
+                            &mut self.arguments
+                        };
+                        arguments
+                            .entry((ty.clone(), sig.clone()))
+                            .or_default()
+                            .insert(args.clone());
+                    }
                     calls.entry(ty.clone()).or_default().insert(sig.clone());
                     self.external.insert(ty.clone());
                 }
@@ -689,15 +737,18 @@ impl<'a> References<'a> {
                 if !owner.is_some_and(|o| eq_ci(o, &class)) {
                     index.external.insert(class.clone());
                 }
-                if !test
-                    && count > 0
+                if count > 0
                     && (!self.single
                         || !index.overloads.is_empty()
                         || !owner.is_some_and(|o| eq_ci(o, &class)))
                 {
                     let types = self.argument_types(n, ctx);
-                    index
-                        .arguments
+                    let arguments = if test {
+                        &mut index.test_arguments
+                    } else {
+                        &mut index.arguments
+                    };
+                    arguments
                         .entry((class.clone(), sig.clone()))
                         .or_default()
                         .insert(types);
@@ -713,7 +764,12 @@ impl<'a> References<'a> {
                     .child_by_field_name("name")
                     .or_else(|| obj.child_by_field_name("field"))
                 {
-                    index.chains.push((test, simple(ctx.text(member)), sig));
+                    index.chains.push((
+                        test,
+                        simple(ctx.text(member)),
+                        sig,
+                        self.argument_types(n, ctx),
+                    ));
                 }
             }
         }
@@ -765,7 +821,7 @@ impl<'a> References<'a> {
         }
     }
 
-    fn argument_types(&self, n: Node, ctx: &Ctx) -> ArgTypes {
+    fn argument_types(&self, n: Node, ctx: &Ctx<'a, '_>) -> ArgTypes {
         args(n)
             .into_iter()
             .map(|a| match a.k() {
@@ -776,9 +832,35 @@ impl<'a> References<'a> {
                     .find(|(id, _)| eq_ci(id, ctx.text(a)))
                     .map(|(_, ty)| normalized(ty))
                     .unwrap_or_default(),
-                "object_creation_expression" | "cast_expression" => a
+                "array_creation_expression"
+                | "map_creation_expression"
+                | "object_creation_expression"
+                | "cast_expression" => a
                     .child_by_field_name("type")
-                    .map(|t| normalized(ctx.text(t)))
+                    .map(|t| {
+                        let ty = normalized(ctx.text(t));
+                        if a.child_by_field_name("dimensions").is_some() {
+                            format!("list<{ty}>")
+                        } else {
+                            ty
+                        }
+                    })
+                    .unwrap_or_default(),
+                "field_access"
+                    if a.child_by_field_name("field")
+                        .is_some_and(|f| eq_ci(ctx.text(f), "SObjectType")) =>
+                {
+                    "sobjecttype".into()
+                }
+                "method_invocation"
+                    if name_of(a, ctx).is_some_and(|m| eq_ci(m, "getSObjectType"))
+                        && args(a).is_empty() =>
+                {
+                    "sobjecttype".into()
+                }
+                "array_access" | "method_invocation" | "field_access" | "this" => self
+                    .receiver(a, ctx, self.classes.last().map(|&(_, name)| name), 0)
+                    .map(normalized)
                     .unwrap_or_default(),
                 "string_literal" => "string".into(),
                 "int" => "integer".into(),
