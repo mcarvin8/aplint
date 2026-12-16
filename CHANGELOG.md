@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/mcarvin8/aplint/compare/v0.6.2...v0.7.0) - 2026-12-16
+
+### ⛰️ Features
+
+
+- Port Salesforce Code Analyzer's built-in Regex rules ([#34](https://github.com/mcarvin8/aplint/pull/34)) - ([fda43f1](https://github.com/mcarvin8/aplint/commit/fda43f186e13f5eb9bf457121272232f48b65a6d))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Run only comparisons affected by script changes ([#36](https://github.com/mcarvin8/aplint/pull/36)) - ([6d12f4d](https://github.com/mcarvin8/aplint/commit/6d12f4d7648527015ae253a4317d21c087bd7418))
+
+
 ## [0.6.2](https://github.com/mcarvin8/aplint/compare/v0.6.1...v0.6.2) - 2026-12-16
 
 ### ⛰️ Features
