@@ -22,6 +22,16 @@ impl Rule for UnusedMethod {
         ) else {
             return;
         };
+        let class = if !project.test_types.is_empty() && n.k() == "class_declaration" {
+            top_level_class(n)
+                .filter(|outer| *outer != n)
+                .and_then(|outer| name_of(outer, ctx))
+                .map(|outer| format!("{}.{}", simple(outer), class))
+                .filter(|key| project.test_types.contains(key))
+                .unwrap_or(class)
+        } else {
+            class
+        };
         if !project.can_check(&class, n, ctx)
             || suppressed(n, ctx)
             || (n.k() == "interface_declaration" && has_modifier(n, "global", ctx))

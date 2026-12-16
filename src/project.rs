@@ -1,10 +1,48 @@
 use crate::rules::prelude::*;
 use std::collections::{HashMap, HashSet};
 
-type Signature = (String, usize);
-type ArgTypes = Vec<String>;
-type Overloads = HashMap<(String, Signature), HashSet<ArgTypes>>;
 type Calls = HashMap<String, HashSet<Signature>>;
+type Signature = (String, usize);
+type Overloads<T = Vec<String>> = HashMap<(String, Signature), HashSet<T>>;
+
+#[derive(Clone, Default, Eq, PartialEq, Hash)]
+struct ArgTypes {
+    types: Vec<String>,
+    // Calls used as arguments may be declared in files indexed later.
+    pending: Vec<(usize, String, Signature)>,
+}
+
+#[derive(Eq, PartialEq, Hash)]
+struct Member {
+    owner: String,
+    arity: Option<usize>,
+    ty: String,
+}
+
+// Calls with equal arity can have different return types. Narrow only
+// when every matching declaration agrees, regardless of indexing order.
+fn unique_return<'a>(
+    members: &'a HashSet<Member>,
+    owner: Option<&str>,
+    count: usize,
+) -> Option<&'a str> {
+    let mut types = members
+        .iter()
+        .filter(|m| m.arity == Some(count) && owner.is_none_or(|o| o == m.owner))
+        .map(|m| m.ty.as_str());
+    let first = types.next()?;
+    types.all(|ty| ty == first).then_some(first)
+}
+
+struct Chain {
+    test: bool,
+    receiver: Option<String>,
+    factory: Option<Signature>,
+    member: String,
+    arity: Option<usize>,
+    sig: Signature,
+    args: ArgTypes,
+}
 
 #[derive(Default)]
 pub(crate) struct Project {
@@ -14,12 +52,13 @@ pub(crate) struct Project {
     overrides: Calls,
     super_calls: Vec<(bool, String, Signature, ArgTypes)>,
     overloads: Overloads,
-    arguments: Overloads,
-    test_arguments: Overloads,
+    selected: Overloads,
+    arguments: Overloads<ArgTypes>,
+    test_arguments: Overloads<ArgTypes>,
 
     pub test_types: HashSet<String>,
-    returns: HashMap<String, HashSet<String>>,
-    chains: Vec<(bool, String, Signature, ArgTypes)>,
+    returns: HashMap<String, HashSet<Member>>,
+    chains: Vec<Chain>,
     // Apex LS withholds Unused issues for types with unresolved schema references.
     schema_references: HashSet<(String, String)>,
     unresolved: HashSet<String>,
@@ -32,6 +71,15 @@ pub(crate) struct Project {
     parents: HashMap<String, Vec<String>>,
     interfaces: HashSet<String>,
     pub risky: HashSet<String>,
+}
+
+// Only nested test helpers have qualified keys. Production classes
+// continue to share the simple names used by the hierarchy index.
+fn indexed_name<'a>(declared: &Calls, name: &'a str) -> &'a str {
+    match name.rsplit_once('.') {
+        Some((_, short)) if !declared.contains_key(name) => short,
+        _ => name,
+    }
 }
 
 fn record_type_name(arg: &str) -> bool {
@@ -65,7 +113,7 @@ fn normalized(ty: &str) -> String {
     }
 }
 
-fn parameters(n: Node, ctx: &Ctx) -> ArgTypes {
+fn parameters(n: Node, ctx: &Ctx) -> Vec<String> {
     let Some(p) = n.child_by_field_name("parameters") else {
         return Vec::new();
     };
@@ -211,13 +259,22 @@ impl Project {
                 continue;
             };
             let mut selected = HashSet::new();
-            for call in args {
+            for mut call in args {
+                for (i, owner, (name, count)) in call.pending {
+                    let Some(members) = self.returns.get(&name) else {
+                        continue;
+                    };
+                    let owner = indexed_name(&self.declared, &owner);
+                    if let Some(ty) = unique_return(members, Some(owner), count) {
+                        call.types[i] = ty.to_owned();
+                    }
+                }
                 let scores: Vec<_> = options
                     .iter()
                     .map(|params| {
                         let score: usize = params
                             .iter()
-                            .zip(&call)
+                            .zip(&call.types)
                             .map(|(p, a)| self.match_score(&key.0, p, a))
                             .sum();
                         (params, score)
@@ -231,14 +288,14 @@ impl Project {
                         .map(|(p, _)| p.clone()),
                 );
             }
-            self.arguments.insert(key, selected);
+            self.selected.insert(key, selected);
         }
     }
 
     pub fn matches_overload(&self, class: &str, sig: &Signature, m: Node, ctx: &Ctx) -> bool {
-        self.arguments.is_empty()
+        self.selected.is_empty()
             || self
-                .arguments
+                .selected
                 .get(&(class.to_owned(), sig.clone()))
                 .is_none_or(|selected| selected.contains(&parameters(m, ctx)))
     }
@@ -256,12 +313,12 @@ impl Project {
             if let Some(body) = n.child_by_field_name("body") {
                 self.hierarchy(body, ctx);
             }
-            self.record_type(n, ctx);
+            self.record_type(n, ctx, &str::to_ascii_lowercase);
         }
     }
 
-    fn record_type(&mut self, n: Node, ctx: &Ctx) {
-        let Some(name) = name_of(n, ctx).map(simple) else {
+    fn record_type(&mut self, n: Node, ctx: &Ctx, qualify: &impl Fn(&str) -> String) {
+        let Some(name) = name_of(n, ctx).map(qualify) else {
             return;
         };
         if n.kind() == "interface_declaration" {
@@ -278,10 +335,10 @@ impl Project {
                         parents.extend(
                             list.named_children(&mut cursor)
                                 .filter(|x| !is_comment(*x))
-                                .map(|t| parent_type(ctx.text(t))),
+                                .map(|t| qualify(&parent_type(ctx.text(t)))),
                         );
                     } else {
-                        parents.push(parent_type(ctx.text(list)));
+                        parents.push(qualify(&parent_type(ctx.text(list))));
                     }
                 }
                 "class_body" if has_modifier(n, "abstract", ctx) => {
@@ -351,6 +408,19 @@ impl Project {
     // the base to overriding methods. Never propagate unrelated overloads
     // across sibling classes just because they have the same parent.
     pub fn resolve(&mut self) {
+        let aliases: Vec<_> = self
+            .tests
+            .keys()
+            .filter(|name| name.contains('.') && !self.declared.contains_key(*name))
+            .cloned()
+            .collect();
+        for name in aliases {
+            let short = simple(&name);
+            if let Some(calls) = self.tests.remove(&name) {
+                self.external.insert(short.clone());
+                self.tests.entry(short).or_default().extend(calls);
+            }
+        }
         self.resolve_chains();
         self.resolve_inheritance();
         self.resolve_bases();
@@ -365,7 +435,7 @@ impl Project {
             for (test, calls) in [(false, &self.calls), (true, &self.tests)] {
                 if let Some(called) = calls.get(class) {
                     for sig in overrides.intersection(called) {
-                        pending.push((test, class.clone(), sig.clone(), Vec::new()));
+                        pending.push((test, class.clone(), sig.clone(), ArgTypes::default()));
                     }
                 }
             }
@@ -392,7 +462,7 @@ impl Project {
                 };
                 calls.entry(parent.clone()).or_default().insert(sig.clone());
                 self.external.insert(parent.clone());
-                if !args.is_empty() {
+                if !args.types.is_empty() {
                     let arguments = if test {
                         &mut self.test_arguments
                     } else {
@@ -412,7 +482,16 @@ impl Project {
 
     // Restrict chained calls to types returned by the preceding member.
     fn resolve_chains(&mut self) {
-        for (test, member, sig, args) in self.chains.drain(..) {
+        for Chain {
+            test,
+            receiver,
+            factory,
+            member,
+            arity,
+            sig,
+            args,
+        } in self.chains.drain(..)
+        {
             let Some(types) = self.returns.get(&member) else {
                 continue;
             };
@@ -421,26 +500,45 @@ impl Project {
             } else {
                 &mut self.calls
             };
-            for ty in types {
+            // For factory().configure().run(), narrow configure to a
+            // unique factory result. A tie must keep both possible owners.
+            let receiver = receiver
+                .as_deref()
+                .or_else(|| {
+                    let (name, count) = factory?;
+                    unique_return(self.returns.get(&name)?, None, count)
+                })
+                .map(|ty| indexed_name(&self.declared, ty));
+            let candidates = types.iter().filter(|m| m.arity == arity);
+            // An inherited or unresolved member may not have a declaration
+            // on the receiver itself. Preserve all plausible targets then.
+            let known = receiver.filter(|r| candidates.clone().any(|m| m.owner == *r));
+            for member in candidates {
+                if known.is_some_and(|r| r != member.owner) {
+                    continue;
+                }
+                let ty = indexed_name(&self.declared, &member.ty);
                 if self
                     .declared
                     .get(ty)
                     .is_some_and(|methods| methods.contains(&sig))
                     || self.parents.contains_key(ty)
                 {
-                    if !args.is_empty() && self.overloads.contains_key(&(ty.clone(), sig.clone())) {
+                    if !args.types.is_empty()
+                        && self.overloads.contains_key(&(ty.to_owned(), sig.clone()))
+                    {
                         let arguments = if test {
                             &mut self.test_arguments
                         } else {
                             &mut self.arguments
                         };
                         arguments
-                            .entry((ty.clone(), sig.clone()))
+                            .entry((ty.to_owned(), sig.clone()))
                             .or_default()
                             .insert(args.clone());
                     }
-                    calls.entry(ty.clone()).or_default().insert(sig.clone());
-                    self.external.insert(ty.clone());
+                    calls.entry(ty.to_owned()).or_default().insert(sig.clone());
+                    self.external.insert(ty.to_owned());
                 }
             }
         }
@@ -566,10 +664,10 @@ impl Project {
 #[derive(Default)]
 pub(crate) struct References<'a> {
     test: bool,
+    test_inner: Vec<&'a str>,
     test_method_end: usize,
     method: Option<(usize, &'a str, usize)>,
     enums: Vec<(&'a str, &'a str)>,
-    local_returns: Vec<(&'a str, &'a str, usize, &'a str)>,
     single: bool,
     classes: Vec<(usize, &'a str)>,
     scopes: Vec<(usize, usize)>,
@@ -686,18 +784,47 @@ impl<'a> References<'a> {
         }
     }
 
+    // Test helpers are frequently repeated across unrelated test classes.
+    fn class_key(&self, name: &str) -> String {
+        if self.test_inner.iter().any(|inner| eq_ci(inner, name)) {
+            if let Some(&(_, outer)) = self.classes.first() {
+                return format!("{}.{}", simple(outer), simple(name));
+            }
+        }
+        name.to_ascii_lowercase()
+    }
+
+    fn return_type(&self, ty: &str) -> String {
+        if self.test_inner.is_empty() {
+            normalized(ty)
+        } else {
+            normalized(&self.class_key(ty))
+        }
+    }
+
     fn enter_type(&mut self, n: Node, ctx: &Ctx<'a, '_>, index: &mut Project) {
         if self.classes.is_empty() {
             self.test = is_test_class(n, ctx);
+            self.test_inner.clear();
         }
-        index.record_type(n, ctx);
         self.scopes.push((n.end_byte(), self.bindings.len()));
         if let Some(name) = name_of(n, ctx) {
             self.classes.push((n.end_byte(), name));
         }
+        if self.test && self.classes.len() == 1 {
+            if let Some(body) = n.child_by_field_name("body") {
+                let mut c = body.walk();
+                self.test_inner.extend(
+                    body.named_children(&mut c)
+                        .filter(|m| m.k() == "class_declaration")
+                        .filter_map(|m| name_of(m, ctx)),
+                );
+            }
+        }
+        index.record_type(n, ctx, &|id| self.class_key(id));
         if let Some(body) = n.child_by_field_name("body") {
             let mut c = body.walk();
-            let Some(class) = name_of(n, ctx).map(simple) else {
+            let Some(class) = name_of(n, ctx).map(|id| self.class_key(id)) else {
                 return;
             };
             if self.test {
@@ -722,7 +849,11 @@ impl<'a> References<'a> {
                                 .returns
                                 .entry(simple(name))
                                 .or_default()
-                                .insert(simple(ty));
+                                .insert(Member {
+                                    owner: class.clone(),
+                                    arity: None,
+                                    ty: self.return_type(ty),
+                                });
                         }
                     }
                     "method_declaration" => {
@@ -743,14 +874,11 @@ impl<'a> References<'a> {
                                 .child_by_field_name("type")
                                 .filter(|t| t.k() != "void_type")
                             {
-                                if let Some(&(_, owner)) = self.classes.last() {
-                                    self.local_returns.push((owner, id, count, ctx.text(ty)));
-                                }
-                                index
-                                    .returns
-                                    .entry(simple(id))
-                                    .or_default()
-                                    .insert(simple(ctx.text(ty)));
+                                index.returns.entry(simple(id)).or_default().insert(Member {
+                                    owner: class.clone(),
+                                    arity: Some(count),
+                                    ty: self.return_type(ctx.text(ty)),
+                                });
                             }
                         }
                     }
@@ -833,9 +961,12 @@ impl<'a> References<'a> {
             let sig = (simple(method), count);
             if object.is_some_and(|o| o.k() == "super") {
                 if let Some(class) = owner {
-                    index
-                        .super_calls
-                        .push((test, simple(class), sig, self.argument_types(n, ctx)));
+                    index.super_calls.push((
+                        test,
+                        self.class_key(class),
+                        sig,
+                        self.argument_types(n, ctx),
+                    ));
                 }
                 return;
             }
@@ -848,7 +979,7 @@ impl<'a> References<'a> {
                     .find(|id| {
                         index
                             .declared
-                            .get(&simple(id))
+                            .get(&self.class_key(id))
                             .is_some_and(|decls| decls.contains(&sig))
                     })
                     .or(target)
@@ -856,8 +987,13 @@ impl<'a> References<'a> {
                 target
             };
             if let Some(class) = target {
-                let class = simple(class);
-                if !owner.is_some_and(|o| eq_ci(o, &class)) {
+                let same_owner = owner.is_some_and(|o| eq_ci(o, class));
+                let class = if self.test {
+                    self.class_key(class)
+                } else {
+                    simple(class)
+                };
+                if !same_owner {
                     index.external.insert(class.clone());
                 } else if self.method.is_some_and(|(end, id, size)| {
                     n.start_byte() < end && eq_ci(id, method) && size == count
@@ -870,11 +1006,7 @@ impl<'a> References<'a> {
                     // A recursive call alone cannot make a method reachable.
                     return;
                 }
-                if count > 0
-                    && (!self.single
-                        || !index.overloads.is_empty()
-                        || !owner.is_some_and(|o| eq_ci(o, &class)))
-                {
+                if count > 0 && (!self.single || !index.overloads.is_empty() || !same_owner) {
                     let types = self.argument_types(n, ctx);
                     let arguments = if test {
                         &mut index.test_arguments
@@ -903,12 +1035,24 @@ impl<'a> References<'a> {
                     }) {
                         return;
                     }
-                    index.chains.push((
+                    let receiver = match obj.child_by_field_name("object") {
+                        Some(base) => self.receiver(base, ctx, owner, 0),
+                        None => owner,
+                    };
+                    index.chains.push(Chain {
                         test,
-                        simple(ctx.text(member)),
+                        receiver: receiver.map(|name| self.class_key(name)),
+                        factory: obj
+                            .child_by_field_name("object")
+                            .filter(|base| receiver.is_none() && base.k() == "method_invocation")
+                            .and_then(|base| {
+                                name_of(base, ctx).map(|name| (simple(name), args(base).len()))
+                            }),
+                        member: simple(ctx.text(member)),
+                        arity: (obj.k() == "method_invocation").then(|| args(obj).len()),
                         sig,
-                        self.argument_types(n, ctx),
-                    ));
+                        args: self.argument_types(n, ctx),
+                    });
                 }
             }
         }
@@ -971,9 +1115,11 @@ impl<'a> References<'a> {
     }
 
     fn argument_types(&self, n: Node, ctx: &Ctx<'a, '_>) -> ArgTypes {
-        args(n)
+        let mut pending = Vec::new();
+        let types = args(n)
             .into_iter()
-            .map(|a| match a.k() {
+            .enumerate()
+            .map(|(i, a)| match a.k() {
                 "identifier" => self
                     .bindings
                     .iter()
@@ -1043,31 +1189,33 @@ impl<'a> References<'a> {
                         .map(normalized)
                         .unwrap_or_default()
                 }
-                "method_invocation" if a.child_by_field_name("object").is_none() => {
-                    let Some((_, owner)) = self.classes.last() else {
-                        return String::new();
-                    };
-                    let name = name_of(a, ctx).unwrap_or_default();
-                    let count = args(a).len();
-                    let mut types = self
-                        .local_returns
-                        .iter()
-                        .filter(|(class, id, size, _)| {
-                            class == owner && *size == count && eq_ci(id, name)
-                        })
-                        .map(|(_, _, _, ty)| normalized(ty));
-                    match types.next() {
-                        Some(first) if types.all(|ty| ty == first) => first,
-                        _ => String::new(),
-                    }
-                }
                 "method_invocation"
                     if name_of(a, ctx).is_some_and(|m| eq_ci(m, "getSObjectType"))
                         && args(a).is_empty() =>
                 {
                     "sobjecttype".into()
                 }
-                "array_access" | "method_invocation" | "this" => self
+                "method_invocation" => {
+                    let owner = self.classes.last().map(|&(_, name)| name);
+                    if let Some(ty) = self.receiver(a, ctx, owner, 0) {
+                        return normalized(ty);
+                    }
+                    let receiver = match a.child_by_field_name("object") {
+                        None => owner,
+                        Some(obj) => self.receiver(obj, ctx, owner, 0),
+                    };
+                    if let (Some(class), Some(id)) = (receiver, name_of(a, ctx)) {
+                        let count = args(a).len();
+                        if count == 0 && eq_ci(id, "keySet") {
+                            if let Some((key, _)) = map_types(class) {
+                                return format!("set<{}>", normalized(key));
+                            }
+                        }
+                        pending.push((i, self.class_key(class), (simple(id), count)));
+                    }
+                    String::new()
+                }
+                "array_access" | "this" => self
                     .receiver(a, ctx, self.classes.last().map(|&(_, name)| name), 0)
                     .map(normalized)
                     .unwrap_or_default(),
@@ -1076,7 +1224,8 @@ impl<'a> References<'a> {
                 "boolean" | "true" | "false" => "boolean".into(),
                 _ => String::new(),
             })
-            .collect()
+            .collect();
+        ArgTypes { types, pending }
     }
 }
 
@@ -1105,6 +1254,11 @@ fn element_type(ty: &str) -> Option<&str> {
     if eq_ci(container.trim(), "List") {
         return Some(args.trim());
     }
+    map_types(ty).map(|(_, value)| value)
+}
+
+fn map_types(ty: &str) -> Option<(&str, &str)> {
+    let (container, args) = ty.trim().strip_suffix('>')?.split_once('<')?;
     if !eq_ci(container.trim(), "Map") {
         return None;
     }
@@ -1113,7 +1267,7 @@ fn element_type(ty: &str) -> Option<&str> {
         match c {
             '<' => depth += 1,
             '>' => depth -= 1,
-            ',' if depth == 0 => return Some(args[i + 1..].trim()),
+            ',' if depth == 0 => return Some((args[..i].trim(), args[i + 1..].trim())),
             _ => {}
         }
     }
