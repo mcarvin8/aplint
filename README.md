@@ -261,7 +261,7 @@ For `UnusedMethod` and `AvoidInterfaceAsMapKey`, aplint looks up the nearest `sf
 
 Known differences from PMD:
 
-- `UnusedMethod` matches Apex calls by simple receiver type, method name and argument count. It skips public and protected methods without evidence of outside use, and conservatively skips annotated entry points and public methods on interface implementations. Same-arity overloads, dynamic calls and references from non-Apex metadata can lead to missed or extra findings.
+- `UnusedMethod` distinguishes test calls from production calls and follows inheritance, interface implementations and chained calls. It uses known argument types to distinguish overloads and keeps tied candidates. A test-only reference does not count as production use. The CLI skips member checks on controllers and extensions referenced by Visualforce pages and components in Salesforce packages. Like PMD, it can flag an unused constructor parameter on the declaration line. Type names, overload resolution, dynamic references, incomplete dependencies and class-level usage are approximate. Review findings before removing methods.
 - `AvoidInterfaceAsMapKey` follows inheritance by simple type name. Names shared by different namespaces or outer classes can collide. Both rules share one index per run, so check unrelated projects separately.
 
 - `ApexAssertionsShouldIncludeMessage` also flags `System.Assert.x(...)` calls, which are the same methods as `Assert.x(...)`; PMD only matches the `Assert.x` spelling.

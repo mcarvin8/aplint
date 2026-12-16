@@ -123,7 +123,22 @@ fn main() -> Result<ExitCode> {
             let mut files = collect_files(&paths, &config);
             let mut parsed = std::collections::HashMap::new();
             if linter.needs_all_apex() {
-                parsed = apex_sources(&files, &config)?
+                let mut controllers = Vec::new();
+                let mut sources = apex_sources(&files, &config)?;
+                if linter.rules().iter().any(|r| r.meta().code == "AL310") {
+                    let attributes = regex::Regex::new(
+                        r#"(?i)\b(?:controller|extensions)\s*=\s*["']([^"']+)["']"#,
+                    )?;
+                    for path in sources.iter().filter(|p| is_visualforce(p)) {
+                        if let Ok(text) = std::fs::read_to_string(path) {
+                            for caps in attributes.captures_iter(&text) {
+                                controllers.extend(caps[1].split(',').map(|s| s.trim().to_owned()));
+                            }
+                        }
+                    }
+                }
+                sources.retain(|p| !is_visualforce(p));
+                parsed = sources
                     .into_par_iter()
                     .filter_map(|p| {
                         let file = aplint::ApexFile::new(std::fs::read_to_string(&p).ok()?)?;
@@ -131,6 +146,7 @@ fn main() -> Result<ExitCode> {
                     })
                     .collect();
                 linter.set_parsed_apex(parsed.par_iter().map(|(_, file)| file));
+                linter.set_visualforce_controllers(&controllers);
             }
             if linter.needs_all_flows() {
                 // Before the manifest filter: subflows it leaves out are still called.
@@ -337,7 +353,22 @@ fn is_lintable(p: &Path) -> bool {
     ) || p.to_str().is_some_and(aplint::flow::is_flow_path)
 }
 
+fn is_visualforce(p: &Path) -> bool {
+    matches!(
+        p.extension().and_then(|s| s.to_str()),
+        Some("page" | "component")
+    )
+}
+
 fn collect_files(paths: &[PathBuf], config: &Config) -> Vec<PathBuf> {
+    collect_matching(paths, config, is_lintable)
+}
+
+fn collect_matching(
+    paths: &[PathBuf],
+    config: &Config,
+    include: fn(&Path) -> bool,
+) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for root in paths {
         if root.is_file() {
@@ -353,7 +384,7 @@ fn collect_files(paths: &[PathBuf], config: &Config) -> Vec<PathBuf> {
             .build();
         for entry in walker.flatten() {
             let p = entry.path();
-            if entry.file_type().is_some_and(|t| t.is_file()) && is_lintable(p) {
+            if entry.file_type().is_some_and(|t| t.is_file()) && include(p) {
                 out.push(p.to_path_buf());
             }
         }
@@ -392,11 +423,11 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<std::collections::
                 }
                 let path = root.join(dir);
                 if path.is_dir() {
-                    apex.extend(
-                        collect_files(&[path], config)
-                            .into_iter()
-                            .filter(|p| !p.to_str().is_some_and(aplint::flow::is_flow_path)),
-                    );
+                    apex.extend(collect_matching(&[path], config, |p| {
+                        is_visualforce(p)
+                            || (is_lintable(p)
+                                && !p.to_str().is_some_and(aplint::flow::is_flow_path))
+                    }));
                 }
             }
         }

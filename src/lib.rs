@@ -174,7 +174,7 @@ impl<'r> Linter<'r> {
                 let file = file.borrow();
                 let ctx = Ctx::new(&file.src, "", &self.options, self.rules[0].meta());
                 let root = file.tree.root_node();
-                if maps {
+                if maps && !methods {
                     index.hierarchy(root, &ctx);
                 }
                 if methods {
@@ -184,8 +184,18 @@ impl<'r> Linter<'r> {
                 index
             })
             .reduce(project::Project::default, project::Project::merge);
+        if methods {
+            project.resolve();
+        }
         project.finish();
         self.project = Some(project);
+    }
+
+    /// Register controllers referenced by Visualforce after indexing Apex.
+    pub fn set_visualforce_controllers(&mut self, names: &[String]) {
+        if let Some(project) = self.project.as_mut() {
+            project.controllers = names.iter().map(|s| project::simple(s)).collect();
+        }
     }
 
     /// True if any selected rule checks Apex.
@@ -227,7 +237,11 @@ impl<'r> Linter<'r> {
             ctx.project = Some(&hierarchy);
         }
         let methods = local && self.rules.iter().any(|r| r.meta().code == "AL310");
-        let mut refs = project::References::default();
+        let mut refs = if methods {
+            project::References::local(tree.root_node())
+        } else {
+            project::References::default()
+        };
         let mut calls = project::Project::default();
         let mut pending = Vec::new();
         visit(tree.root_node(), &mut |n| {
@@ -247,6 +261,9 @@ impl<'r> Linter<'r> {
             }
         });
         // A later method or sibling class may call an earlier declaration.
+        if methods {
+            calls.resolve();
+        }
         ctx.project = Some(&calls);
         for (rule, n) in pending {
             ctx.rule = rule.meta();

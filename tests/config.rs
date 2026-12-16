@@ -928,3 +928,32 @@ fn apex_index_includes_sibling_packages_without_reporting_them() {
             .any(|d| d["code"] == "AL310" && d["message"].as_str().unwrap().contains("dead"))
     );
 }
+
+#[test]
+fn unused_method_excludes_visualforce_controllers() {
+    let dir = project("visualforce", "");
+    std::fs::write(
+        dir.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"src"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/View.page"),
+        r#"<apex:page controller="Screen" extensions="First, Second"/>"#,
+    )
+    .unwrap();
+    for class in ["Screen", "First", "Second", "Other"] {
+        std::fs::write(
+            dir.join(format!("src/{class}.cls")),
+            format!("class {class} {{ public void unused() {{}} }}"),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        dir.join("src/Caller.cls"),
+        "class Caller { Screen a; First b; Second c; Other d; }",
+    )
+    .unwrap();
+    let (found, _) = run(&dir, &dir, &["--select", "AL310"]);
+    assert_eq!(found, "Other.cls AL310");
+}

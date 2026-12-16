@@ -10,8 +10,8 @@ impl Rule for UnusedMethod {
             name: "UnusedMethod",
             category: Category::Design,
             severity: Severity::Warning,
-            description: "Remove unused methods in referenced classes. Calls are matched by receiver, name and argument count.",
-            kinds: &["class_declaration"],
+            description: "Remove unused methods in referenced Apex types. Production methods need non-test callers. Overload and inheritance resolution is approximate.",
+            kinds: &["class_declaration", "interface_declaration"],
         }
     }
     fn check(&self, n: Node, ctx: &mut Ctx) {
@@ -22,19 +22,43 @@ impl Rule for UnusedMethod {
         ) else {
             return;
         };
+        if suppressed(n, ctx) {
+            return;
+        }
+        let controller = !project.controllers.is_empty()
+            && top_level_class(n)
+                .and_then(|t| name_of(t, ctx))
+                .is_some_and(|name| project.controllers.contains(&simple(name)));
+        let test = project.test_types.contains(&class);
+        let tests = project.tests.get(&class);
         let calls = project.calls.get(&class);
         let mut cursor = body.walk();
         let mut unused = Vec::new();
-        let mut used = false;
+        let mut used = project.types.contains(&class) || has_modifier(n, "global", ctx);
+        let mut rooted = used;
         let mut external = project.external.contains(&class);
         for m in body.named_children(&mut cursor) {
+            if m.k() == "constructor_declaration" {
+                check_constructor(m, ctx);
+                continue;
+            }
+            if controller {
+                continue;
+            }
             if m.kind() == "field_declaration" {
+                rooted |= annotation(m, "TestVisible", ctx).is_some()
+                    || annotation(m, "AuraEnabled", ctx).is_some();
                 let mut c = m.walk();
-                external |= m
+                let accessed = m
                     .named_children(&mut c)
                     .filter_map(|v| name_of(v, ctx))
                     .any(|f| project.fields.contains(&(class.clone(), simple(f))));
+                external |= accessed;
+                used |= accessed;
                 continue;
+            }
+            if m.kind() == "class_declaration" {
+                rooted |= name_of(m, ctx).is_some_and(|id| project.types.contains(&simple(id)));
             }
             if m.kind() != "method_declaration" {
                 continue;
@@ -43,14 +67,14 @@ impl Rule for UnusedMethod {
                 continue;
             };
             let sig = (simple(ctx.text(name)), arity(m));
-            if calls.is_some_and(|set| set.contains(&sig)) {
+            if (calls.is_some_and(|set| set.contains(&sig))
+                && project.matches_overload(&class, &sig, m, ctx))
+                || (test && tests.is_some_and(|set| set.contains(&sig)))
+            {
                 used = true;
                 continue;
             }
-            if project.uncertain.contains(&sig)
-                || m.child_by_field_name("body").is_none()
-                || matches!(sig.0.as_str(), "equals" | "hashcode" | "tostring")
-            {
+            if matches!(sig.0.as_str(), "equals" | "hashcode" | "tostring") {
                 continue;
             }
             let mut public = false;
@@ -60,30 +84,87 @@ impl Rule for UnusedMethod {
                 for item in mods.named_children(&mut c) {
                     let text = ctx.text(item);
                     if item.kind() == "annotation" {
-                        skip |= !text.to_ascii_lowercase().starts_with("@suppresswarnings");
+                        let annotation = name_of(item, ctx).unwrap_or_default();
+                        skip |= [
+                            "istest",
+                            "testsetup",
+                            "testvisible",
+                            "auraenabled",
+                            "integrationtest",
+                            "teardown",
+                            "beforeclass",
+                        ]
+                        .iter()
+                        .any(|a| eq_ci(annotation, a))
+                            || unused_suppression(text);
                     } else if eq_ci(text, "public") {
                         public = true;
-                        skip |= n.child_by_field_name("interfaces").is_some();
+                        skip |= project.platform_method(&class, &sig.0);
                     } else if eq_ci(text, "protected") {
                         public = true;
                     } else {
-                        skip |= ["global", "override", "webservice", "testmethod"]
+                        skip |= ["global", "webservice", "testmethod"]
                             .iter()
                             .any(|kw| eq_ci(text, kw));
                     }
                 }
             }
-            if !skip {
+            if skip {
+                rooted |= test || !is_test_method(m, ctx);
+            } else {
                 unused.push((name, public));
             }
         }
-        if used || external {
+        if used || rooted {
             for (name, public) in unused {
-                if public && !external {
+                if public && !external && !rooted {
                     continue;
                 }
                 ctx.report(name, format!("Method '{}' is unused", ctx.text(name)));
             }
+        }
+    }
+}
+
+fn unused_suppression(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    t.starts_with("@suppresswarnings") && (t.contains("'unused'") || t.contains("'pmd'"))
+}
+
+fn suppressed(n: Node, ctx: &Ctx) -> bool {
+    annotation(n, "SuppressWarnings", ctx).is_some_and(|a| unused_suppression(ctx.text(a)))
+}
+
+// PMD accepts any single-line Unused issue at the method's start line.
+// Apex LS registers constructor parameters as local variables, including
+// on Visualforce controllers where it skips member-level unused checks.
+fn check_constructor(n: Node, ctx: &mut Ctx) {
+    let (Some(params), Some(body), Some(name)) = (
+        n.child_by_field_name("parameters"),
+        n.child_by_field_name("body"),
+        n.child_by_field_name("name"),
+    ) else {
+        return;
+    };
+    if suppressed(n, ctx) {
+        return;
+    }
+    let mut c = params.walk();
+    for p in params
+        .named_children(&mut c)
+        .filter(|p| p.k() == "formal_parameter")
+    {
+        let Some(id) = p.child_by_field_name("name") else {
+            continue;
+        };
+        if id.start_position().row != name.start_position().row {
+            continue;
+        }
+        let param = ctx.text(id);
+        if !any_descendant(body, false, |v| {
+            v.k() == "identifier" && eq_ci(ctx.text(v), param)
+        }) {
+            ctx.report(name, format!("Constructor parameter '{param}' is unused"));
         }
     }
 }
