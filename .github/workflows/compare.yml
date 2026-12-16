@@ -1,25 +1,21 @@
 name: Compare with External Tools
 
-# Runs aplint and PMD side by side on real open-source Apex code and reports:
-#
-#   - speed: hyperfine wall time (mean Ã‚Â± stddev) and max RSS for each tool,
-#     with PMD restricted to the same rules aplint implements
-#     (`aplint rules --format pmd-ruleset`), so the comparison is like for like.
-#   - parity: per rule, how many findings both tools report on the same
-#     file+line, and how many only one of them reports (scripts/parity.py).
-#
-# Everything is in scripts/compare.sh, which also runs locally (needs Java 17+,
-# hyperfine, python3 and git). Results go to the job summary and an artifact.
-#
-# The flow-scanner job does the same for aplint's flow rules against Code
-# Analyzer's Flow Scanner (the Python program in the
-# @salesforce/code-analyzer-flow-engine npm package) on the projects in
-# scripts/flow-corpus.txt and generated subflow projects
-# (scripts/compare-flows.sh, scripts/flow_parity.py).
+# PRs compare only engines affected by changes to scripts or corpus lists.
+# Manual runs can target any one engine or all three. Each comparison
+# publishes timings, peak memory and per-rule agreement as a summary and artifact.
 
 on:
   workflow_dispatch:
     inputs:
+      engine:
+        description: Comparison to run
+        type: choice
+        default: all
+        options:
+          - all
+          - pmd
+          - flow
+          - regex
       pmd_version:
         description: PMD version (e.g. 7.20.0), or "latest"
         type: string
@@ -48,7 +44,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      pmd: ${{ steps.filter.outputs.pmd == 'true' || inputs.engine == 'all' || inputs.engine == 'pmd' }}
+      flow: ${{ steps.filter.outputs.flow == 'true' || inputs.engine == 'all' || inputs.engine == 'flow' }}
+      regex: ${{ steps.filter.outputs.regex == 'true' || inputs.engine == 'all' || inputs.engine == 'regex' }}
+    steps:
+      - name: Detect changed comparison inputs
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            pmd:
+              - 'scripts/compare.sh'
+              - 'scripts/parity.py'
+              - 'scripts/configure_npsp.py'
+              - 'scripts/corpus.txt'
+            flow:
+              - 'scripts/compare-flows.sh'
+              - 'scripts/flow_parity.py'
+              - 'scripts/flow-corpus.txt'
+              - 'scripts/flow-parity-known.txt'
+              - 'scripts/gen_subflow_cycles.py'
+            regex:
+              - 'scripts/benchmark-regex.cjs'
+              - 'scripts/compare-regex.cjs'
+              - 'scripts/corpus.txt'
+
   compare:
+    needs: changes
+    if: needs.changes.outputs.pmd == 'true'
     name: aplint vs PMD
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -103,6 +132,8 @@ jobs:
           if-no-files-found: warn
 
   flow-scanner:
+    needs: changes
+    if: needs.changes.outputs.flow == 'true'
     name: aplint vs Flow Scanner
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -156,6 +187,8 @@ jobs:
           if-no-files-found: warn
 
   regex:
+    needs: changes
+    if: needs.changes.outputs.regex == 'true'
     name: aplint vs Salesforce Regex
     runs-on: ubuntu-latest
     timeout-minutes: 60
