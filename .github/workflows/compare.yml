@@ -1,4 +1,4 @@
-name: Compare with PMD, Flow Scanner and Regex
+name: Compare with External Tools
 
 # Runs aplint and PMD side by side on real open-source Apex code and reports:
 #
@@ -47,7 +47,6 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
-      - 'src/rules/regex/**'
       - '.github/workflows/compare.yml'
 
 permissions:
