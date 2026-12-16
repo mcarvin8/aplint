@@ -121,12 +121,16 @@ fn main() -> Result<ExitCode> {
                 .transpose()?;
             let start = Instant::now();
             let mut files = collect_files(&paths, &config);
+            let mut parsed = std::collections::HashMap::new();
             if linter.needs_all_apex() {
-                let apex = apex_sources(&files, &config)?;
-                linter.set_apex(
-                    apex.par_iter()
-                        .filter_map(|p| std::fs::read_to_string(p).ok()),
-                );
+                parsed = apex_sources(&files, &config)?
+                    .into_par_iter()
+                    .filter_map(|p| {
+                        let file = aplint::ApexFile::new(std::fs::read_to_string(&p).ok()?)?;
+                        Some((p, file))
+                    })
+                    .collect();
+                linter.set_parsed_apex(parsed.par_iter().map(|(_, file)| file));
             }
             if linter.needs_all_flows() {
                 // Before the manifest filter: subflows it leaves out are still called.
@@ -155,20 +159,25 @@ fn main() -> Result<ExitCode> {
                 .par_iter()
                 .flat_map_iter(|p| {
                     let shown = p.display().to_string();
-                    match std::fs::read_to_string(p) {
-                        Ok(src) => {
-                            let mut diags = linter.lint(&shown, &src);
-                            let ignored = config.ignored_codes(p);
-                            if !ignored.is_empty() {
-                                diags.retain(|d| !ignored.contains(&d.code));
+                    let mut diags = if let Some(file) = std::path::absolute(p)
+                        .ok()
+                        .and_then(|path| parsed.get(&path))
+                    {
+                        linter.lint_parsed(&shown, file)
+                    } else {
+                        match std::fs::read_to_string(p) {
+                            Ok(src) => linter.lint(&shown, &src),
+                            Err(e) => {
+                                eprintln!("aplint: cannot read {shown}: {e}");
+                                return vec![];
                             }
-                            diags
                         }
-                        Err(e) => {
-                            eprintln!("aplint: cannot read {shown}: {e}");
-                            vec![]
-                        }
+                    };
+                    let ignored = config.ignored_codes(p);
+                    if !ignored.is_empty() {
+                        diags.retain(|d| !ignored.contains(&d.code));
                     }
+                    diags
                 })
                 .collect();
             diags.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));

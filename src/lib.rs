@@ -40,6 +40,20 @@ pub fn parse(src: &str) -> Option<Tree> {
     PARSER.with(|p| p.borrow_mut().parse(src, None))
 }
 
+/// Owned source and its matching syntax tree, reusable across indexing and linting.
+pub struct ApexFile {
+    src: String,
+    tree: Tree,
+}
+
+impl ApexFile {
+    /// Parse an Apex file once.
+    pub fn new(src: String) -> Option<Self> {
+        let tree = parse(&src)?;
+        Some(Self { src, tree })
+    }
+}
+
 /// A set of rules, prepared for linting many files. Cheap to share across threads.
 pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
@@ -136,13 +150,36 @@ impl<'r> Linter<'r> {
         if !self.needs_all_apex() {
             return;
         }
-        let mut project = sources
+        self.set_parsed_apex(
+            sources
+                .into_par_iter()
+                .filter_map(|s| ApexFile::new(s.as_ref().to_owned())),
+        );
+    }
+
+    /// Build the index from owned or borrowed syntax trees.
+    pub fn set_parsed_apex<F: std::borrow::Borrow<ApexFile> + Send>(
+        &mut self,
+        files: impl rayon::iter::IntoParallelIterator<Item = F>,
+    ) {
+        use rayon::prelude::*;
+        let methods = self.rules.iter().any(|r| r.meta().code == "AL310");
+        let maps = self.rules.iter().any(|r| r.meta().code == "AL417");
+        if !methods && !maps {
+            return;
+        }
+        let mut project = files
             .into_par_iter()
-            .fold(project::Project::default, |mut index, source| {
-                let src = source.as_ref();
-                if let Some(tree) = parse(src) {
-                    let ctx = Ctx::new(src, "", &self.options, self.rules[0].meta());
-                    index.scan(tree.root_node(), &ctx);
+            .fold(project::Project::default, |mut index, file| {
+                let file = file.borrow();
+                let ctx = Ctx::new(&file.src, "", &self.options, self.rules[0].meta());
+                let root = file.tree.root_node();
+                if maps {
+                    index.hierarchy(root, &ctx);
+                }
+                if methods {
+                    let mut refs = project::References::default();
+                    visit(root, &mut |n| refs.record(n, &ctx, &mut index));
                 }
                 index
             })
@@ -168,23 +205,53 @@ impl<'r> Linter<'r> {
         let Some(tree) = parse(src) else {
             return Vec::new();
         };
-        let mut ctx = Ctx::new(src, path, &self.options, self.rules[0].meta());
-        let mut local = project::Project::default();
-        ctx.project = self.project.as_ref();
-        if ctx.project.is_none() && self.needs_all_apex() {
-            local.scan(tree.root_node(), &ctx);
-            local.finish();
-            ctx.project = Some(&local);
+        self.lint_tree(path, src, &tree)
+    }
+
+    /// Lint the same parsed source used for the project index.
+    pub fn lint_parsed(&self, path: &str, file: &ApexFile) -> Vec<Diagnostic> {
+        if !self.has_apex_rules() {
+            return Vec::new();
         }
+        self.lint_tree(path, &file.src, &file.tree)
+    }
+
+    fn lint_tree(&self, path: &str, src: &str, tree: &Tree) -> Vec<Diagnostic> {
+        let mut ctx = Ctx::new(src, path, &self.options, self.rules[0].meta());
+        let mut hierarchy = project::Project::default();
+        ctx.project = self.project.as_ref();
+        let local = self.project.is_none();
+        if local && self.rules.iter().any(|r| r.meta().code == "AL417") {
+            hierarchy.hierarchy(tree.root_node(), &ctx);
+            hierarchy.finish();
+            ctx.project = Some(&hierarchy);
+        }
+        let methods = local && self.rules.iter().any(|r| r.meta().code == "AL310");
+        let mut refs = project::References::default();
+        let mut calls = project::Project::default();
+        let mut pending = Vec::new();
         visit(tree.root_node(), &mut |n| {
+            if methods {
+                refs.record(n, &ctx, &mut calls);
+            }
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
                 for &i in idx {
                     let rule = self.rules[i];
+                    if methods && rule.meta().code == "AL310" {
+                        pending.push((rule, n));
+                        continue;
+                    }
                     ctx.rule = rule.meta();
                     rule.check(n, &mut ctx);
                 }
             }
         });
+        // A later method or sibling class may call an earlier declaration.
+        ctx.project = Some(&calls);
+        for (rule, n) in pending {
+            ctx.rule = rule.meta();
+            rule.check(n, &mut ctx);
+        }
         if ctx.findings.is_empty() {
             return Vec::new();
         }

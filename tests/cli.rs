@@ -289,3 +289,30 @@ fn rules_exist_in_pmd() {
         );
     }
 }
+
+#[test]
+fn apex_index_and_one_file_agree() {
+    for (code, src) in [
+        ("AL310", include_str!("fixtures/rules/AL310_scope.cls")),
+        ("AL417", include_str!("fixtures/rules/AL417_inherited.cls")),
+    ] {
+        let mut linter = Linter::new(
+            rules::all()
+                .into_iter()
+                .filter(|r| r.meta().code == code)
+                .collect(),
+        );
+        let lines = |ds: Vec<aplint::diagnostic::Diagnostic>| {
+            ds.into_iter()
+                .map(|d| (d.line, d.message))
+                .collect::<Vec<_>>()
+        };
+        let expected = lines(linter.lint("Example.cls", src));
+        assert!(!expected.is_empty());
+        let file = aplint::ApexFile::new(src.to_owned()).unwrap();
+        linter.set_parsed_apex([&file]);
+        assert_eq!(lines(linter.lint_parsed("Example.cls", &file)), expected);
+        linter.set_apex([src]);
+        assert_eq!(lines(linter.lint("Example.cls", src)), expected);
+    }
+}

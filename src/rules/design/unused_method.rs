@@ -50,27 +50,32 @@ impl Rule for UnusedMethod {
             if project.uncertain.contains(&sig)
                 || m.child_by_field_name("body").is_none()
                 || matches!(sig.0.as_str(), "equals" | "hashcode" | "tostring")
-                || ["global", "override", "webservice", "testmethod"]
-                    .iter()
-                    .any(|kw| has_modifier(m, kw, ctx))
-                || (n.child_by_field_name("interfaces").is_some() && has_modifier(m, "public", ctx))
-                || modifiers(m).is_some_and(|mods| {
-                    let mut c = mods.walk();
-                    mods.named_children(&mut c).any(|a| {
-                        a.kind() == "annotation"
-                            && !ctx
-                                .text(a)
-                                .to_ascii_lowercase()
-                                .starts_with("@suppresswarnings")
-                    })
-                })
             {
                 continue;
             }
-            unused.push((
-                name,
-                has_modifier(m, "public", ctx) || has_modifier(m, "protected", ctx),
-            ));
+            let mut public = false;
+            let mut skip = false;
+            if let Some(mods) = modifiers(m) {
+                let mut c = mods.walk();
+                for item in mods.named_children(&mut c) {
+                    let text = ctx.text(item);
+                    if item.kind() == "annotation" {
+                        skip |= !text.to_ascii_lowercase().starts_with("@suppresswarnings");
+                    } else if eq_ci(text, "public") {
+                        public = true;
+                        skip |= n.child_by_field_name("interfaces").is_some();
+                    } else if eq_ci(text, "protected") {
+                        public = true;
+                    } else {
+                        skip |= ["global", "override", "webservice", "testmethod"]
+                            .iter()
+                            .any(|kw| eq_ci(text, kw));
+                    }
+                }
+            }
+            if !skip {
+                unused.push((name, public));
+            }
         }
         if used || external {
             for (name, public) in unused {

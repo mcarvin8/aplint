@@ -3,3 +3,5 @@ apex-recipes trailheadapps/apex-recipes
 NebulaLogger jongpie/NebulaLogger
 fflib-apex-common apex-enterprise-patterns/fflib-apex-common
 NPSP SalesforceFoundation/NPSP
+# Original reproduction for PMD AvoidInterfaceAsMapKey (pmd/pmd#6492).
+map-eq-dispatch-bug Traction-Rec/map-eq-dispatch-bug
