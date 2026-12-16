@@ -16,3 +16,10 @@ and has no history in common with `main`.
   after each release and weekly.
 
 Edit the hand-written pages here when a feature ships; the workflow only touches `results/`.
+
+## Regex reports
+
+The collector separates the Regex summary appended to the Flow report by the release workflow.
+It also accepts the Regex artifact directory as an optional fifth argument for a standalone report.
+Older runs retain their PMD and Flow metrics. The site displays the Regex rule filter when the
+release includes Regex rules and adds benchmark cards and trend points when measurements exist.

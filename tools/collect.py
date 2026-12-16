@@ -1,6 +1,6 @@
 """Turn one run of aplint's comparison scripts into a result for the page.
 
-usage: python3 tools/collect.py <pmd-out> <flows-out> <results-dir> <run-url>
+usage: python3 tools/collect.py <pmd-out> <flows-out> <results-dir> <run-url> [regex-out]
 
 <pmd-out> and <flows-out> are the output folders of scripts/compare.sh and
 scripts/compare-flows.sh (in the aplint repository at the release tag).
@@ -121,6 +121,22 @@ def side(out, other, other_key, generated=('subflow-cycles',)):
             'summary': read(os.path.join(out, 'summary.md'))}
 
 
+def regex_report(flows, directory=None):
+    """Support both the combined Code Analyzer artifact and a separate report."""
+    flow, marker, rest = flows['summary'].partition('## aplint vs Salesforce Regex')
+    flows['summary'] = flow.rstrip()
+    summary = read(os.path.join(directory, 'summary.md')) if directory else (marker + rest).strip()
+    if not summary:
+        return None
+    version = re.search(r'code-analyzer-regex-engine (\S+)', summary)
+    speed = re.search(r'Geometric mean speedup across projects is (\d+(?:\.\d+)?)', summary)
+    parity = agreement(summary, 'Both tools', ['Only Regex', 'Only aplint'])
+    if not (version and speed and parity):
+        raise ValueError('Incomplete Salesforce Regex benchmark report')
+    return {'version': version[1], 'speedup_geomean': float(speed[1]),
+            'agreement': parity, 'summary': summary}
+
+
 def main():
     pmd_out, flows_out, results, run_url = sys.argv[1:5]
     version = read(os.path.join(pmd_out, 'aplint-version.txt')).split()[-1]
@@ -133,6 +149,7 @@ def main():
     pmd = side(pmd_out, 'pmd', 'pmd')
     pmd['agreement'] = agreement(pmd['summary'], 'Matched', ['Only PMD', 'Only aplint'])
     flows = side(flows_out, 'flow-scanner', 'flow_scanner')
+    regex = regex_report(flows, sys.argv[5] if len(sys.argv) > 5 else None)
     flows['agreement'] = agreement(flows['summary'], 'Both', ['Only Flow Scanner', 'Only aplint'])
     # Agreement per rule code, for the rules page.
     rule_agreement = per_rule(pmd['summary'], 'Code', 'Matched', ['Only PMD', 'Only aplint'])
@@ -140,6 +157,11 @@ def main():
                             ['Only Flow Scanner', 'Only aplint']).items():
         if name in by_name:
             rule_agreement[by_name[name]] = a
+    if regex:
+        for rule, stats in per_rule(regex['summary'], 'Rule', 'Both tools',
+                                    ['Only Regex', 'Only aplint']).items():
+            if rule in by_name:
+                rule_agreement[by_name[rule]] = stats
     result = {
         'date': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
         'aplint': version,
@@ -152,6 +174,8 @@ def main():
         'flows': flows,
         'rules': rule_agreement,
     }
+    if regex:
+        result['regex'] = regex
     os.makedirs(results, exist_ok=True)
     name = f'{now:%Y-%m-%d}-v{version}.json'
     with open(os.path.join(results, name), 'w', encoding='utf-8', newline='\n') as f:
@@ -170,9 +194,13 @@ def main():
         'pmd_speedup': pmd['speedup_geomean'], 'flows_speedup': flows['speedup_geomean'],
         'pmd_agreement': (pmd['agreement'] or {}).get('pct'),
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
-        'apex_rules': sum(1 for r in rules if r['category'] != 'flow'),
+        'apex_rules': sum(1 for r in rules if r['category'] not in ('flow', 'regex')),
         'flow_rules': sum(1 for r in rules if r['category'] == 'flow'),
+        'regex_rules': sum(1 for r in rules if r['category'] == 'regex'),
     }]
+    if regex:
+        index[-1].update(regex_version=regex['version'], regex_speedup=regex['speedup_geomean'],
+                         regex_agreement=regex['agreement']['pct'])
     index.sort(key=lambda e: e['date'])
     with open(index_path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(index, f, indent=1)

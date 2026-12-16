@@ -26,7 +26,7 @@
     and <code>// NOPMD</code> keep working. Flow rules have the names of Code Analyzer's Flow Scanner rules, and
     their Lightning Flow Scanner names (aliases) select them too. <code>--select</code> and <code>--ignore</code>
     take a code, a code prefix, a name, an alias or a category. Agreement is how often aplint and the original
-    tool (PMD or Flow Scanner) report the same finding on the benchmark projects (see <a href="../benchmarks/">Benchmarks</a>); a
+    tool report the same finding on the benchmark projects (see <a href="../benchmarks/">Benchmarks</a>); a
     dash means neither reported anything there.</p>
 
   <div class="filters">
@@ -42,10 +42,11 @@
 "use strict";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const CATS = {bestpractices: "Best practices", codestyle: "Code style", design: "Design", documentation: "Documentation",
-              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow"};
+              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex"};
 const SEV = {error: "#dc3c3d", warning: "#fbb315", info: "#9c9c9c"};
+const REGEX_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html";
 const FLOW_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html";
-const doc = r => r.category === "flow" ? FLOW_DOC
+const doc = r => r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REGEX_DOC
   : `https://docs.pmd-code.org/latest/pmd_rules_apex_${r.category}.html#${r.name.toLowerCase()}`;
 
 (async () => {
@@ -60,9 +61,13 @@ const doc = r => r.category === "flow" ? FLOW_DOC
   const latest = index[index.length - 1];
   if (latest) try { agree = (await (await fetch(`../results/${latest.file}`)).json()).rules || {}; } catch (_) {}
   const rules = data.rules;
-  const apex = rules.filter(r => r.category !== "flow").length;
+  const isApex = r => r.category !== "flow" && r.category !== "regex";
+  const apex = rules.filter(isApex).length;
+  const flowCount = rules.filter(r => r.category === "flow").length;
+  const regexCount = rules.length - apex - flowCount;
   document.getElementById("intro").textContent =
-    `${rules.length} rules in aplint ${data.aplint}: ${apex} Apex rules from PMD and ${rules.length - apex} flow rules from Code Analyzer.`;
+    `aplint ${data.aplint} includes ${rules.length} rules. ${apex} cover Apex and ${flowCount} cover Flow.` +
+    (regexCount ? ` The remaining ${regexCount} are Code Analyzer's built-in Regex rules.` : "");
 
   // Category filter: one chip per category, plus All.
   let cat = "all";
@@ -97,14 +102,20 @@ const doc = r => r.category === "flow" ? FLOW_DOC
     const needle = q.value.trim().toLowerCase();
     const hit = r => (cat === "all" || r.category === cat) && (!needle ||
       [r.code, r.name, r.description, r.category, ...r.aliases].some(s => s.toLowerCase().includes(needle)));
-    const a = rules.filter(r => r.category !== "flow" && hit(r));
+    const a = rules.filter(r => isApex(r) && hit(r));
     const f = rules.filter(r => r.category === "flow" && hit(r));
+    const regex = rules.filter(r => r.category === "regex" && hit(r));
     app.innerHTML =
-      (cat === "all" || cat !== "flow" ? `<h2 id="apex">Apex (PMD) <span class="muted">${a.length}</span></h2>${table(a, "PMD")}` : "") +
-      (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "");
+      (cat !== "flow" && cat !== "regex" ? `<h2 id="apex">Apex (PMD) <span class="muted">${a.length}</span></h2>${table(a, "PMD")}` : "") +
+      (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "") +
+      (regexCount && (cat === "all" || cat === "regex") ?
+        `<h2 id="regex">Regex (Code Analyzer) <span class="muted">${regex.length}</span></h2>
+         <p class="muted">Run <code>aplint check . --select regex</code> to check text, including comments and strings. File types vary by rule.</p>
+         ${table(regex, "Salesforce Regex")}` : "");
   }
   render();
-  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+  if (location.hash === "#regex") cats.querySelector('[data-cat="regex"]')?.click();
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 })();
 </script>
 </body>

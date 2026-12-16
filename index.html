@@ -40,7 +40,7 @@
       <p>One native binary for macOS, Linux and Windows. No JDK, no PMD download, no Python, no Code Analyzer
         setup: a CI job installs it in seconds.</p></div>
     <div class="feature"><h3>Fast</h3>
-      <p>Parses with tree-sitter, walks each file once for all rules, and lints files in parallel, so it fits in
+      <p>Parses with tree-sitter, shares one syntax tree walk across Apex rules, and lints files in parallel, so it fits in
         a pre-commit hook and doesn't hold up a pipeline. <a href="benchmarks/">See the benchmarks</a>.</p></div>
     <div class="feature"><h3>PMD-compatible</h3>
       <p>Apex rules have the names of the PMD rules they mirror, and <code>@SuppressWarnings('PMD.&lt;Rule&gt;')</code>
@@ -50,6 +50,10 @@
       <p>Code Analyzer's Flow Scanner rules by the same names, including its dataflow rules for user data and
         record updates, followed across subflows. Lightning Flow Scanner rule names select the matching
         rule.</p></div>
+    <div class="feature" id="regex-feature" hidden><h3>Regex checks</h3>
+      <p>Find outdated Salesforce API versions, mixed indentation and other text issues with
+        <a href="rules/#regex">Code Analyzer's built-in Regex rules</a>.
+        Run <code>aplint check force-app --select regex</code> without Node.js.</p></div>
     <div class="feature"><h3>Lint only what changed</h3>
       <p><code>--manifest package.xml</code> limits a run to the classes, triggers and flows in a manifest.
         With sfdx-git-delta, a pull request's check lints only what it changes.</p></div>
@@ -64,7 +68,7 @@
     <a href="https://github.com/mcarvin8/aplint/releases/latest">latest release</a>.</p>
 
   <h2>Quick start</h2>
-  <pre><code>aplint check force-app                  # every .cls, .trigger and .flow-meta.xml (respects .gitignore)
+  <pre><code>aplint check force-app                  # all enabled rules (respects .gitignore)
 aplint check . --select flow            # only flow rules
 aplint check . --select security        # a category
 aplint check . --ignore AvoidDebugStatements
@@ -114,11 +118,14 @@ steps:
   if (!r) return;
   const x = v => `${v >= 10 ? Math.round(v) : v.toFixed(1)}×`;
   document.getElementById("version").textContent = `Latest release: v${r.aplint}`;
+  document.getElementById("regex-feature").hidden = !r.regex_rules;
   const tiles = [
     r.pmd_speedup && ["Faster than PMD", x(r.pmd_speedup), "benchmarks/"],
     r.flows_speedup && ["Faster than Flow Scanner", x(r.flows_speedup), "benchmarks/"],
+    r.regex_speedup && ["Faster than Salesforce Regex", x(r.regex_speedup), "benchmarks/"],
     r.apex_rules && ["Apex rules (PMD)", String(r.apex_rules), "rules/#apex"],
     r.flow_rules && ["Flow rules (Code Analyzer)", String(r.flow_rules), "rules/#flow"],
+    r.regex_rules && ["Regex rules (Code Analyzer)", String(r.regex_rules), "rules/#regex"],
   ].filter(Boolean);
   const box = document.getElementById("stats");
   for (const [label, value, href] of tiles) {
@@ -128,8 +135,9 @@ steps:
     const t = document.createElement("div"); t.className = "tile"; t.append(a); box.append(t);
   }
   document.getElementById("stats-note").textContent =
-    `aplint ${r.aplint} vs PMD ${r.pmd_version} and code-analyzer-flow-engine ${r.engine_version}, ` +
-    `measured ${r.date.slice(0, 10)} on a GitHub-hosted runner; speedups are geometric means over open-source projects.`;
+    `aplint ${r.aplint} vs PMD ${r.pmd_version}, code-analyzer-flow-engine ${r.engine_version}` +
+    (r.regex_version ? ` and code-analyzer-regex-engine ${r.regex_version}` : "") + ", " +
+    `measured ${r.date.slice(0, 10)} on a GitHub-hosted runner. Speedups are geometric means over open-source projects.`;
 })();
 </script>
 </body>
