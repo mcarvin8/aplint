@@ -23,3 +23,10 @@ The collector separates the Regex summary appended to the Flow report by the rel
 It also accepts the Regex artifact directory as an optional fifth argument for a standalone report.
 Older runs retain their PMD and Flow metrics. The site displays the Regex rule filter when the
 release includes Regex rules and adds benchmark cards and trend points when measurements exist.
+
+## Node CLI snapshot
+
+The Node page is a release snapshot independent of the weekly engine benchmarks.
+Download the salesforce-comparison artifact from the aplint-node version tag run.
+Copy results.json into node/ and update the release links, versions, example and
+investigation notes in node/index.html together. Check all three metrics before publishing.

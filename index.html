@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<nav class="top"><a class="brand" href="./">aplint</a><a href="rules/">Rules</a><a href="benchmarks/">Benchmarks</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
+<nav class="top"><a class="brand" href="./">aplint</a><a href="rules/">Rules</a><a href="benchmarks/">Benchmarks</a><a href="node/">Node</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
 <main>
   <section class="hero">
     <h1>aplint</h1>
@@ -66,6 +66,11 @@
   <pre><code>cargo install aplint</code></pre>
   <p>Or download a prebuilt binary for macOS, Linux or Windows from the
     <a href="https://github.com/mcarvin8/aplint/releases/latest">latest release</a>.</p>
+
+  <p>With Node.js 22.22.1 or later, install <a href="https://www.npmjs.com/package/@mcarvin/aplint">@mcarvin/aplint</a> as a development dependency.
+    See <a href="node/">Node CLI benchmarks and finding differences</a>.</p>
+  <pre><code>npm install --save-dev @mcarvin/aplint
+npx aplint check force-app</code></pre>
 
   <h2>Quick start</h2>
   <pre><code>aplint check force-app                  # all enabled rules (respects .gitignore)
