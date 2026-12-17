@@ -15,7 +15,7 @@ function addRow(parent, cells, header = false) {
   });
 }
 
-function render(results, mode) {
+function render(results, mode, runs) {
   buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === mode)));
   table.replaceChildren();
   const unit = [" (ms)", " (MiB)", ""][mode];
@@ -24,7 +24,7 @@ function render(results, mode) {
   const body = table.createTBody();
   for (const r of results) {
     const values = [r.node, r.sf].map(t => [
-      t.ms.reduce((a, b) => a + b) / t.ms.length, t.peakMiB, t.findings
+      mean(t), t.peakMiB, t.findings
     ][mode]);
     const [a, b] = values;
     const cells = addRow(body, [r.label, format(a), format(b),
@@ -41,19 +41,63 @@ function render(results, mode) {
       cells[i+1].append(track);
     });
   }
-  note.textContent = ["Mean of five runs.", "Sampled process-tree RSS.", "Counts include repeated findings."][mode]
+  note.textContent = ["Mean of " + runs + " runs.", "Sampled process-tree RSS.", "Counts include repeated findings."][mode]
     + " Bars compare tools within each row. The broad baseline uses different rules.";
 }
 
-fetch("results.json").then(response => response.json()).then(({results}) => {
-  const delta = document.querySelector("#delta");
-  const projects = ["Apex", "Large Apex"].map(label => results.find(r => r.label === label));
-  addRow(delta.createTHead(), ["Rule", ...projects.map(p => p.project)], true);
+const picker = document.querySelector("#release");
+const repo = "https://github.com/mcarvin8/aplint-node";
+const byId = id => document.getElementById(id);
+const mean = tool => tool.ms.reduce((a, b) => a + b) / tool.ms.length;
+
+async function report(tag) {
+  const file = tag + ".json";
+  const data = await (await fetch(file, {cache: "no-cache"})).json();
+  if (tag !== picker.value) return;
+  const {results, runs} = data;
+  const combined = results.find(r => r.label === "Combined");
+  byId("highlight").textContent = "On the combined Apex, Flow and Regex scan of " +
+    combined.project + ", aplint took " + format(mean(combined.node)) +
+    " ms and Salesforce Code Analyzer took " + format(mean(combined.sf)) + " ms.";
+  byId("npm").href = "https://www.npmjs.com/package/@mcarvin/aplint/v/" + tag.slice(1);
+  byId("raw").href = file;
+  byId("source").href = repo + "/blob/" + tag + "/scripts/salesforce.py";
+  byId("runlink").href = repo + "/actions/runs/" + data.runId;
+  byId("versions").textContent = [data.aplint, "Node " + data.node, data.sf,
+    "Code Analyzer " + data.plugin].join(" / ");
+  byId("history").hidden = tag !== "v0.1.1";
+  const delta = byId("delta");
+  delta.replaceChildren();
+  addRow(delta.createTHead(), ["Scan", "Rule", "Node", "Salesforce", "Difference"], true);
   const body = delta.createTBody();
-  const rules = new Set(projects.flatMap(p => Object.keys(p.delta)));
-  for (const rule of [...rules].sort()) {
-    addRow(body, [rule, ...projects.map(p => (p.delta[rule] > 0 ? "+" : "") + (p.delta[rule] || 0))]);
+  for (const row of results) {
+    for (const [rule, count] of Object.entries(row.delta).sort()) {
+      addRow(body, [row.label, rule, format(row.node.byRule[rule] || 0),
+        format(row.sf.byRule[rule] || 0), (count > 0 ? "+" : "") + format(count)]);
+    }
   }
-  buttons.forEach((b, i) => b.onclick = () => render(results, i));
-  render(results, 0);
-}).catch(() => { note.textContent = "Unable to load results. See the release run below."; });
+  if (!body.rows.length) addRow(body, ["No per-rule count differences"]);
+  buttons.forEach((b, i) => b.onclick = () => render(results, i, runs));
+  render(results, 0, runs);
+}
+
+function failed() {
+  note.textContent = "Unable to load this release. Try another version or reload the page.";
+}
+
+fetch("index.json", {cache: "no-cache"}).then(response => response.json()).then(entries => {
+  for (const {tag, date} of entries) picker.add(new Option(tag + " / " + date, tag));
+  picker.onchange = () => {
+    const tag = picker.value;
+    picker.disabled = true;
+    report(tag).catch(() => {
+      picker.value = picker.dataset.current;
+      failed();
+    }).finally(() => {
+      picker.disabled = false;
+      picker.dataset.current = picker.value;
+    });
+  };
+  picker.dataset.current = picker.value;
+  picker.onchange();
+}).catch(failed);
