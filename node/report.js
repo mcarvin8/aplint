@@ -66,6 +66,18 @@ async function report(tag) {
   byId("versions").textContent = [data.aplint, "Node " + data.node, data.sf,
     "Code Analyzer " + data.plugin].join(" / ");
   byId("history").hidden = tag !== "v0.1.1";
+  const startup = byId("startup-table");
+  startup.replaceChildren();
+  byId("startup").hidden = !data.startupMs;
+  if (data.startupMs) {
+    byId("startup-note").textContent = "Mean of " + runs +
+      " fresh processes per command after one warmup. No project files are linted.";
+    addRow(startup.createTHead(), ["Command", "Mean time (ms)"], true);
+    const samples = startup.createTBody();
+    for (const [command, ms] of Object.entries(data.startupMs)) {
+      addRow(samples, [command, format(mean({ms}))]);
+    }
+  }
   const delta = byId("delta");
   delta.replaceChildren();
   addRow(delta.createTHead(), ["Scan", "Rule", "Node", "Salesforce", "Difference"], true);
