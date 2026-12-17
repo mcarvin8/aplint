@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1](https://github.com/mcarvin8/aplint/compare/v0.7.0...v0.7.1) - 2026-12-17
+
+### ⛰️ Features
+
+
+- Expose a reusable CLI entry point for Rust hosts ([#39](https://github.com/mcarvin8/aplint/pull/39)) - ([43e056c](https://github.com/mcarvin8/aplint/commit/43e056cbca5afe2827581400359ea3648d7145b7))
+- Expose workspace linting through the public Rust API ([#37](https://github.com/mcarvin8/aplint/pull/37)) - ([54acee0](https://github.com/mcarvin8/aplint/commit/54acee0718a2d4333ad61e15db087022e40ad5e0))
+
+
 ## [0.7.0](https://github.com/mcarvin8/aplint/compare/v0.6.2...v0.7.0) - 2026-12-16
 
 ### ⛰️ Features
