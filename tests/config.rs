@@ -1,6 +1,6 @@
 //! `aplint.toml`: parsing, path patterns, rule options and the CLI.
 
-use aplint::{Linter, config::Config, rules};
+use aplint::{Linter, Workspace, config::Config, rules};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -635,6 +635,89 @@ fn run(dir: &Path, cwd: &Path, args: &[&str]) -> (String, i32) {
 }
 
 #[test]
+fn workspace_matches_cli_and_reloads_files() {
+    let dir = project(
+        "workspace",
+        r#"
+select = ["AL202"]
+ignore = ["AL406"]
+exclude = ["legacy"]
+[per-file-ignores]
+"*_Test.cls" = ["AL401"]
+"#,
+    );
+    let src = dir.join("src");
+    std::fs::write(src.join("notes.md"), "blacklist").unwrap();
+    // Text rules discover binary assets, but invalid UTF-8 in them is not a source read error.
+    std::fs::write(src.join("asset.dat"), [0xff]).unwrap();
+    let config = Config::discover(&src).unwrap();
+    let workspace = Workspace::with_selectors(
+        config,
+        &["AL401".into(), "AL406".into(), "regex".into()],
+        &["AL902".into()],
+    )
+    .unwrap();
+    assert_eq!(
+        workspace
+            .rules()
+            .iter()
+            .map(|r| r.meta().code)
+            .collect::<Vec<_>>(),
+        ["AL401", "AL901", "AL903", "AL904", "AL905", "AL906"]
+    );
+    let result = workspace.lint(&[&src]).unwrap();
+    assert_eq!(result.files_checked, 4);
+    assert!(result.warnings.is_empty());
+    assert_eq!(
+        result
+            .diagnostics
+            .iter()
+            .map(|d| d.code)
+            .collect::<Vec<_>>(),
+        ["AL401", "AL903"]
+    );
+    let cli = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(&dir)
+        .args([
+            "check",
+            "--select",
+            "AL401,AL406,regex",
+            "--ignore",
+            "AL902",
+            "--format",
+            "json",
+        ])
+        .arg(&src)
+        .output()
+        .unwrap();
+    assert_eq!(cli.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&cli.stdout).unwrap(),
+        serde_json::to_value(&result).unwrap()["diagnostics"]
+    );
+    std::fs::write(src.join("A.cls"), [0xff]).unwrap();
+    std::fs::write(src.join("notes.md"), "allowlist").unwrap();
+    let updated = workspace.lint(&[src]).unwrap();
+    assert!(updated.diagnostics.is_empty());
+    assert_eq!(updated.warnings.len(), 1);
+    assert!(updated.warnings[0].contains("A.cls"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn workspace_rejects_invalid_inputs() {
+    let config = Config::new(Path::new("."));
+    assert!(config.selected_rules(&["NoSuchRule".into()], &[]).is_err());
+    assert!(config.selected_rules(&[], &["NoSuchRule".into()]).is_err());
+    assert!(
+        Workspace::new(config)
+            .unwrap()
+            .with_manifests(&["missing/package.xml"])
+            .is_err()
+    );
+}
+
+#[test]
 fn cli_uses_nearest_config() {
     let dir = project(
         "nearest",
@@ -877,6 +960,24 @@ fn cli_cyclic_subflow_follows_other_files() {
     .unwrap();
     let (found, _) = run(&dir, &dir, &["--manifest", manifest.to_str().unwrap()]);
     assert_eq!(found, "AL701.flow-meta.xml AL701");
+    let missing = dir.join("missing.xml");
+    std::fs::write(
+        &missing,
+        "<Package><types><members>Ghost</members><name>Flow</name></types></Package>",
+    )
+    .unwrap();
+    let result = Workspace::new(Config::discover(&dir).unwrap())
+        .unwrap()
+        .with_manifests(&[manifest, missing])
+        .unwrap()
+        .lint(&[dir.join("src")])
+        .unwrap();
+    assert_eq!(result.files_checked, 1);
+    assert_eq!(result.diagnostics.len(), 1);
+    assert_eq!(result.diagnostics[0].code, "AL701");
+    assert_eq!(result.warnings.len(), 1);
+    assert!(result.warnings[0].contains("Flow Ghost"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -927,6 +1028,38 @@ fn apex_index_includes_sibling_packages_without_reporting_them() {
             .iter()
             .any(|d| d["code"] == "AL310" && d["message"].as_str().unwrap().contains("dead"))
     );
+    let workspace =
+        Workspace::with_selectors(Config::new(&dir), &["AL310".into(), "AL417".into()], &[])
+            .unwrap();
+    let paths = [dir.join("src/Service.cls")];
+    let result = workspace.lint(&paths).unwrap();
+    assert_eq!(result.files_checked, 1);
+    assert_eq!(result.diagnostics.len(), 2);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "AL310" && d.message.contains("dead"))
+    );
+    std::fs::write(
+        dir.join("other/Caller.cls"),
+        "class Caller { void go(){ Service.dead(); } }",
+    )
+    .unwrap();
+    let updated = workspace.lint(&paths).unwrap();
+    assert!(
+        updated
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "AL310" && d.message.contains("run"))
+    );
+    assert!(
+        !updated
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("dead"))
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

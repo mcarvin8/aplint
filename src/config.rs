@@ -104,7 +104,7 @@ impl Config {
         let all = rules::all();
         let codes = |selectors: &[String]| -> Result<Vec<&'static str>> {
             for s in selectors {
-                check_selector(s)?;
+                check_selector(s, &all)?;
             }
             Ok(all
                 .iter()
@@ -143,6 +143,30 @@ impl Config {
         })
     }
 
+    /// Resolve rule selectors against this configuration. A nonempty `select`
+    /// replaces the configured selection. Both ignore lists apply.
+    pub fn selected_rules(
+        &self,
+        select: &[String],
+        ignore: &[String],
+    ) -> Result<Vec<&'static dyn rules::Rule>> {
+        let all = rules::all();
+        let select = if select.is_empty() {
+            &self.select
+        } else {
+            select
+        };
+        let ignore: Vec<_> = self.ignore.iter().chain(ignore).collect();
+        for selector in select.iter().chain(ignore.iter().copied()) {
+            check_selector(selector, &all)?;
+        }
+        Ok(all
+            .into_iter()
+            .filter(|r| select.is_empty() || select.iter().any(|s| rules::matches(r.meta(), s)))
+            .filter(|r| !ignore.iter().any(|s| rules::matches(r.meta(), s)))
+            .collect())
+    }
+
     /// True if `path` (a file or directory) is excluded.
     pub fn is_excluded(&self, path: &Path) -> bool {
         !self.exclude.is_empty() && self.exclude.matches(&self.relative(path))
@@ -175,8 +199,8 @@ impl Config {
     }
 }
 
-fn check_selector(s: &str) -> Result<()> {
-    if !rules::all().iter().any(|r| rules::matches(r.meta(), s)) {
+fn check_selector(s: &str, all: &[&dyn rules::Rule]) -> Result<()> {
+    if !all.iter().any(|r| rules::matches(r.meta(), s)) {
         bail!("unknown rule selector '{s}' (run `aplint rules` to list rules)");
     }
     Ok(())

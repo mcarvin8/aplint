@@ -1,0 +1,386 @@
+//! Filesystem linting shared by the CLI and library callers.
+
+use crate::{
+    ApexFile, Linter, config::Config, diagnostic::Diagnostic, manifest::Manifest, rules::Rule,
+};
+use anyhow::Result;
+use rayon::prelude::*;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// A reusable configuration and rule selection for filesystem scans.
+///
+/// ```no_run
+/// use aplint::{Workspace, config::Config};
+/// use std::path::Path;
+///
+/// let config = Config::discover(Path::new("."))?;
+/// let workspace = Workspace::new(config)?;
+/// let report = workspace.lint(&["force-app"])?;
+/// for finding in report.diagnostics {
+///     println!("{}:{} {}", finding.path, finding.line, finding.message);
+/// }
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+pub struct Workspace {
+    config: Config,
+    rules: Vec<&'static dyn Rule>,
+    manifest: Option<Manifest>,
+}
+
+/// Findings and nonfatal warnings from a workspace scan.
+#[derive(Debug, serde::Serialize)]
+pub struct WorkspaceResult {
+    /// Sorted by path, line and column.
+    pub diagnostics: Vec<Diagnostic>,
+    /// Files selected after exclusions and manifest filtering, including skipped reads.
+    pub files_checked: usize,
+    /// Manifest notices and unreadable files, without a CLI prefix.
+    pub warnings: Vec<String>,
+}
+
+impl Workspace {
+    /// Use the configured rules. Use [`Config::new`] to skip config discovery.
+    pub fn new(config: Config) -> Result<Self> {
+        Self::with_selectors(config, &[], &[])
+    }
+
+    /// Apply the same selection overrides as [`Config::selected_rules`].
+    pub fn with_selectors(config: Config, select: &[String], ignore: &[String]) -> Result<Self> {
+        let rules = config.selected_rules(select, ignore)?;
+        Ok(Self {
+            config,
+            rules,
+            manifest: None,
+        })
+    }
+
+    /// Restrict findings to the union of the given package manifests.
+    /// Paths are relative to the working directory. Manifests are read once
+    /// here. Passing an empty slice clears the restriction.
+    pub fn with_manifests(mut self, paths: &[impl AsRef<Path>]) -> Result<Self> {
+        self.manifest = (!paths.is_empty())
+            .then(|| Manifest::load(paths))
+            .transpose()?;
+        Ok(self)
+    }
+
+    /// Selected rules in code order, suitable for [`crate::sarif::to_sarif`].
+    pub fn rules(&self) -> &[&'static dyn Rule] {
+        &self.rules
+    }
+
+    /// Scan files or directories, rebuilding project and subflow indexes on each call.
+    /// Relative inputs use the process working directory. Config patterns use the config root.
+    /// The report contains findings and read warnings. Invalid Salesforce project
+    /// metadata encountered while building the Apex index returns an error.
+    pub fn lint(&self, paths: &[impl AsRef<Path>]) -> Result<WorkspaceResult> {
+        let config = &self.config;
+        let mut linter = Linter::with_options(self.rules.clone(), config.options.clone());
+        let mut warnings = Vec::new();
+        let mut files = collect_matching(paths, config, |p| {
+            is_lintable(p) || linter.has_text_rules_for(p)
+        });
+        let parsed = if linter.needs_all_apex() {
+            prepare_apex(&mut linter, &files, config)?
+        } else {
+            HashMap::new()
+        };
+        if linter.needs_all_flows() {
+            prepare_flows(&mut linter, &files);
+        }
+        if let Some(m) = &self.manifest {
+            files.retain(|f| m.includes(f));
+            if m.is_empty() {
+                warnings.push("the manifest lists no Apex classes, triggers or flows".to_owned());
+            }
+            for member in m.missing(&files) {
+                warnings.push(format!(
+                    "warning: {member} is in the manifest but has no file under the given paths"
+                ));
+            }
+        }
+        let read_errors = std::sync::Mutex::new(Vec::new());
+        let mut diags: Vec<Diagnostic> = files
+            .par_iter()
+            .flat_map_iter(|p| {
+                let mut diags = match lint_file(&linter, &parsed, p) {
+                    Ok(diags) => diags,
+                    Err(err) => {
+                        read_errors
+                            .lock()
+                            .unwrap()
+                            .push(format!("cannot read {}: {err}", p.display()));
+                        return vec![];
+                    }
+                };
+                let ignored = config.ignored_codes(p);
+                if !ignored.is_empty() {
+                    diags.retain(|d| !ignored.contains(&d.code));
+                }
+                diags
+            })
+            .collect();
+        diags.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
+        let mut errors = read_errors.into_inner().unwrap();
+        errors.sort();
+        warnings.extend(errors);
+        Ok(WorkspaceResult {
+            diagnostics: diags,
+            files_checked: files.len(),
+            warnings,
+        })
+    }
+}
+
+/// Reuse the parse trees built for project-wide resolution when linting individual files.
+fn prepare_apex(
+    linter: &mut Linter<'_>,
+    files: &[PathBuf],
+    config: &Config,
+) -> Result<HashMap<PathBuf, ApexFile>> {
+    let mut controllers = Vec::new();
+    let ApexSources {
+        mut sources,
+        objects,
+        dependencies,
+        configured,
+    } = apex_sources(files, config)?;
+    if linter.rules().iter().any(|r| r.meta().code == "AL310") {
+        let attributes =
+            regex::Regex::new(r#"(?i)\b(?:controller|extensions)\s*=\s*["']([^"']+)["']"#)?;
+        for path in sources.iter().filter(|p| is_visualforce(p)) {
+            if let Ok(text) = std::fs::read_to_string(path) {
+                for caps in attributes.captures_iter(&text) {
+                    controllers.extend(caps[1].split(',').map(|s| s.trim().to_owned()));
+                }
+            }
+        }
+    }
+    sources.retain(|p| !is_visualforce(p));
+    let parsed: HashMap<_, _> = sources
+        .into_par_iter()
+        .filter_map(|p| {
+            let file = ApexFile::new(std::fs::read_to_string(&p).ok()?)?;
+            Some((p, file))
+        })
+        .collect();
+    linter.set_parsed_apex(parsed.par_iter().map(|(_, file)| file));
+    linter.set_visualforce_controllers(&controllers);
+    if configured {
+        linter.set_apex_schema(&objects, &dependencies);
+    }
+
+    Ok(parsed)
+}
+
+fn prepare_flows(linter: &mut Linter<'_>, files: &[PathBuf]) {
+    // Before the manifest filter: subflows it leaves out are still called.
+    let flows: Vec<(String, String)> = files
+        .par_iter()
+        .filter(|p| p.to_str().is_some_and(crate::flow::is_flow_path))
+        .filter_map(|p| {
+            let src = std::fs::read_to_string(p).ok()?;
+            Some((p.display().to_string(), src))
+        })
+        .collect();
+    linter.set_flows(&flows);
+}
+
+fn lint_file(
+    linter: &Linter<'_>,
+    parsed: &HashMap<PathBuf, ApexFile>,
+    p: &Path,
+) -> io::Result<Vec<Diagnostic>> {
+    let shown = p.display().to_string();
+    let diags = if let Some(file) = std::path::absolute(p)
+        .ok()
+        .and_then(|path| parsed.get(&path))
+    {
+        linter.lint_parsed(&shown, file)
+    } else {
+        match std::fs::read_to_string(p) {
+            Ok(src) if src.contains('\0') => return Ok(vec![]),
+            Ok(src) => linter.lint(&shown, &src),
+            Err(e) if !is_lintable(p) && e.kind() == io::ErrorKind::InvalidData => {
+                return Ok(vec![]);
+            }
+            Err(e) => return Err(e),
+        }
+    };
+    Ok(diags)
+}
+
+/// True for Apex classes and triggers, and flows.
+fn is_lintable(p: &Path) -> bool {
+    crate::is_apex_path(p) || p.to_str().is_some_and(crate::flow::is_flow_path)
+}
+
+fn is_visualforce(p: &Path) -> bool {
+    matches!(
+        p.extension().and_then(|s| s.to_str()),
+        Some("page" | "component")
+    )
+}
+
+fn collect_matching(
+    paths: &[impl AsRef<Path>],
+    config: &Config,
+    include: impl Fn(&Path) -> bool,
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for root in paths {
+        let root = root.as_ref();
+        if root.is_file() {
+            if !config.is_excluded(root) {
+                out.push(root.to_path_buf());
+            }
+            continue;
+        }
+        let cfg = config.clone();
+        // Respects .gitignore / .ignore, like ruff and ripgrep.
+        let walker = ignore::WalkBuilder::new(root)
+            .filter_entry(move |e| !cfg.is_excluded(e.path()))
+            .build();
+        for entry in walker.flatten() {
+            let p = entry.path();
+            if entry.file_type().is_some_and(|t| t.is_file()) && include(p) {
+                out.push(p.to_path_buf());
+            }
+        }
+    }
+    out
+}
+
+struct ApexSources {
+    sources: BTreeSet<PathBuf>,
+    objects: HashSet<String>,
+    dependencies: HashSet<String>,
+    configured: bool,
+}
+
+fn object_name(p: &Path) -> Option<&str> {
+    let file = p.file_name()?.to_str()?;
+    file.strip_suffix(".object-meta.xml")
+        .or_else(|| file.strip_suffix(".object"))
+}
+
+// Keep diagnostic paths separate from the Salesforce package index.
+fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
+    let mut configured = false;
+    let mut objects = HashSet::new();
+    let mut dependencies = HashSet::new();
+    let mut apex: BTreeSet<_> = files
+        .iter()
+        .filter(|p| crate::is_apex_path(p))
+        .filter_map(|p| std::path::absolute(p).ok())
+        .collect();
+    let dirs: BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
+    let roots: BTreeSet<_> = dirs
+        .iter()
+        .filter_map(|p| {
+            p.ancestors()
+                .find(|d| d.join("sfdx-project.json").is_file())
+                .map(Path::to_owned)
+        })
+        .collect();
+    for root in roots {
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("sfdx-project.json"))?)?;
+        if let Some(deps) = json["plugins"]["dependencies"].as_array() {
+            for ns in deps.iter().filter_map(|dep| dep["namespace"].as_str()) {
+                dependencies.insert(ns.trim().to_ascii_lowercase());
+            }
+        }
+        let Some(packages) = json["packageDirectories"].as_array() else {
+            continue;
+        };
+        let paths: Vec<_> = packages
+            .iter()
+            .filter_map(|p| p["path"].as_str())
+            .filter(|dir| {
+                Path::new(dir).components().all(|c| {
+                    matches!(
+                        c,
+                        std::path::Component::Normal(_) | std::path::Component::CurDir
+                    )
+                })
+            })
+            .map(|dir| root.join(dir))
+            .filter(|path| path.is_dir())
+            .collect();
+        if paths.is_empty() {
+            continue;
+        }
+        configured = true;
+        apex.retain(|p| {
+            !p.starts_with(&root) || paths.iter().any(|package| p.starts_with(package))
+        });
+        for path in paths {
+            for p in collect_matching(&[path], config, |p| {
+                object_name(p).is_some()
+                    || is_visualforce(p)
+                    || (is_lintable(p) && !p.to_str().is_some_and(crate::flow::is_flow_path))
+            }) {
+                if let Some(name) = object_name(&p) {
+                    let name = name.to_ascii_lowercase();
+                    if let Some(ns) = json["namespace"].as_str().filter(|s| !s.is_empty()) {
+                        objects.insert(format!("{}__{}", ns.to_ascii_lowercase(), name));
+                    }
+                    objects.insert(name);
+                } else {
+                    apex.insert(p);
+                }
+            }
+        }
+    }
+    Ok(ApexSources {
+        sources: apex,
+        objects,
+        dependencies,
+        configured,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn apex_index_respects_package_boundaries_and_object_namespace() {
+        let dir = std::env::temp_dir().join(format!("aplint-index-{}", std::process::id()));
+        let project = dir.join("project");
+        let package = project.join("src");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(
+            project.join("sfdx-project.json"),
+            r#"{"namespace":"Acme","packageDirectories":[{"path":"src"}]}"#,
+        )
+        .unwrap();
+        let standalone = dir.join("Standalone.cls");
+        let outside_package = project.join("Example.cls");
+        let service = package.join("Service.cls");
+        for path in [&standalone, &outside_package, &service] {
+            fs::write(path, "").unwrap();
+        }
+        fs::write(package.join("Update.flow-meta.xml"), "<Flow/>").unwrap();
+        fs::write(package.join("notes.txt"), "not Apex").unwrap();
+        fs::write(
+            package.join("Invoice__c.object-meta.xml"),
+            "<CustomObject/>",
+        )
+        .unwrap();
+
+        // Only the project's own inputs are restricted to its declared packages.
+        let index =
+            apex_sources(&[standalone.clone(), outside_package], &Config::new(&dir)).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(index.sources, BTreeSet::from([standalone, service]));
+        assert_eq!(
+            index.objects,
+            HashSet::from(["invoice__c".to_owned(), "acme__invoice__c".to_owned()])
+        );
+    }
+}
