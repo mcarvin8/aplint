@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Node CLI vs Salesforce CLI | aplint</title>
+<meta name="description" content="Compare lint times, memory and findings for aplint on Node.js and Salesforce Code Analyzer on open-source Salesforce projects.">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+#metrics {display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 14px}
+#metrics button {font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:6px 14px;cursor:pointer}
+#metrics [aria-pressed=true] {color:var(--surface);background:var(--text)}
+#data th, #data td {white-space:nowrap}
+#data small {display:block;color:var(--text-2)}
+.track {height:6px;background:var(--grid);border-radius:4px;margin-top:6px;min-width:78px}
+.track div {height:100%;border-radius:4px;background:var(--s3)}
+td:nth-child(3) .track div {background:var(--s1)}
+</style>
+</head>
+<body>
+<nav class="top"><a class="brand" href="../">aplint</a><a href="../rules/">Rules</a><a href="../benchmarks/">Benchmarks</a><a href="./" aria-current="page">Node</a><a href="https://github.com/mcarvin8/aplint-node">GitHub</a></nav>
+<main>
+<h1>Node CLI vs Salesforce CLI</h1>
+<p class="sub"><a href="https://www.npmjs.com/package/@mcarvin/aplint/v/0.1.1">@mcarvin/aplint 0.1.1</a> &middot; 17 December 2026 &middot; Linux x64</p>
+<p>How long does a lint command take from startup to a JSON report?
+On the combined Apex, Flow and Regex scan of apex-recipes, aplint took <b>99.5 ms</b>
+and Salesforce Code Analyzer took <b>8.90 seconds</b>. Both ran against the same checkout.</p>
+<pre><code>npm install --save-dev @mcarvin/aplint
+npx aplint check force-app</code></pre>
+<div id="metrics" role="group" aria-label="Choose a metric">
+<button aria-pressed="true">Elapsed time</button><button aria-pressed="false">Peak memory</button><button aria-pressed="false">Findings</button>
+</div>
+<div class="scroll"><table id="data" aria-live="polite"></table></div>
+<p id="note" class="sub">Loading benchmark data...</p>
+<h2>Where findings differ</h2>
+<p>Each number below is the aplint count minus the Salesforce count. The combined scan has the same differences as Apex alone. Single class, Flow and Regex matched by rule count. Matching counts alone cannot establish that locations match.</p>
+<div class="scroll"><table id="delta"></table></div>
+<ul>
+<li><b>Assertions.</b> All 44 additional findings in apex-recipes use <code>System.Assert.*</code>. aplint checks both that spelling and <code>Assert.*</code>.</li>
+<li><b>Annotations.</b> The PMD 7.29 engine repeated two findings in apex-recipes and seven in NPSP with identical files, lines, columns and messages. Counting each once matches aplint.</li>
+<li><b>Complexity.</b> Running the rule directly with PMD 7.29 reproduced Salesforce's counts of 4 and 504. PMD 7.30 reported 7 and 516 on the same sources, matching aplint.</li>
+<li><b>Unused code.</b> aplint recognizes dynamic SOQL binds in string literals and resolves method calls using its own project index. Individual variable and method differences remain unverified.</li>
+</ul>
+<h2>How to read the comparison</h2>
+<p>Five fresh processes per tool followed one untimed warmup. The run alternated order and included startup, plugin loading, scanning and JSON output. Startup can dominate small scans. Memory is the highest summed process-tree RSS sampled every 10 ms during the warmup. Shared pages can count twice and brief peaks can be missed.</p>
+<p>The <a href="https://github.com/mcarvin8/aplint-node/blob/v0.1.1/scripts/salesforce.py">benchmark</a> ran the Node CLI with aplint 0.7.1 on Node 24.22.3 against <code>sf code-analyzer run</code> with Salesforce CLI 2.162.7 and plugin 5.17.0. Apex uses aplint's PMD inventory and sets <code>PMD_APEX_ROOT_DIRECTORY</code> to the project root, including for the single class and NPSP's <code>force-app</code> scan.</p>
+<p>The separate broad baseline uses <code>pmd:Apex</code> without the project variable. Salesforce reported 739 findings instead of 780 on apex-recipes. It lost 81 UnusedMethod findings and added 40 AppExchange credential findings. This baseline uses different rule coverage.</p>
+<footer><a href="results.json">Download samples, revisions and counts</a> &middot; <a href="https://github.com/mcarvin8/aplint-node/actions/runs/50136575404">Release run</a> &middot; <a href="../benchmarks/">Native engine benchmarks</a></footer>
+</main>
+<script src="report.js"></script>
+</body></html>
