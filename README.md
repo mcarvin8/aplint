@@ -24,9 +24,10 @@ It also accepts the Regex artifact directory as an optional fifth argument for a
 Older runs retain their PMD and Flow metrics. The site displays the Regex rule filter when the
 release includes Regex rules and adds benchmark cards and trend points when measurements exist.
 
-## Node CLI snapshot
+## Node CLI results
 
-The Node page is a release snapshot independent of the weekly engine benchmarks.
-Download the salesforce-comparison artifact from the aplint-node version tag run.
-Copy results.json into node/ and update the release links, versions, example and
-investigation notes in node/index.html together. Check all three metrics before publishing.
+The Import Node benchmarks workflow on main reads public salesforce-comparison.json
+release assets every six hours or on manual dispatch. It keeps one node/vX.Y.Z.json
+per stable version and lists them newest first in node/index.json. The original
+node/results.json link remains a snapshot of 0.1.1. Investigation notes are specific
+to that version. A new benchmark case requires updating the importer schema on main.
