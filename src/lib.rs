@@ -10,6 +10,7 @@
 //! assert!(diags.iter().any(|d| d.rule == "EmptyCatchBlock"));
 //! ```
 
+mod cli;
 pub mod config;
 pub mod diagnostic;
 pub mod flow;
@@ -20,6 +21,7 @@ pub mod sarif;
 mod suppress;
 pub mod workspace;
 
+pub use cli::run_cli;
 pub use workspace::{Workspace, WorkspaceResult};
 
 use diagnostic::Diagnostic;

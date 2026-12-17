@@ -208,6 +208,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `WorkspaceResult` is serializable and contains `diagnostics`, `warnings` and `files_checked`. The file count includes selected files skipped during reading, matching the CLI's `--stats` count.
 
+Use `aplint::run_cli(["check", "force-app", "--format", "json"])?` to run the same CLI in a host process. Omit the executable name. The function writes to standard output and standard error and returns a status code without exiting. Help and version return `0`, findings return `1` unless `--exit-zero` is set, and invalid arguments return `2`. Configuration, workspace and I/O errors return `Err` to the host.
+
 ## Rules
 
 Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security, `AL8xx` documentation. `AL7xx` are [flow rules](#flow-rules) and `AL9xx` are [Regex rules](#regex-rules). The [rules page](https://mcarvin8.github.io/aplint/rules/) lists them with search and each rule's agreement with PMD or Flow Scanner. Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
