@@ -107,10 +107,10 @@ steps:
     <a href="https://github.com/mcarvin8/aplint#readme">README</a>.</p>
 
   <footer>
-    <p><a href="https://github.com/mcarvin8/aplint">GitHub</a> Â·
-      <a href="https://crates.io/crates/aplint">crates.io</a> Â·
-      <a href="https://github.com/mcarvin8/aplint/blob/main/CHANGELOG.md">Changelog</a> Â·
-      <a href="https://github.com/mcarvin8/aplint/issues">Issues</a> Â· MIT license</p>
+    <p><a href="https://github.com/mcarvin8/aplint">GitHub</a> &middot;
+      <a href="https://crates.io/crates/aplint">crates.io</a> &middot;
+      <a href="https://github.com/mcarvin8/aplint/blob/main/CHANGELOG.md">Changelog</a> &middot;
+      <a href="https://github.com/mcarvin8/aplint/issues">Issues</a> &middot; MIT license</p>
   </footer>
 </main>
 <script>
@@ -122,7 +122,7 @@ steps:
   try { index = await (await fetch("results/index.json", {cache: "no-cache"})).json(); } catch (_) {}
   const r = index[index.length - 1];
   if (!r) return;
-  const x = v => `${v >= 10 ? Math.round(v) : v.toFixed(1)}Ã—`;
+  const x = v => `${v >= 10 ? Math.round(v) : v.toFixed(1)}\u00d7`;
   document.getElementById("version").textContent = `Latest release: v${r.aplint}`;
   document.getElementById("regex-feature").hidden = !r.regex_rules;
   const tiles = [
