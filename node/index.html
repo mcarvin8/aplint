@@ -25,6 +25,18 @@ td:nth-child(3) .track div {background:var(--s1)}
 <p id="highlight"></p>
 <pre><code>npm install --save-dev @mcarvin/aplint
 npx aplint check force-app</code></pre>
+<h2>Why a standalone Node CLI?</h2>
+<p>When a pre-commit hook checks one file, even a short delay before scanning matters.
+The Node CLI loads the Rust engine directly. You can run it alongside Salesforce CLI
+in a DX project without starting <code>sf</code> or loading its plugins for each lint.</p>
+<section id="startup" hidden>
+<h3>Commands without a scan</h3>
+<p id="startup-note"></p>
+<div class="scroll"><table id="startup-table"></table></div>
+<p>Help includes loading the command and formatting its output. These timings cannot
+isolate plugin overhead or predict how fast aplint would run as a Salesforce plugin.</p>
+</section>
+<h2>Full lint runs</h2>
 <div id="metrics" role="group" aria-label="Choose a metric">
 <button aria-pressed="true">Elapsed time</button><button aria-pressed="false">Peak memory</button><button aria-pressed="false">Findings</button>
 </div>
@@ -47,5 +59,5 @@ npx aplint check force-app</code></pre>
 <p>The separate broad baseline uses <code>pmd:Apex</code> without the project variable. It includes legacy and Salesforce-specific rules.</p>
 <footer><a id="raw">Download samples, revisions and counts</a> &middot; <a id="runlink">Release run</a> &middot; <a href="../benchmarks/">Native engine benchmarks</a></footer>
 </main>
-<script src="report.js?v=2"></script>
+<script src="report.js?v=3"></script>
 </body></html>
