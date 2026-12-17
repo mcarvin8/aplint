@@ -1,5 +1,7 @@
 //! aplint: a fast Salesforce Apex and Flow linter written in Rust.
 //!
+//! Use [`Workspace`] to scan projects on disk. For a single source string, use [`Linter`].
+//!
 //! ```
 //! use aplint::{Linter, rules};
 //!
@@ -16,6 +18,9 @@ mod project;
 pub mod rules;
 pub mod sarif;
 mod suppress;
+pub mod workspace;
+
+pub use workspace::{Workspace, WorkspaceResult};
 
 use diagnostic::Diagnostic;
 use rules::{Ctx, Rule, options::Options};

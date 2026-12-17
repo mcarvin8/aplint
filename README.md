@@ -182,6 +182,32 @@ System.debug('x'); // NOPMD
 // aplint-disable-next-line          (all rules)
 ```
 
+## Rust library
+
+Use `Workspace` to scan files and directories with the same rule selection, Salesforce package discovery, subflow analysis and filtering as `aplint check`. Use `Linter` to check a source string.
+
+```rust
+use aplint::{Workspace, config::Config};
+use std::path::Path;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let config = Config::discover(Path::new("."))?;
+    let workspace = Workspace::new(config)?;
+    let report = workspace.lint(&["force-app"])?;
+    for warning in report.warnings {
+        eprintln!("{warning}");
+    }
+    for d in report.diagnostics {
+        println!("{}:{}:{} {} {}", d.path, d.line, d.column, d.code, d.message);
+    }
+    Ok(())
+}
+```
+
+`Workspace::with_selectors` applies the CLI's selection and ignore overrides. Use `.with_manifests(&["package.xml"])?` to limit findings while keeping the project context. Each `lint` call reads the current source files and rebuilds indexes. Create a new workspace to reload configuration or manifests. Relative paths resolve from the process working directory.
+
+`WorkspaceResult` is serializable and contains `diagnostics`, `warnings` and `files_checked`. The file count includes selected files skipped during reading, matching the CLI's `--stats` count.
+
 ## Rules
 
 Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security, `AL8xx` documentation. `AL7xx` are [flow rules](#flow-rules) and `AL9xx` are [Regex rules](#regex-rules). The [rules page](https://mcarvin8.github.io/aplint/rules/) lists them with search and each rule's agreement with PMD or Flow Scanner. Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
