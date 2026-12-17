@@ -648,6 +648,8 @@ exclude = ["legacy"]
     );
     let src = dir.join("src");
     std::fs::write(src.join("notes.md"), "blacklist").unwrap();
+    // Text rules discover binary assets, but invalid UTF-8 in them is not a source read error.
+    std::fs::write(src.join("asset.dat"), [0xff]).unwrap();
     let config = Config::discover(&src).unwrap();
     let workspace = Workspace::with_selectors(
         config,
@@ -664,7 +666,7 @@ exclude = ["legacy"]
         ["AL401", "AL901", "AL903", "AL904", "AL905", "AL906"]
     );
     let result = workspace.lint(&[&src]).unwrap();
-    assert_eq!(result.files_checked, 3);
+    assert_eq!(result.files_checked, 4);
     assert!(result.warnings.is_empty());
     assert_eq!(
         result

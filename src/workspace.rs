@@ -342,3 +342,45 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
         configured,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn apex_index_respects_package_boundaries_and_object_namespace() {
+        let dir = std::env::temp_dir().join(format!("aplint-index-{}", std::process::id()));
+        let project = dir.join("project");
+        let package = project.join("src");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(
+            project.join("sfdx-project.json"),
+            r#"{"namespace":"Acme","packageDirectories":[{"path":"src"}]}"#,
+        )
+        .unwrap();
+        let standalone = dir.join("Standalone.cls");
+        let outside_package = project.join("Example.cls");
+        let service = package.join("Service.cls");
+        for path in [&standalone, &outside_package, &service] {
+            fs::write(path, "").unwrap();
+        }
+        fs::write(package.join("Update.flow-meta.xml"), "<Flow/>").unwrap();
+        fs::write(package.join("notes.txt"), "not Apex").unwrap();
+        fs::write(
+            package.join("Invoice__c.object-meta.xml"),
+            "<CustomObject/>",
+        )
+        .unwrap();
+
+        // Only the project's own inputs are restricted to its declared packages.
+        let index =
+            apex_sources(&[standalone.clone(), outside_package], &Config::new(&dir)).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(index.sources, BTreeSet::from([standalone, service]));
+        assert_eq!(
+            index.objects,
+            HashSet::from(["invoice__c".to_owned(), "acme__invoice__c".to_owned()])
+        );
+    }
+}
