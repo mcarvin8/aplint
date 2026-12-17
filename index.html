@@ -34,6 +34,39 @@
     <p class="meta" id="stats-note"></p>
   </section>
 
+  <section id="node">
+    <h2>Also available on Node.js</h2>
+    <p>Run the Rust engine directly from Node.js 22.22.1 or later, without starting Salesforce CLI.</p>
+    <div id="node-report" hidden>
+      <div class="tiles">
+        <div class="tile"><a href="node/">
+          <div class="label">Faster than Salesforce CLI</div>
+          <div class="value" id="node-speed"></div>
+          <div class="note">Combined scan of apex-recipes</div>
+        </a></div>
+        <div class="tile"><a href="node/">
+          <div class="label">Node CLI startup</div>
+          <div class="value" id="node-start">&mdash; ms</div>
+          <div class="note" id="node-start-note">Not measured for this release</div>
+        </a></div>
+        <div class="tile"><a href="https://www.npmjs.com/package/@mcarvin/aplint">
+          <div class="label">npm version</div>
+          <div class="value" id="node-version"></div>
+          <div class="note">Latest benchmarked release</div>
+        </a></div>
+      </div>
+      <p class="meta">The Node comparison includes startup, Apex, Flow and Regex analysis and JSON output
+        for both aplint and Salesforce Code Analyzer.</p>
+    </div>
+    <pre><code>npm install --save-dev @mcarvin/aplint
+npx aplint check force-app</code></pre>
+    <div class="actions">
+      <a href="node/">Node benchmarks</a>
+      <a href="https://www.npmjs.com/package/@mcarvin/aplint">npm</a>
+      <a href="https://github.com/mcarvin8/aplint-node">GitHub</a>
+    </div>
+  </section>
+
   <h2>Why aplint</h2>
   <div class="features">
     <div class="feature"><h3>No Java, no Python</h3>
@@ -67,11 +100,7 @@
   <p>Or download a prebuilt binary for macOS, Linux or Windows from the
     <a href="https://github.com/mcarvin8/aplint/releases/latest">latest release</a>.</p>
 
-  <p>With Node.js 22.22.1 or later, install <a href="https://www.npmjs.com/package/@mcarvin/aplint">@mcarvin/aplint</a> as a development dependency.
-    The standalone CLI loads Rust directly and skips Salesforce CLI startup.
-    See <a href="node/">Node CLI benchmarks and finding differences</a>.</p>
-  <pre><code>npm install --save-dev @mcarvin/aplint
-npx aplint check force-app</code></pre>
+  <p>Using Node.js? <a href="#node">Install the npm package</a>.</p>
 
   <h2>Quick start</h2>
   <pre><code>aplint check force-app                  # all enabled rules (respects .gitignore)
@@ -145,6 +174,26 @@ steps:
     (r.regex_version ? ` and code-analyzer-regex-engine ${r.regex_version}` : "") + ", " +
     `measured ${r.date.slice(0, 10)} on a GitHub-hosted runner. Speedups are geometric means over open-source projects.`;
 })();
+
+// Load independently so the native tiles still work if the Node report is unavailable.
+async function nodeTiles() {
+  const [latest] = await (await fetch("node/index.json", {cache: "no-cache"})).json();
+  if (!latest) return;
+  const report = await (await fetch("node/" + latest.tag + ".json", {cache: "no-cache"})).json();
+  const combined = report.results.find(row => row.label === "Combined");
+  const mean = samples => samples.reduce((sum, n) => sum + n, 0) / samples.length;
+  const speedup = mean(combined.sf.ms) / mean(combined.node.ms);
+  if (!Number.isFinite(speedup) || speedup <= 0) return;
+  document.getElementById("node-speed").textContent = speedup.toFixed(1) + "\u00d7";
+  document.getElementById("node-version").textContent = latest.tag.slice(1);
+  const startup = report.startupMs?.["node bin/aplint.cjs --version"];
+  if (startup?.length) {
+    document.getElementById("node-start").textContent = mean(startup).toFixed(1) + " ms";
+    document.getElementById("node-start-note").textContent = "Mean time for --version";
+  }
+  document.getElementById("node-report").hidden = false;
+}
+nodeTiles().catch(() => console.warn("Node benchmark data unavailable"));
 </script>
 </body>
 </html>
