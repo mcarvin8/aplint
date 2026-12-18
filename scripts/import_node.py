@@ -26,7 +26,11 @@ def validate(data, tag):
     if not all(isinstance(data[k], str) and data[k] for k in ("plugin", "node", "sf", "aplint")):
         raise ValueError("Missing tool versions")
     rows = data["results"]
-    if len(rows) != len(CASES) or {r["label"] for r in rows} != CASES:
+    schema = data.get("schemaVersion", 1)
+    if schema not in (1, 2):
+        raise ValueError("Unsupported Node benchmark schema")
+    expected = CASES if schema == 1 else CASES | {"AppExchange"}
+    if len(rows) != len(expected) or {r["label"] for r in rows} != expected:
         raise ValueError("Incomplete benchmark")
     for row in rows:
         for tool in ("node", "sf"):
