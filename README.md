@@ -22,6 +22,36 @@ cargo install aplint
 
 Prebuilt binaries for macOS, Linux and Windows are attached to each [GitHub release](https://github.com/mcarvin8/aplint/releases).
 
+### Node.js and npm
+
+aplint is also available as [@mcarvin/aplint](https://www.npmjs.com/package/@mcarvin/aplint),
+with native Rust bindings, a standalone CLI and a programmatic Node.js API.
+
+Requires Node.js 22.22.1 or later.
+
+```bash
+npm install --save-dev @mcarvin/aplint
+```
+
+```bash
+npx aplint check force-app
+npx aplint check . --select flow
+npx aplint check . --select regex
+```
+
+The npm package uses the same Rust linting engine and supports the same rules,
+configuration files, suppressions and output formats as the native CLI.
+
+The Node CLI runs standalone to minimize startup overhead, loading the Rust engine
+directly without initializing Salesforce CLI or its plugins. This makes it suitable
+for pre-commit hooks, editor integrations and CI pipelines. No Java, Python,
+Salesforce CLI or authenticated Salesforce org is required.
+
+See [aplint-node](https://github.com/mcarvin8/aplint-node) for the programmatic API,
+supported platforms and installation details, and the
+[Node CLI benchmarks](https://mcarvin8.github.io/aplint/node/) for performance
+comparisons against Salesforce Code Analyzer.
+
 ## Usage
 
 ```sh
