@@ -457,7 +457,19 @@ What explains the numbers:
 
 - [`pages.yml`](.github/workflows/pages.yml): runs the same comparisons as `compare.yml` with the latest release's Linux binary (not a build of `main`), the latest PMD, Flow Scanner and Regex engines, after each release and weekly, and adds the result to the [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) (the `gh-pages` branch).
 - [`bench.yml`](.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
-- [`compare.yml`](.github/workflows/compare.yml) runs only the comparisons affected by changes under `scripts/` in a pull request. Changes to `scripts/corpus.txt` run both PMD and Regex. Manual runs can select PMD, Flow Scanner, Regex or all three. The PMD job runs aplint (Apex rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine). A third job measures [Regex rules](#regex-rules) on the Apex corpus and compares findings by rule, file, line and column.
+- [`compare.yml`](.github/workflows/compare.yml) runs only the comparisons affected by script or AppExchange fixture changes in a pull request. Changes to `scripts/corpus.txt` run PMD, AppExchange, and Regex. Manual runs can select any engine or all four. The PMD job runs aplint (upstream PMD rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine). A third job measures [Regex rules](#regex-rules) on the Apex corpus and compares findings by rule, file, line and column.
+- The `appexchange` job runs the bundled AppExchange Apex rules directly through PMD using JDK 21. It checks that both tools detect all 13 rules on fixtures, then measures the five Apex projects (only `force-app` for NPSP). Fixtures do not contribute to project agreement. Exact matches preserve duplicate counts and require the same rule, relative file and line. The `compare-appexchange` artifact includes sample times, Linux peak RSS, project revisions, excluded parse failures and unmatched locations. Differences are informational.
+
+To run the AppExchange comparison locally with Python 3.10+, npm and JDK 21:
+
+```bash
+cargo build --release --locked
+npm install --prefix target/appexchange-ref --ignore-scripts @salesforce/code-analyzer-pmd-engine@0.48.0
+ENGINE=target/appexchange-ref/node_modules/@salesforce/code-analyzer-pmd-engine python3 scripts/compare_appexchange.py
+```
+
+Set `RUNS` to change the five repetitions, `CORPUS` to reuse existing Git checkouts, or `OUT` to change the default `target/appexchange/out` directory.
+
 
 ## Roadmap
 
