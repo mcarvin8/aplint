@@ -29,6 +29,15 @@ class ImportTests(unittest.TestCase):
         sync(self.root, [self.release], lambda _: self.report)
         self.assertEqual(json.loads((self.root / "v0.1.10.json").read_text())["runId"], "124")
 
+    def test_appexchange_report_requires_the_extra_case(self):
+        self.report["schemaVersion"] = 2
+        with self.assertRaisesRegex(ValueError, "Incomplete benchmark"):
+            sync(self.root, [self.release], lambda _: self.report)
+        self.report["results"].append(self.report["results"][0] | {"label": "AppExchange"})
+        sync(self.root, [self.release], lambda _: self.report)
+        saved = json.loads((self.root / "v0.1.10.json").read_text())
+        self.assertEqual(saved["results"][-1]["label"], "AppExchange")
+
     def test_ignore_unpublished_and_missing(self):
         for changes in [dict(draft=True), dict(prerelease=True), dict(assets=[]), dict(tag_name="../x")]:
             sync(self.root, [self.release | changes], self.fail)
