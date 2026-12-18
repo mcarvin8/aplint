@@ -1,6 +1,9 @@
 @IsTest
 private class ExampleTest {
-    @IsTest static void sample() {
+    static void helper() {
         String value = UserInfo.getSessionId();
+    }
+    @IsTest static void sample() {
+        helper();
     }
 }
