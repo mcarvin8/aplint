@@ -62,6 +62,10 @@ if grep -q '"regex"' "$OUT/rules.json"; then
   IGNORE=flow,regex
 fi
 
+if grep -q '"appexchange"' "$OUT/rules.json"; then
+  IGNORE="$IGNORE,appexchange"
+fi
+
 pmd_cmd() { # dir report
   echo "$PMD check -d $1 -R $RULESET -f json -r $2 --no-cache --no-progress --no-fail-on-violation"
 }
