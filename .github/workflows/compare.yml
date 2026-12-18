@@ -1,7 +1,7 @@
 name: Compare with External Tools
 
 # PRs compare only engines affected by changes to scripts or corpus lists.
-# Manual runs can target any one engine or all three. Each comparison
+# Manual runs can target any one engine or all four. Each comparison
 # publishes timings, peak memory and per-rule agreement as a summary and artifact.
 
 on:
@@ -14,8 +14,13 @@ on:
         options:
           - all
           - pmd
+          - appexchange
           - flow
           - regex
+      appexchange_version:
+        description: Salesforce code-analyzer-pmd-engine version
+        type: string
+        default: '0.48.0'
       pmd_version:
         description: PMD version (e.g. 7.20.0), or "latest"
         type: string
@@ -35,6 +40,7 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
+      - 'tests/fixtures/rules/AL0*'
 
 permissions:
   contents: read
@@ -49,6 +55,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
+      appexchange: ${{ steps.filter.outputs.appexchange == 'true' || inputs.engine == 'all' || inputs.engine == 'appexchange' }}
       pmd: ${{ steps.filter.outputs.pmd == 'true' || inputs.engine == 'all' || inputs.engine == 'pmd' }}
       flow: ${{ steps.filter.outputs.flow == 'true' || inputs.engine == 'all' || inputs.engine == 'flow' }}
       regex: ${{ steps.filter.outputs.regex == 'true' || inputs.engine == 'all' || inputs.engine == 'regex' }}
@@ -59,6 +66,13 @@ jobs:
         id: filter
         with:
           filters: |
+            appexchange:
+              - 'scripts/AppExchange.java'
+              - 'scripts/compare_appexchange.py'
+              - 'scripts/test_compare_appexchange.py'
+              - 'scripts/parity.py'
+              - 'scripts/corpus.txt'
+              - 'tests/fixtures/rules/AL0*'
             pmd:
               - 'scripts/compare.sh'
               - 'scripts/parity.py'
@@ -233,5 +247,70 @@ jobs:
         with:
           name: compare-regex
           path: ${{ runner.temp }}/compare-regex-out/
+          retention-days: 30
+          if-no-files-found: warn
+
+  appexchange:
+    needs: changes
+    if: needs.changes.outputs.appexchange == 'true'
+    name: aplint vs AppExchange Apex
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - name: Setup Java (for PMD)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Test report generation
+        run: python3 -m unittest discover -s scripts -p test_compare_appexchange.py
+
+      - name: Build aplint
+        run: cargo build --release --locked
+
+      - name: Compare
+        env:
+          ENGINE_VERSION: ${{ inputs.appexchange_version || '0.48.0' }}
+          RUNS: ${{ inputs.runs || '5' }}
+          ENGINE: ${{ runner.temp }}/appexchange-engine
+          WORK: ${{ runner.temp }}/appexchange-work
+          OUT: ${{ runner.temp }}/appexchange-out
+        run: |
+          if [ ! -x /usr/bin/time ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y time
+          fi
+          mkdir -p "$ENGINE"
+          npm pack --ignore-scripts --silent --pack-destination "$ENGINE" "@salesforce/code-analyzer-pmd-engine@$ENGINE_VERSION"
+          tar -xzf "$ENGINE"/*.tgz -C "$ENGINE" --strip-components=1
+          python3 scripts/compare_appexchange.py
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compare-appexchange
+          path: ${{ runner.temp }}/appexchange-out/
           retention-days: 30
           if-no-files-found: warn
