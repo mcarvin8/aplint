@@ -242,10 +242,25 @@ Use `aplint::run_cli(["check", "force-app", "--format", "json"])?` to run the sa
 
 ## Rules
 
+Select the 13 Salesforce [AppExchange Apex rules](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html) with `appexchange` or `AL0`. They run by default and are excluded from standalone PMD ruleset exports.
+
 Codes encode PMD's category: `AL1xx` best practices, `AL2xx` code style, `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security, `AL8xx` documentation. `AL7xx` are [flow rules](#flow-rules) and `AL9xx` are [Regex rules](#regex-rules). The [rules page](https://mcarvin8.github.io/aplint/rules/) lists them with search and each rule's agreement with PMD or Flow Scanner. Thresholds match PMD's defaults (for example `CyclomaticComplexity` at 10, `ExcessiveParameterList` at 4, `AvoidDeeplyNestedIfStmts` at depth 3).
 
 | Code | Rule (= PMD rule) | Category | Severity |
 |------|-------------------|----------|----------|
+| AL001 | AvoidChangeProtectionUnprotected | appexchange | error |
+| AL002 | AvoidGetInstanceWithTaint | appexchange | warning |
+| AL003 | AvoidGlobalInstallUninstallHandlers | appexchange | error |
+| AL004 | AvoidHardcodedCredentialsInFieldDecls | appexchange | warning |
+| AL005 | AvoidHardcodedCredentialsInHttpHeader | appexchange | warning |
+| AL006 | AvoidHardcodedCredentialsInSetPassword | appexchange | error |
+| AL007 | AvoidHardcodedCredentialsInVarAssign | appexchange | warning |
+| AL008 | AvoidHardcodedCredentialsInVarDecls | appexchange | warning |
+| AL009 | AvoidInvalidCrudContentDistribution | appexchange | warning |
+| AL010 | AvoidSecurityEnforcedOldApiVersion | appexchange | warning |
+| AL011 | AvoidUnauthorizedApiSessionIdInApex | appexchange | warning |
+| AL012 | AvoidUnauthorizedGetSessionIdInApex | appexchange | warning |
+| AL013 | AvoidUnsafePasswordManagementUse | appexchange | error |
 | AL101 | ApexUnitTestClassShouldHaveAsserts | bestpractices | warning |
 | AL102 | ApexAssertionsShouldIncludeMessage | bestpractices | info |
 | AL103 | ApexUnitTestMethodShouldHaveIsTestAnnotation | bestpractices | warning |
@@ -344,6 +359,8 @@ A test-only call does not count as production use. aplint follows inheritance, i
 The CLI skips member checks on controllers and extensions referenced by Visualforce pages and components in Salesforce packages. Like PMD, aplint can flag an unused constructor parameter on the declaration line. For unused properties, each accessor starting on the declaration line can produce a finding. The property check skips classes without methods because deserialization can populate their fields.
 
 ### Other known differences from PMD
+
+- AppExchange rule `AvoidUnauthorizedGetSessionIdInApex` also reports session ID calls nested inside other calls, such as `request.setHeader('Authorization', 'Bearer ' + UserInfo.getSessionId())`. Code Analyzer 5.17.0 skips some nested calls.
 
 - `ApexAssertionsShouldIncludeMessage` also flags `System.Assert.x(...)` calls, which are the same methods as `Assert.x(...)`; PMD only matches the `Assert.x` spelling.
 - `OperationWithLimitsInLoop` also flags `EventBus.publish`, which counts against the DML statement limit.

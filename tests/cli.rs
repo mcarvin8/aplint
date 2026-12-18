@@ -25,6 +25,7 @@ fn codes_are_unique_and_match_category() {
     for r in &all {
         let m = r.meta();
         let digit = match m.category {
+            rules::Category::AppExchange => '0',
             rules::Category::BestPractices => '1',
             rules::Category::CodeStyle => '2',
             rules::Category::Design => '3',
@@ -41,7 +42,10 @@ fn codes_are_unique_and_match_category() {
             "{} is in the wrong range",
             m.code
         );
-        if !m.is_apex() {
+        if m.category == rules::Category::AppExchange {
+            assert!(m.is_apex() && !m.kinds.is_empty());
+            assert_eq!(m.pmd_ref(), None);
+        } else if !m.is_apex() {
             assert!(
                 m.kinds.is_empty(),
                 "text or flow rule {} lists node kinds",
@@ -67,6 +71,8 @@ fn selectors() {
             .map(|r| r.meta().code)
             .collect()
     };
+    assert_eq!(pick("AL0").len(), 13);
+    assert_eq!(pick("AL0"), pick("appexchange"));
     assert_eq!(pick("AL401"), vec!["AL401"]);
     assert_eq!(pick("emptycatchblock"), vec!["AL401"]);
     assert!(pick("AL4").iter().all(|c| c.starts_with("AL4")));
@@ -282,7 +288,10 @@ fn rules_exist_in_pmd() {
         .filter_map(|l| l.split_once(' '))
         .collect();
     // Flow rules are named after Code Analyzer's Flow Scanner, not PMD.
-    for r in rules::all().into_iter().filter(|r| r.meta().is_apex()) {
+    for r in rules::all()
+        .into_iter()
+        .filter(|r| r.meta().pmd_ref().is_some())
+    {
         let m = r.meta();
         assert!(
             known.contains(&(m.category.as_str(), m.name)),

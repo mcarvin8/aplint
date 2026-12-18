@@ -4,7 +4,7 @@
 //! PMD. Flow rules (`flow`) are named after Salesforce Code Analyzer's Flow
 //! Scanner rules, with Lightning Flow Scanner's names as aliases.
 //!
-//! Codes encode the category: `AL1xx` best practices, `AL2xx` code style,
+//! Codes encode the category: AL0xx AppExchange, `AL1xx` best practices, `AL2xx` code style,
 //! `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security,
 //! `AL7xx` flow, `AL8xx` documentation, `AL9xx` regex.
 //!
@@ -19,6 +19,7 @@ use tree_sitter::Node;
 pub mod helpers;
 pub mod options;
 
+mod appexchange;
 mod bestpractices;
 mod codestyle;
 mod design;
@@ -50,10 +51,11 @@ pub enum Category {
     Documentation,
     Flow,
     Regex,
+    AppExchange,
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
@@ -63,6 +65,7 @@ impl Category {
         Category::Documentation,
         Category::Flow,
         Category::Regex,
+        Category::AppExchange,
     ];
 
     /// The category's name: PMD's (also its ruleset file name), or `flow`.
@@ -77,6 +80,7 @@ impl Category {
             Category::Documentation => "documentation",
             Category::Flow => "flow",
             Category::Regex => "regex",
+            Category::AppExchange => "appexchange",
         }
     }
 }
@@ -117,7 +121,7 @@ impl Meta {
     /// The PMD rule reference, usable in a PMD ruleset XML file (Apex rules
     /// only).
     pub fn pmd_ref(&self) -> Option<String> {
-        self.is_apex()
+        (self.is_apex() && self.category != Category::AppExchange)
             .then(|| format!("category/apex/{}.xml/{}", self.category, self.name))
     }
 
@@ -129,7 +133,12 @@ impl Meta {
 
     /// Documentation for the rule.
     pub fn help_url(&self) -> String {
-        if self.category == Category::Regex {
+        if self.category == Category::AppExchange {
+            format!(
+                "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html#{}",
+                self.name.to_ascii_lowercase()
+            )
+        } else if self.category == Category::Regex {
             "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html".to_string()
         } else if self.is_flow() {
             "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html"
@@ -235,6 +244,7 @@ impl<'a> Ctx<'a, '_> {
 /// Every rule, in code order.
 pub fn all() -> Vec<&'static dyn Rule> {
     let mut v = Vec::new();
+    v.extend(appexchange::rules());
     v.extend(bestpractices::rules());
     v.extend(codestyle::rules());
     v.extend(design::rules());
