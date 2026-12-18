@@ -425,7 +425,7 @@ What explains the numbers:
 
 ### Distribution and editor support
 
-- [ ] Publish an npm package with native binaries and a Salesforce CLI plugin wrapper
+- [x] Publish an [npm package](https://www.npmjs.com/package/@mcarvin/aplint) with native binaries, Node.js bindings and a standalone CLI
 - [ ] Add safe autofixes with `--fix` and previews with `--diff`, with explicit opt-in for unsafe fixes
 - [ ] Provide an LSP server and VS Code extension with diagnostics and quick fixes
 
