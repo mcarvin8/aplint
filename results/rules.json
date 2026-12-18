@@ -1,6 +1,123 @@
 {
- "aplint": "0.7.1",
+ "aplint": "0.8.0",
  "rules": [
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL001",
+   "description": "Restrict changes to unprotected features in exposed methods.",
+   "name": "AvoidChangeProtectionUnprotected",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL002",
+   "description": "Validate controller input before passing it to a custom setting lookup.",
+   "name": "AvoidGetInstanceWithTaint",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL003",
+   "description": "Declare installation and uninstallation handlers public instead of global.",
+   "name": "AvoidGlobalInstallUninstallHandlers",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL004",
+   "description": "Keep hardcoded credentials out of field declarations.",
+   "name": "AvoidHardcodedCredentialsInFieldDecls",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL005",
+   "description": "Use a named credential for authentication headers.",
+   "name": "AvoidHardcodedCredentialsInHttpHeader",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL006",
+   "description": "Avoid passing a hardcoded password to setPassword.",
+   "name": "AvoidHardcodedCredentialsInSetPassword",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL007",
+   "description": "Avoid assigning hardcoded credentials.",
+   "name": "AvoidHardcodedCredentialsInVarAssign",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL008",
+   "description": "Keep hardcoded credentials out of local variable declarations.",
+   "name": "AvoidHardcodedCredentialsInVarDecls",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL009",
+   "description": "Avoid describe-based CRUD checks on ContentDistribution.",
+   "name": "AvoidInvalidCrudContentDistribution",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL010",
+   "description": "WITH SECURITY_ENFORCED requires API version 48 or later.",
+   "name": "AvoidSecurityEnforcedOldApiVersion",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL011",
+   "description": "Review exposure of session IDs through API merge fields.",
+   "name": "AvoidUnauthorizedApiSessionIdInApex",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL012",
+   "description": "Review access to the current user session ID.",
+   "name": "AvoidUnauthorizedGetSessionIdInApex",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "appexchange",
+   "code": "AL013",
+   "description": "Check authorization before managing passwords in exposed methods.",
+   "name": "AvoidUnsafePasswordManagementUse",
+   "pmd": null,
+   "severity": "error"
+  },
   {
    "aliases": [],
    "category": "bestpractices",
