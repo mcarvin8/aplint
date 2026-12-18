@@ -1,7 +1,7 @@
 name: Import Node benchmarks
 on:
   schedule:
-    - cron: '23 */6 * * *'
+    - cron: '23 6 * * *'
   workflow_dispatch:
   pull_request:
     paths:

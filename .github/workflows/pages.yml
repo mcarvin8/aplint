@@ -1,7 +1,7 @@
 name: Benchmarks page
 
 # Measures the latest published release (its Linux binary, not a build of
-# main) against the latest PMD and the latest Code Analyzer Flow Scanner and Regex engines, and
+# main) against the latest PMD and the latest Code Analyzer Flow Scanner, Regex and AppExchange engines, and
 # publishes the result to https://mcarvin8.github.io/aplint/ (the gh-pages
 # branch, which holds the page, tools/collect.py and every past result).
 #
@@ -196,12 +196,68 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  appexchange:
+    name: aplint vs AppExchange Apex
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Download aplint release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: *download
+
+      - name: Compare
+        if: hashFiles('scripts/compare_appexchange.py') != ''
+        env:
+          ENGINE: ${{ runner.temp }}/appexchange-engine
+          WORK: ${{ runner.temp }}/appexchange-work
+          APLINT: ${{ runner.temp }}/bin/aplint
+          RUNS: ${{ inputs.runs || '5' }}
+          OUT: ${{ runner.temp }}/compare-appexchange-out
+        run: |
+          if [ ! -x /usr/bin/time ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y time
+          fi
+          mkdir -p "$ENGINE"
+          npm pack --ignore-scripts --silent --pack-destination "$ENGINE" @salesforce/code-analyzer-pmd-engine@latest
+          tar -xzf "$ENGINE"/*.tgz -C "$ENGINE" --strip-components=1
+          python3 scripts/compare_appexchange.py
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: hashFiles('scripts/compare_appexchange.py') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages-appexchange
+          path: ${{ runner.temp }}/compare-appexchange-out/
+          retention-days: 30
+          if-no-files-found: error
+
   publish:
     name: Publish to gh-pages
-    needs: [pmd, flows, regex]
+    needs: [pmd, flows, regex, appexchange]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pages: write
     steps:
       - name: Checkout gh-pages
         uses: actions/checkout@v7
@@ -215,6 +271,7 @@ jobs:
 
       - name: Add result
         env:
+          APPEXCHANGE_OUT: ${{ runner.temp }}/results/pages-appexchange
           RUNNER_LABEL: GitHub-hosted ubuntu-latest (x86_64)
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -228,9 +285,12 @@ jobs:
             results "$RUN_URL"
 
       - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add results
           git commit -m "chore: benchmark results for $(jq -r '.[-1].aplint' results/index.json)"
           git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
