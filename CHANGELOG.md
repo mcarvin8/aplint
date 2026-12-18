@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0](https://github.com/mcarvin8/aplint/compare/v0.7.1...v0.8.0) - 2026-12-18
+
+### ⛰️ Features
+
+
+- Add 13 Salesforce AppExchange Apex rules ([#47](https://github.com/mcarvin8/aplint/pull/47)) - ([1bf5120](https://github.com/mcarvin8/aplint/commit/1bf5120b50764afd944687187d9f69b60fe95343))
+
+### 📚 Documentation
+
+
+- Add node.js section - ([3087c62](https://github.com/mcarvin8/aplint/commit/3087c62fbff9859dfc547b069e3456a339d48e34))
+- Mark npm backlog item done - ([f079c7f](https://github.com/mcarvin8/aplint/commit/f079c7fb5bb899288a8ff44c9b4860ba6b00032f))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Compare AppExchange Apex findings and performance with Salesforce PMD ([#48](https://github.com/mcarvin8/aplint/pull/48)) - ([145be16](https://github.com/mcarvin8/aplint/commit/145be16ec7a0c305b1f3f42c73ce32043b6da578))
+
+
 ## [0.7.1](https://github.com/mcarvin8/aplint/compare/v0.7.0...v0.7.1) - 2026-12-17
 
 ### ⛰️ Features
