@@ -1,9 +1,10 @@
 """Run with python -m unittest discover -s tools."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from collect import regex_report, per_rule
+from collect import appexchange_report, regex_report, per_rule
 
 
 REPORT = """## aplint vs Salesforce Regex
@@ -41,3 +42,36 @@ class RegexReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, 'summary.md').write_text(REPORT, encoding='utf-8')
             self.assertEqual(regex_report(flows, directory), result)
+
+
+class AppExchangeTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.rules = [dict(name='Example', category='appexchange', code='AL001'),
+                      dict(name='Unused', category='appexchange', code='AL002')]
+        self.data = dict(aplint='aplint 1.0.0', engine='0.48.0',
+                         fixtures=dict(matched={'Example': 100, 'Unused': 1}, pmdVersion='7.29.0'),
+                         projects=[dict(seconds=dict(pmd=[4, 4], aplint=[1, 1]),
+                                        matched={'Example': 3}, onlyPMD={}, onlyAplint={'Example': 1}),
+                                   dict(seconds=dict(pmd=[2, 2], aplint=[2, 2]),
+                                        matched={}, onlyPMD={}, onlyAplint={})])
+        (self.root / 'summary.md').write_text('report', encoding='utf-8')
+        (self.root / 'results.json').write_text(json.dumps(self.data), encoding='utf-8')
+
+    def test_only_real_projects_count(self):
+        result, rows = appexchange_report(self.root, self.rules, '1.0.0')
+        self.assertEqual(result['speedup_geomean'], 2)
+        self.assertEqual(result['agreement'], dict(matched=3, differ=1, pct=75))
+        self.assertEqual(rows['AL001']['pct'], 75)
+        self.assertIsNone(rows['AL002']['pct'])
+
+    def test_older_release(self):
+        self.assertEqual(appexchange_report(None, [], '0.7.1'), (None, {}))
+
+    def test_reject_missing_or_stale_results(self):
+        with self.assertRaises(ValueError):
+            appexchange_report(None, self.rules, '1.0.0')
+        with self.assertRaises(ValueError):
+            appexchange_report(self.root, self.rules, '1.0.1')

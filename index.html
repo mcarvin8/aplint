@@ -158,19 +158,25 @@ steps:
     r.pmd_speedup && ["Faster than PMD", x(r.pmd_speedup), "benchmarks/"],
     r.flows_speedup && ["Faster than Flow Scanner", x(r.flows_speedup), "benchmarks/"],
     r.regex_speedup && ["Faster than Salesforce Regex", x(r.regex_speedup), "benchmarks/"],
+    r.appexchange_speedup && ["Faster than AppExchange PMD", x(r.appexchange_speedup), "benchmarks/#appexchange"],
     r.apex_rules && ["Apex rules (PMD)", String(r.apex_rules), "rules/#apex"],
     r.flow_rules && ["Flow rules (Code Analyzer)", String(r.flow_rules), "rules/#flow"],
     r.regex_rules && ["Regex rules (Code Analyzer)", String(r.regex_rules), "rules/#regex"],
+    r.appexchange_rules && ["AppExchange Apex rules", String(r.appexchange_rules), "rules/#appexchange"],
   ].filter(Boolean);
   const box = document.getElementById("stats");
+  box.classList.toggle("four-groups", !!r.appexchange_rules);
   for (const [label, value, href] of tiles) {
     const a = document.createElement("a"); a.href = href;
     a.innerHTML = `<div class="label"></div><div class="value"></div>`;
     a.querySelector(".label").textContent = label; a.querySelector(".value").textContent = value;
     const t = document.createElement("div"); t.className = "tile"; t.append(a); box.append(t);
   }
+  const total = r.apex_rules + r.flow_rules + (r.regex_rules || 0) + (r.appexchange_rules || 0);
   document.getElementById("stats-note").textContent =
+    (r.appexchange_rules ? total + " rules across four groups. " : "") +
     `aplint ${r.aplint} vs PMD ${r.pmd_version}, code-analyzer-flow-engine ${r.engine_version}` +
+    (r.appexchange_version ? ", code-analyzer-pmd-engine " + r.appexchange_version : "") +
     (r.regex_version ? ` and code-analyzer-regex-engine ${r.regex_version}` : "") + ", " +
     `measured ${r.date.slice(0, 10)} on a GitHub-hosted runner. Speedups are geometric means over open-source projects.`;
 })();

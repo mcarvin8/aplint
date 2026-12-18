@@ -9,7 +9,8 @@ Writes <results-dir>/<date>-<aplint version>.json and adds it to
 the release's rule list (`aplint rules --format json`) to
 <results-dir>/rules.json for the rules page.
 
-Env: RUNNER_LABEL (the machine, for the page), RESULT_DATE (an ISO time to
+Env: APPEXCHANGE_OUT (AppExchange comparison artifact for supported releases),
+RUNNER_LABEL (the machine, for the page), RESULT_DATE (an ISO time to
 use instead of now, to redo a past run from its artifacts).
 """
 import datetime
@@ -137,6 +138,38 @@ def regex_report(flows, directory=None):
             'agreement': parity, 'summary': summary}
 
 
+def appexchange_report(directory, rules, version):
+    """Compute exact agreement from raw project counts, excluding fixture results."""
+    codes = {r['name']: r['code'] for r in rules if r['category'] == 'appexchange'}
+    if not codes:
+        return None, {}
+    if not directory:
+        raise ValueError('Missing AppExchange artifact')
+    with open(os.path.join(directory, 'results.json'), encoding='utf-8') as f:
+        data = json.load(f)
+    summary = read(os.path.join(directory, 'summary.md'))
+    projects = data['projects']
+    if (not summary or not projects or data['aplint'].split()[-1] != version
+            or set(data['fixtures']['matched']) != codes.keys()):
+        raise ValueError('Incomplete or mismatched AppExchange report')
+
+    def stats(matched, differ):
+        total = matched + differ
+        return dict(matched=matched, differ=differ,
+                    pct=round(100 * matched / total, 2) if total else None)
+
+    counts = {}
+    for name, code in codes.items():
+        matched = sum(p['matched'].get(name, 0) for p in projects)
+        differ = sum(p[key].get(name, 0) for p in projects for key in ('onlyPMD', 'onlyAplint'))
+        counts[code] = stats(matched, differ)
+    overall = stats(sum(c['matched'] for c in counts.values()), sum(c['differ'] for c in counts.values()))
+    ratios = [sum(p['seconds']['pmd']) / sum(p['seconds']['aplint']) for p in projects]
+    speed = round(math.exp(sum(map(math.log, ratios)) / len(ratios)), 2)
+    return dict(version=data['engine'], pmd_version=data['fixtures']['pmdVersion'],
+                projects=projects, summary=summary, speedup_geomean=speed, agreement=overall), counts
+
+
 def main():
     pmd_out, flows_out, results, run_url = sys.argv[1:5]
     version = read(os.path.join(pmd_out, 'aplint-version.txt')).split()[-1]
@@ -162,6 +195,8 @@ def main():
                                     ['Only Regex', 'Only aplint']).items():
             if rule in by_name:
                 rule_agreement[by_name[rule]] = stats
+    ax, ax_counts = appexchange_report(os.environ.get('APPEXCHANGE_OUT'), rules, version)
+    rule_agreement.update(ax_counts)
     result = {
         'date': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
         'aplint': version,
@@ -174,6 +209,8 @@ def main():
         'flows': flows,
         'rules': rule_agreement,
     }
+    if ax:
+        result['appexchange'] = ax
     if regex:
         result['regex'] = regex
     os.makedirs(results, exist_ok=True)
@@ -194,13 +231,16 @@ def main():
         'pmd_speedup': pmd['speedup_geomean'], 'flows_speedup': flows['speedup_geomean'],
         'pmd_agreement': (pmd['agreement'] or {}).get('pct'),
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
-        'apex_rules': sum(1 for r in rules if r['category'] not in ('flow', 'regex')),
+        'apex_rules': sum(1 for r in rules if r['category'] not in ('flow', 'regex', 'appexchange')),
         'flow_rules': sum(1 for r in rules if r['category'] == 'flow'),
         'regex_rules': sum(1 for r in rules if r['category'] == 'regex'),
     }]
     if regex:
         index[-1].update(regex_version=regex['version'], regex_speedup=regex['speedup_geomean'],
                          regex_agreement=regex['agreement']['pct'])
+    if ax:
+        index[-1].update(appexchange_rules=len(ax_counts), appexchange_version=ax['version'],
+                         appexchange_speedup=ax['speedup_geomean'], appexchange_agreement=ax['agreement']['pct'])
     index.sort(key=lambda e: e['date'])
     with open(index_path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(index, f, indent=1)

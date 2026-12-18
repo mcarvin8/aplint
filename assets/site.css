@@ -1,14 +1,14 @@
   :root {
     --surface: #ffffff; --surface-2: #f6f6f6; --border: #e2e2e2; --grid: #ececec;
     --text: #191919; --text-2: #666666; --link: #1b64be;
-    --s1: #257de0; --s2: #f47230; --s3: #007f69;
+    --s1: #257de0; --s2: #f47230; --s3: #007f69; --s4: #8543be;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --surface: #191919; --surface-2: #222222; --border: #383838; --grid: #2c2c2c;
       --text: #efefef; --text-2: #9c9c9c; --link: #84b9f3;
-      --s1: #338ced; --s2: #e76624; --s3: #50d6b0;
+      --s1: #338ced; --s2: #e76624; --s3: #50d6b0; --s4: #c89aff;
       color-scheme: dark;
     }
   }
@@ -28,11 +28,11 @@
   .tile .label { color: var(--text-2); font-size: 13px; }
   .tile .value { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .tile .note { color: var(--text-2); font-size: 12px; }
-  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
-  .chart { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; position: relative; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+  .chart { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; position: relative; }
   .chart h3 { margin: 0 0 2px; font-size: 15px; }
   .chart .meta { margin-bottom: 6px; }
-  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--text); margin: 4px 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--text); margin: 4px 0; }
   .legend span::before { content: ""; display: inline-block; width: 14px; height: 2px; vertical-align: middle;
                          margin-right: 6px; background: var(--c); }
   svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -97,3 +97,10 @@
   #stats, #node .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 #node .tile a { display: block; }
+
+@media (min-width: 720px) {
+  #stats.four-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 940px) {
+  #stats.four-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

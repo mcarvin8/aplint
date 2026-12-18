@@ -42,11 +42,13 @@
 "use strict";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const CATS = {bestpractices: "Best practices", codestyle: "Code style", design: "Design", documentation: "Documentation",
-              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex"};
+              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex", appexchange: "AppExchange"};
 const SEV = {error: "#dc3c3d", warning: "#fbb315", info: "#9c9c9c"};
 const REGEX_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html";
 const FLOW_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html";
-const doc = r => r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REGEX_DOC
+const doc = r => r.category === "appexchange"
+  ? "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html#" + r.name.toLowerCase()
+  : r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REGEX_DOC
   : `https://docs.pmd-code.org/latest/pmd_rules_apex_${r.category}.html#${r.name.toLowerCase()}`;
 
 (async () => {
@@ -61,12 +63,14 @@ const doc = r => r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REG
   const latest = index[index.length - 1];
   if (latest) try { agree = (await (await fetch(`../results/${latest.file}`)).json()).rules || {}; } catch (_) {}
   const rules = data.rules;
-  const isApex = r => r.category !== "flow" && r.category !== "regex";
+  const isApex = r => !["flow", "regex", "appexchange"].includes(r.category);
   const apex = rules.filter(isApex).length;
   const flowCount = rules.filter(r => r.category === "flow").length;
-  const regexCount = rules.length - apex - flowCount;
+  const axCount = rules.filter(r => r.category === "appexchange").length;
+  const regexCount = rules.length - apex - flowCount - axCount;
   document.getElementById("intro").textContent =
-    `aplint ${data.aplint} includes ${rules.length} rules. ${apex} cover Apex and ${flowCount} cover Flow.` +
+    `aplint ${data.aplint} includes ${rules.length} rules. ${apex} cover PMD Apex and ${flowCount} cover Flow.` +
+    (axCount ? " Salesforce AppExchange adds " + axCount + " Apex rules." : "") +
     (regexCount ? ` The remaining ${regexCount} are Code Analyzer's built-in Regex rules.` : "");
 
   // Category filter: one chip per category, plus All.
@@ -105,8 +109,13 @@ const doc = r => r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REG
     const a = rules.filter(r => isApex(r) && hit(r));
     const f = rules.filter(r => r.category === "flow" && hit(r));
     const regex = rules.filter(r => r.category === "regex" && hit(r));
+    const ax = rules.filter(r => r.category === "appexchange" && hit(r));
     app.innerHTML =
-      (cat !== "flow" && cat !== "regex" ? `<h2 id="apex">Apex (PMD) <span class="muted">${a.length}</span></h2>${table(a, "PMD")}` : "") +
+      (cat !== "flow" && cat !== "regex" && cat !== "appexchange" ? `<h2 id="apex">Apex (PMD) <span class="muted">${a.length}</span></h2>${table(a, "PMD")}` : "") +
+      (axCount && (cat === "all" || cat === "appexchange") ?
+        `<h2 id="appexchange">AppExchange Apex <span class="muted">${ax.length}</span></h2>
+         <p class="muted">Run <code>aplint check force-app --select appexchange</code> to check only the Salesforce AppExchange rules.</p>
+         ${table(ax, "AppExchange PMD")}` : "") +
       (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "") +
       (regexCount && (cat === "all" || cat === "regex") ?
         `<h2 id="regex">Regex (Code Analyzer) <span class="muted">${regex.length}</span></h2>
@@ -114,6 +123,7 @@ const doc = r => r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REG
          ${table(regex, "Salesforce Regex")}` : "");
   }
   render();
+  if (location.hash === "#appexchange") cats.querySelector('[data-cat="appexchange"]')?.click();
   if (location.hash === "#regex") cats.querySelector('[data-cat="regex"]')?.click();
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 })();

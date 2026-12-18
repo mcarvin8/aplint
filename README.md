@@ -31,3 +31,11 @@ release assets every six hours or on manual dispatch. It keeps one node/vX.Y.Z.j
 per stable version and lists them newest first in node/index.json. The original
 node/results.json link remains a snapshot of 0.1.1. Investigation notes are specific
 to that version. A new benchmark case requires updating the importer schema on main.
+
+## AppExchange Apex
+
+The release workflow passes the pages-appexchange artifact directory in
+APPEXCHANGE_OUT. The collector reads results.json and summary.md for releases
+that include AppExchange rules. It uses only real projects for geometric mean
+speedup and exact finding agreement. Fixture coverage validates the inventory.
+Older releases omit this series and keep their original PMD rule counts.
