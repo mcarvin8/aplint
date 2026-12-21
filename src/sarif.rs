@@ -16,7 +16,16 @@ fn level(s: Severity) -> &'static str {
 
 /// A SARIF log with one run: the rules that ran, and their findings.
 pub fn to_sarif(diags: &[Diagnostic], rules: &[&dyn Rule]) -> Value {
-    let rule_list: Vec<Value> = rules
+    report(diags, rules, &[])
+}
+
+/// Include all selected workspace rules, including custom Regex descriptors.
+pub fn workspace_report(diags: &[Diagnostic], workspace: &crate::Workspace) -> Value {
+    report(diags, workspace.rules(), workspace.custom_rules())
+}
+
+fn report(diags: &[Diagnostic], rules: &[&dyn Rule], custom: &[crate::config::RegexRule]) -> Value {
+    let mut rule_list: Vec<Value> = rules
         .iter()
         .map(|r| {
             let m = r.meta();
@@ -30,6 +39,14 @@ pub fn to_sarif(diags: &[Diagnostic], rules: &[&dyn Rule]) -> Value {
             })
         })
         .collect();
+    rule_list.extend(custom.iter().map(|r| {
+        json!({
+            "id": r.name, "name": r.name,
+            "shortDescription": { "text": r.message },
+            "defaultConfiguration": { "level": level(r.severity) },
+            "properties": { "tags": ["regex"] },
+        })
+    }));
     let results: Vec<Value> = diags
         .iter()
         .map(|d| {
@@ -44,7 +61,16 @@ pub fn to_sarif(diags: &[Diagnostic], rules: &[&dyn Rule]) -> Value {
                     }
                 }],
             });
-            if let Some(i) = rules.iter().position(|r| r.meta().code == d.code) {
+            if let Some(i) = rules
+                .iter()
+                .position(|r| r.meta().code == d.code)
+                .or_else(|| {
+                    custom
+                        .iter()
+                        .position(|r| r.name == d.code)
+                        .map(|i| rules.len() + i)
+                })
+            {
                 result["ruleIndex"] = json!(i);
             }
             result

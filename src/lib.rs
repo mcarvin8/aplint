@@ -70,6 +70,7 @@ pub fn is_apex_path(p: &std::path::Path) -> bool {
 /// A set of rules, prepared for linting many files. Cheap to share across threads.
 pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
+    custom: Option<&'r config::Config>,
     text: rules::regex::Scanner,
     options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
@@ -109,6 +110,7 @@ impl<'r> Linter<'r> {
             }
         }
         Linter {
+            custom: None,
             text: rules::regex::Scanner::new(&rules),
             rules,
             options,
@@ -234,6 +236,9 @@ impl<'r> Linter<'r> {
     /// Whether a selected Regex rule scans this file.
     pub fn has_text_rules_for(&self, path: &std::path::Path) -> bool {
         self.text.applies(path)
+            || self
+                .custom
+                .is_some_and(|cfg| cfg.matching_regex(path).next().is_some())
     }
 
     /// Lint Apex, flow metadata or a text file according to its extension.
@@ -259,10 +264,10 @@ impl<'r> Linter<'r> {
     }
 
     fn finish(&self, path: &str, src: &str, mut out: Vec<Diagnostic>) -> Vec<Diagnostic> {
-        self.text.scan(path, src, &mut out);
+        self.text.scan(path, src, self.custom, &mut out);
         if !self.options.severity.is_empty() {
             for d in &mut out {
-                if let Some(level) = self.options.severity.get(d.rule) {
+                if let Some(level) = self.options.severity.get(d.rule.as_ref()) {
                     d.severity = *level;
                 }
             }
@@ -326,14 +331,14 @@ impl<'r> Linter<'r> {
                 path: path.to_string(),
                 line: f.position.row + 1,
                 column: columns.get(f.position) + 1,
-                code: f.meta.code,
-                rule: f.meta.name,
+                code: f.meta.code.into(),
+                rule: f.meta.name.into(),
                 category: f.meta.category.as_str(),
                 severity: f.meta.severity,
                 message: f.message,
             })
             .collect();
-        out.sort_by(|a, b| (a.line, a.column, a.code).cmp(&(b.line, b.column, b.code)));
+        out.sort_by(|a, b| (a.line, a.column, &a.code).cmp(&(b.line, b.column, &b.code)));
         out
     }
 }
@@ -364,14 +369,14 @@ impl Linter<'_> {
                 path: path.to_string(),
                 line: f.line,
                 column: f.column,
-                code: f.meta.code,
-                rule: f.meta.name,
+                code: f.meta.code.into(),
+                rule: f.meta.name.into(),
                 category: f.meta.category.as_str(),
                 severity: f.meta.severity,
                 message: f.message,
             })
             .collect();
-        out.sort_by(|a, b| (a.line, a.column, a.code).cmp(&(b.line, b.column, b.code)));
+        out.sort_by(|a, b| (a.line, a.column, &a.code).cmp(&(b.line, b.column, &b.code)));
         out
     }
 }

@@ -26,8 +26,8 @@ pub struct Diagnostic {
     pub line: usize,
     /// 1-based column, in characters (Unicode code points)
     pub column: usize,
-    pub code: &'static str,
-    pub rule: &'static str,
+    pub code: std::borrow::Cow<'static, str>,
+    pub rule: std::borrow::Cow<'static, str>,
     pub category: &'static str,
     pub severity: Severity,
     pub message: String,

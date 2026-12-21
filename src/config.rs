@@ -23,8 +23,77 @@ use crate::rules::{self, options::Options};
 use anyhow::{Context, Result, bail};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RegexSpec {
+    name: String,
+    pattern: String,
+    files: Vec<String>,
+    message: String,
+    severity: Option<Severity>,
+}
+
+/// A compiled workspace text rule. Its name is also its diagnostic ID.
+#[derive(Debug, Clone)]
+pub struct RegexRule {
+    pub name: String,
+    pub message: String,
+    pub severity: Severity,
+    pub(crate) pattern: regex::Regex,
+    files: Patterns,
+}
+
+impl RegexRule {
+    fn matches(&self, selector: &str) -> bool {
+        ["all", "regex", &self.name]
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(selector.trim()))
+    }
+}
+
+fn compile_regex(specs: Vec<RegexSpec>, all: &[&dyn rules::Rule]) -> Result<Vec<RegexRule>> {
+    let mut custom: Vec<RegexRule> = vec![];
+    for spec in specs {
+        let name = spec.name;
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic())
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+            || name.to_ascii_uppercase().starts_with("AL")
+                && name.as_bytes().get(2).is_some_and(u8::is_ascii_digit)
+            || all.iter().any(|r| rules::matches(r.meta(), &name))
+            || custom.iter().any(|r| r.matches(&name))
+        {
+            bail!("invalid or reserved regex rule name '{name}' (use a unique identifier)");
+        }
+        if spec.message.trim().is_empty()
+            || spec.message.chars().any(char::is_control)
+            || spec.pattern.is_empty()
+            || spec.files.is_empty()
+            || spec.files.iter().any(|s| s.trim().is_empty())
+        {
+            bail!(
+                "regex rule '{name}' requires a nonempty single-line message, pattern and file globs"
+            );
+        }
+        let pattern = regex::Regex::new(&spec.pattern)
+            .with_context(|| format!("invalid regex pattern for {name}"))?;
+        let files =
+            Patterns::new(&spec.files).with_context(|| format!("invalid files for {name}"))?;
+        custom.push(RegexRule {
+            name,
+            pattern,
+            files,
+            message: spec.message,
+            severity: spec.severity.unwrap_or(Severity::Warning),
+        });
+    }
+    Ok(custom)
+}
 
 /// Config file names, in the order they are looked for in each directory.
 pub const FILE_NAMES: &[&str] = &["aplint.toml", ".aplint.toml"];
@@ -32,6 +101,7 @@ pub const FILE_NAMES: &[&str] = &["aplint.toml", ".aplint.toml"];
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 struct Raw {
+    regex: Vec<RegexSpec>,
     select: Vec<String>,
     ignore: Vec<String>,
     exclude: Vec<String>,
@@ -53,7 +123,8 @@ pub struct Config {
     /// Rule options.
     pub options: Options,
     exclude: Patterns,
-    per_file_ignores: Vec<(Patterns, Vec<&'static str>)>,
+    pub(crate) regex: Vec<RegexRule>,
+    per_file_ignores: Vec<(Patterns, Vec<Cow<'static, str>>)>,
 }
 
 impl Config {
@@ -66,6 +137,7 @@ impl Config {
             ignore: vec![],
             options: Options::default(),
             exclude: Patterns::default(),
+            regex: vec![],
             per_file_ignores: vec![],
         }
     }
@@ -103,14 +175,21 @@ impl Config {
     pub fn parse(src: &str, root: &Path) -> Result<Self> {
         let raw: Raw = toml::from_str(src)?;
         let all = rules::all();
-        let codes = |selectors: &[String]| -> Result<Vec<&'static str>> {
+        let regex = compile_regex(raw.regex, &all)?;
+        let codes = |selectors: &[String]| -> Result<Vec<Cow<'static, str>>> {
             for s in selectors {
-                check_selector(s, &all)?;
+                check_selector(s, &all, &regex)?;
             }
             Ok(all
                 .iter()
                 .filter(|r| selectors.iter().any(|s| rules::matches(r.meta(), s)))
-                .map(|r| r.meta().code)
+                .map(|r| Cow::Borrowed(r.meta().code))
+                .chain(
+                    regex
+                        .iter()
+                        .filter(|r| selectors.iter().any(|s| r.matches(s)))
+                        .map(|r| Cow::Owned(r.name.clone())),
+                )
                 .collect())
         };
         codes(&raw.select)?;
@@ -153,11 +232,12 @@ impl Config {
             ignore: raw.ignore,
             options,
             exclude: Patterns::new(&raw.exclude)?,
+            regex,
             per_file_ignores,
         })
     }
 
-    /// Resolve rule selectors against this configuration. A nonempty `select`
+    /// Resolve built-in rule selectors against this configuration. A nonempty `select`
     /// replaces the configured selection. Both ignore lists apply.
     pub fn selected_rules(
         &self,
@@ -172,7 +252,7 @@ impl Config {
         };
         let ignore: Vec<_> = self.ignore.iter().chain(ignore).collect();
         for selector in select.iter().chain(ignore.iter().copied()) {
-            check_selector(selector, &all)?;
+            check_selector(selector, &all, &self.regex)?;
         }
         Ok(all
             .into_iter()
@@ -186,8 +266,25 @@ impl Config {
         !self.exclude.is_empty() && self.exclude.matches(&self.relative(path))
     }
 
+    pub(crate) fn select_regex(&mut self, select: &[String], ignore: &[String]) {
+        let select = if select.is_empty() {
+            &self.select
+        } else {
+            select
+        };
+        self.regex.retain(|r| {
+            (select.is_empty() || select.iter().any(|s| r.matches(s)))
+                && !self.ignore.iter().chain(ignore).any(|s| r.matches(s))
+        });
+    }
+
+    pub(crate) fn matching_regex(&self, path: &Path) -> impl Iterator<Item = &RegexRule> {
+        let rel = self.relative(path);
+        self.regex.iter().filter(move |r| r.files.matches(&rel))
+    }
+
     /// Codes of the rules whose findings are ignored in `path`.
-    pub fn ignored_codes(&self, path: &Path) -> Vec<&'static str> {
+    pub fn ignored_codes(&self, path: &Path) -> Vec<Cow<'static, str>> {
         if self.per_file_ignores.is_empty() {
             return vec![];
         }
@@ -195,7 +292,7 @@ impl Config {
         self.per_file_ignores
             .iter()
             .filter(|(p, _)| p.matches(&rel))
-            .flat_map(|(_, codes)| codes.iter().copied())
+            .flat_map(|(_, codes)| codes.iter().cloned())
             .collect()
     }
 
@@ -213,8 +310,8 @@ impl Config {
     }
 }
 
-fn check_selector(s: &str, all: &[&dyn rules::Rule]) -> Result<()> {
-    if !all.iter().any(|r| rules::matches(r.meta(), s)) {
+fn check_selector(s: &str, all: &[&dyn rules::Rule], custom: &[RegexRule]) -> Result<()> {
+    if !all.iter().any(|r| rules::matches(r.meta(), s)) && !custom.iter().any(|r| r.matches(s)) {
         bail!("unknown rule selector '{s}' (run `aplint rules` to list rules)");
     }
     Ok(())

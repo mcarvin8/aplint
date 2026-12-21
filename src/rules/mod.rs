@@ -267,8 +267,7 @@ pub fn matches(meta: &Meta, selector: &str) -> bool {
         || s.eq_ignore_ascii_case(meta.name)
         || meta.aliases().iter().any(|a| s.eq_ignore_ascii_case(a))
         || s.eq_ignore_ascii_case(meta.category.as_str())
-        || (s.len() >= 2
-            && s[..2].eq_ignore_ascii_case("AL")
+        || (s.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("AL"))
             && meta
                 .code
                 .get(..s.len())

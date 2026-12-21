@@ -6,7 +6,7 @@ fn lint_all(src: &str) -> Vec<(&'static str, usize)> {
     Linter::new(rules::all())
         .lint("Test.cls", src)
         .into_iter()
-        .map(|d| (d.code, d.line))
+        .map(|d| (builtin_code(d.code), d.line))
         .collect()
 }
 
@@ -102,7 +102,7 @@ fn flows_get_flow_rules_only() {
     let got: Vec<(&str, usize)> = Linter::new(rules::all())
         .lint("force-app/flows/F.flow-meta.xml", FLOW)
         .into_iter()
-        .map(|d| (d.code, d.line))
+        .map(|d| (builtin_code(d.code), d.line))
         .collect();
     assert_eq!(got, vec![("AL705", 2), ("AL705", 3), ("AL707", 3)]);
     // Apex rules see no flows, flow rules no Apex, and broken XML is skipped.
@@ -187,7 +187,7 @@ fn query_messages_name_the_language() {
         .lint("C.cls", src)
         .into_iter()
         .filter(|d| d.code == "AL501" || d.code == "AL504")
-        .map(|d| (d.code, d.line, d.message))
+        .map(|d| (builtin_code(d.code), d.line, d.message))
         .collect();
     let want = [
         (
@@ -444,7 +444,7 @@ fn regex_targets_and_scopes() {
         linter
             .lint(path, src)
             .into_iter()
-            .map(|d| (d.code, d.line, d.column))
+            .map(|d| (builtin_code(d.code), d.line, d.column))
             .collect::<Vec<_>>()
     };
     assert_eq!(
@@ -469,4 +469,11 @@ fn regex_targets_and_scopes() {
         ),
         [("AL905", 1, 6)]
     );
+}
+
+fn builtin_code(code: std::borrow::Cow<'static, str>) -> &'static str {
+    let std::borrow::Cow::Borrowed(code) = code else {
+        panic!("expected a built-in rule")
+    };
+    code
 }

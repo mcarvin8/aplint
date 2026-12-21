@@ -60,6 +60,10 @@ impl<'a> Comments<'a> {
 
     /// `line` is 1-based.
     pub fn suppresses(&self, line: usize, rule: &Meta) -> bool {
+        self.suppresses_rule(line, rule.code, rule.name)
+    }
+
+    pub(crate) fn suppresses_rule(&self, line: usize, code: &str, name: &str) -> bool {
         let comment = |i: usize| {
             self.lines
                 .get(i)
@@ -82,7 +86,6 @@ impl<'a> Comments<'a> {
             .filter(|s| !s.is_empty())
             .peekable();
         targets.peek().is_none()
-            || targets
-                .any(|t| t.eq_ignore_ascii_case(rule.code) || t.eq_ignore_ascii_case(rule.name))
+            || targets.any(|t| t.eq_ignore_ascii_case(code) || t.eq_ignore_ascii_case(name))
     }
 }

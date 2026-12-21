@@ -12,7 +12,7 @@ fn codes(cfg: &Config, src: &str) -> Vec<&'static str> {
     Linter::with_options(rules::all(), cfg.options.clone())
         .lint("Test.cls", src)
         .into_iter()
-        .map(|d| d.code)
+        .map(|d| builtin_code(d.code))
         .collect()
 }
 
@@ -118,8 +118,8 @@ fn per_file_ignores() {
         parse("[per-file-ignores]\n'*_Test.cls' = ['AL108', 'design']\n'**/legacy/**' = ['ALL']")
             .unwrap();
     let test = cfg.ignored_codes(Path::new("/proj/a/Foo_Test.cls"));
-    assert!(test.contains(&"AL108") && test.contains(&"AL303"));
-    assert!(!test.contains(&"AL401"));
+    assert!(test.contains(&"AL108".into()) && test.contains(&"AL303".into()));
+    assert!(!test.contains(&"AL401".into()));
     assert_eq!(
         cfg.ignored_codes(Path::new("/proj/x/legacy/A.cls")).len(),
         rules::all().len()
@@ -718,7 +718,7 @@ exclude = ["legacy"]
         result
             .diagnostics
             .iter()
-            .map(|d| d.code)
+            .map(|d| d.code.as_ref())
             .collect::<Vec<_>>(),
         ["AL401", "AL903"]
     );
@@ -1282,4 +1282,165 @@ fn regex_file_discovery_and_companion_metadata() {
     write("V.cls-meta.xml", "<apiVersion>61.0</apiVersion>");
     assert!(run(&dir, &dir, &args).0.is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn builtin_code(code: std::borrow::Cow<'static, str>) -> &'static str {
+    let std::borrow::Cow::Borrowed(code) = code else {
+        panic!("expected a built-in rule")
+    };
+    code
+}
+
+const CUSTOM: &str = r#"
+[[regex]]
+name = "NoTodo"
+pattern = '(?i)\bTODO\b'
+files = ["src/**/*.js", "*.cls"]
+message = "Track this work"
+severity = "error"
+"#;
+
+#[test]
+fn custom_regex_validation() {
+    for name in [
+        "",
+        "2foo",
+        "a:b",
+        "AL999",
+        "AL9",
+        "Regex",
+        "ALL",
+        "EmptyCatchBlock",
+        "MissingFaultPath",
+    ] {
+        assert!(parse(&CUSTOM.replace("NoTodo", name)).is_err(), "{name}");
+    }
+    for (from, to) in [
+        ("error", "urgent"),
+        ("Track this work", " "),
+        ("Track this work", "a\\nb"),
+        ("*.cls", "["),
+        ("*.cls", ""),
+        (r#"["src/**/*.js", "*.cls"]"#, "[]"),
+        (r"(?i)\bTODO\b", "["),
+        (r"(?i)\bTODO\b", ""),
+        ("message", "mesage"),
+    ] {
+        assert!(parse(&CUSTOM.replace(from, to)).is_err(), "{from} -> {to}");
+    }
+    assert!(parse(&format!("{CUSTOM}{}", CUSTOM.replace("NoTodo", "notodo"))).is_err());
+    assert!(parse("select=['??????']").is_err());
+}
+
+#[test]
+fn custom_regex_workspace_and_cli() {
+    let dir = project(
+        "custom",
+        &format!(
+            "select=['notodo']\nexclude=['legacy']\n[per-file-ignores]\n'ignored.js'=['NoTodo']\n{CUSTOM}"
+        ),
+    );
+    for file in ["deep/demo.js", "ignored.js", "legacy/old.js", "other.txt"] {
+        std::fs::write(dir.join("src").join(file), "? TODO todo\r\nTODO").unwrap();
+    }
+    let cfg = Config::discover(&dir).unwrap();
+    let ws = Workspace::new(cfg.clone()).unwrap();
+    assert!(ws.rules().is_empty());
+    assert_eq!(ws.custom_rules().len(), 1);
+    let report = ws.lint(&[dir.join("src")]).unwrap();
+    assert_eq!(
+        report
+            .diagnostics
+            .iter()
+            .map(|d| (d.line, d.column))
+            .collect::<Vec<_>>(),
+        [(1, 3), (1, 8), (2, 1)]
+    );
+    for d in &report.diagnostics {
+        assert!(d.path.ends_with("demo.js"));
+        assert_eq!(d.code, "NoTodo");
+        assert_eq!(d.rule, "NoTodo");
+        assert_eq!(d.category, "regex");
+        assert_eq!(d.message, "Track this work");
+        assert_eq!(d.severity, aplint::diagnostic::Severity::Error);
+    }
+    let lint = ws.linter();
+    let apex = lint.lint(
+        "A.cls",
+        "// aplint-disable-next-line NoTodo\n// TODO\n// TODO NOPMD\n// TODO",
+    );
+    assert_eq!(apex.len(), 1);
+    assert_eq!(apex[0].line, 4);
+    assert!(lint.lint("demo.js", "TODO").is_empty());
+    for (select, ignore, count) in [
+        ("regex", "AL9", 1),
+        ("ALL", "regex", 0),
+        ("AL901", "AL902", 0),
+        ("regex", "notodo", 0),
+    ] {
+        let selected =
+            Workspace::with_selectors(cfg.clone(), &[select.into()], &[ignore.into()]).unwrap();
+        assert_eq!(selected.custom_rules().len(), count);
+    }
+    let cli = |args: &[&str], status| {
+        let output = Command::new(env!("CARGO_BIN_EXE_aplint"))
+            .current_dir(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let listing = cli(&["rules"], 0);
+    assert_eq!(listing.lines().count(), 2);
+    assert_eq!(listing.lines().next(), Some("regex"));
+    assert!(listing.contains("NoTodo"));
+    assert!(lint.has_text_rules_for(&dir.join("src/a.js")));
+    assert!(!lint.has_text_rules_for(&dir.join("a.js")));
+    let builtin = cli(&["rules", "--select", "AL401"], 0);
+    assert_eq!(builtin.lines().count(), 2);
+    assert!(builtin.contains("EmptyCatchBlock"));
+    let rules: serde_json::Value =
+        serde_json::from_str(&cli(&["rules", "--format", "json"], 0)).unwrap();
+    assert_eq!(rules[0]["code"], "NoTodo");
+    let sarif: serde_json::Value =
+        serde_json::from_str(&cli(&["check", "src", "--format", "sarif"], 1)).unwrap();
+    let run = &sarif["runs"][0];
+    assert_eq!(run["tool"]["driver"]["rules"][0]["id"], "NoTodo");
+    assert_eq!(run["results"][0]["ruleIndex"], 0);
+    assert_eq!(run["results"][0]["level"], "error");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn custom_regex_default_and_builtin_together() {
+    let config = parse(&format!(
+        "select=['AL901','NoTodo']\n{}",
+        CUSTOM.replace("severity = \"error\"", "")
+    ))
+    .unwrap();
+    let ws = Workspace::new(config).unwrap();
+    let found = ws.linter().lint("X.cls", "// TODO  \n");
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].severity, aplint::diagnostic::Severity::Warning);
+    assert_eq!(found[1].code, "AL901");
+    let sarif = aplint::sarif::workspace_report(&found, &ws);
+    assert_eq!(sarif["runs"][0]["results"][0]["ruleIndex"], 1);
+}
+
+#[test]
+fn custom_regex_multiple_rules_and_config_ignore() {
+    let other = CUSTOM
+        .replace("NoTodo", "Team_Fix-2")
+        .replace("TODO", "FIXME");
+    let config = parse(&format!("{CUSTOM}{other}")).unwrap();
+    let ws = Workspace::new(config).unwrap();
+    assert_eq!(ws.custom_rules().len(), 2);
+    let found = ws.linter().lint("X.cls", "// FIXME TODO");
+    assert_eq!(found[0].code, "Team_Fix-2");
+    assert_eq!(found[1].code, "NoTodo");
+    let config = parse(&format!("ignore=['NoTodo']\n{CUSTOM}{other}")).unwrap();
+    let ws = Workspace::with_selectors(config, &["ALL".into()], &[]).unwrap();
+    assert_eq!(ws.custom_rules().len(), 1);
+    assert_eq!(ws.custom_rules()[0].name, "Team_Fix-2");
 }
