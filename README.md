@@ -132,6 +132,30 @@ steps:
 
 Run aplint from the repository root so file paths in the SARIF log are relative to it. Each rule links to PMD's documentation for the rule (Flow and Regex rules link to Code Analyzer).
 
+### Migrate an existing configuration
+
+Preview a [PMD ruleset](https://docs.pmd-code.org/latest/pmd_userdocs_making_rulesets.html) or [Salesforce Code Analyzer configuration](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/config-custom) as TOML. Use one input at a time.
+
+```sh
+aplint migrate ruleset.xml
+aplint migrate code-analyzer.yml --output aplint.toml
+aplint rules --config aplint.toml
+```
+
+The command validates the generated TOML and sends warnings to stderr. Without `--output`, it prints TOML to stdout. With `--output` (or `-o`), it creates a new file and refuses to overwrite an existing one. If you already have an `aplint.toml`, write to a separate path and merge the settings you want. Migration fails if no supported settings remain.
+
+- **PMD XML** produces an explicit `select` list from individual Apex rule references, Apex categories and `sfca/rulesets/AppExchange_apex.xml`. Category exclusions apply to that reference. Supported properties and explicit priorities become rule options. External rulesets, custom Java rules and PMD file filter expressions require manual review.
+- **Code Analyzer YAML** applies overrides to aplint's default rule set. Review the resulting selection because aplint enables all rules by default. The importer handles disabled PMD, Flow and Regex engines, disabled rules, severity overrides and `ignores.files`. Single-rule suppressions with an explicit `max_suppressed_violations: null` become per-file ignores. Capped suppressions, tags and other engines are skipped. Check paths relative to the new config directory.
+- **Custom Regex rules** under `engines.regex.custom_rules` can use JavaScript `/pattern/g` with optional `i`, `m`, `s` and `u` flags. File extensions become globs. The violation message defaults to the description. Check Unicode and extension case behavior after conversion. Rules with `regex_ignore`, unsupported flags or patterns that fail Rust validation are skipped.
+
+The importer groups five input levels into three aplint severities.
+
+| PMD priority or Code Analyzer level | Code Analyzer name | aplint |
+|---|---|---|
+| 1, 2 | Critical, High | `error` |
+| 3 | Moderate | `warning` |
+| 4, 5 | Low, Info | `info` |
+
 ### Configuration
 
 aplint reads the nearest `aplint.toml` (or `.aplint.toml`) in the current directory or one of its parents. `--config <path>` picks a file and `--isolated` ignores config files.
@@ -549,7 +573,7 @@ Set `RUNS` to change the five repetitions, `CORPUS` to reuse existing Git checko
 
 - [x] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
 - [x] Allow per-rule severity overrides
-- [ ] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
+- [x] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
 - [x] Baseline existing findings so CI can fail on new violations
 - [ ] Cache unchanged files and invalidate dependent classes and subflows when their inputs change
 

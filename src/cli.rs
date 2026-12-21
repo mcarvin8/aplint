@@ -75,6 +75,14 @@ enum Command {
         #[arg(long, value_name = "PATH")]
         manifest: Vec<PathBuf>,
     },
+    /// Convert PMD ruleset XML or Code Analyzer YAML to aplint.toml.
+    Migrate {
+        /// Source ruleset.xml or code-analyzer.yml.
+        input: PathBuf,
+        /// Write a new file instead of printing TOML to stdout.
+        #[arg(short, long, value_name = "PATH")]
+        output: Option<PathBuf>,
+    },
     /// List available rules
     Rules {
         #[command(flatten)]
@@ -127,6 +135,10 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
         }
     };
     match cli.command {
+        Command::Migrate { input, output } => {
+            crate::migrate::run(&input, output.as_deref())?;
+            Ok(0)
+        }
         Command::Rules { selection, format } => {
             print_rules(&selection.workspace()?, format)?;
             Ok(0)
