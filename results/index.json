@@ -79,5 +79,26 @@
   "appexchange_version": "0.48.0",
   "appexchange_speedup": 38.37,
   "appexchange_agreement": 96.36
+ },
+ {
+  "file": "2026-12-21-v0.8.0.json",
+  "date": "2026-12-21T14:37:23Z",
+  "aplint": "0.8.0",
+  "pmd_version": "7.30.0",
+  "engine_version": "0.42.0",
+  "pmd_speedup": 58.5,
+  "flows_speedup": 30.82,
+  "pmd_agreement": 84.06,
+  "flows_agreement": 100.0,
+  "apex_rules": 68,
+  "flow_rules": 15,
+  "regex_rules": 6,
+  "regex_version": "0.41.0",
+  "regex_speedup": 11.62,
+  "regex_agreement": 100.0,
+  "appexchange_rules": 13,
+  "appexchange_version": "0.48.0",
+  "appexchange_speedup": 37.51,
+  "appexchange_agreement": 96.36
  }
 ]
