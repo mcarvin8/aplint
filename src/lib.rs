@@ -16,6 +16,7 @@ pub mod config;
 pub mod diagnostic;
 pub mod flow;
 pub mod manifest;
+mod migrate;
 mod project;
 pub mod rules;
 pub mod sarif;
