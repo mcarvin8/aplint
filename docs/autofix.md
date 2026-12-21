@@ -18,6 +18,8 @@ Use `--exit-zero` to allow findings or proposed changes in CI. Errors still fail
 
 ## Supported changes
 
+- **AL103** replaces the legacy `testMethod` modifier with a leading `@IsTest` on parameterless static void methods with a body. It accepts optional public or private visibility and skips other annotations, conflicting modifiers and comments within the modifiers.
+- **AL207** splits a single-line local declaration on its own line inside a block. For example, `Integer a = first(), b = a;` becomes `Integer a = first();` followed by `Integer b = a;` on the next line. It preserves indentation, line endings and initializer order. Fields, loop headers, modifiers, comments and multiline declarations stay manual.
 - **AL203 and AL204** wrap unbraced `if` and `else` branches. A shared finding gets one pair of braces. Selecting only AL203 leaves bare `else` branches alone. Both rules preserve `else if` chains.
 - **AL205 and AL206** wrap the bodies of ordinary and enhanced `for` loops and `while` loops.
 - **AL212, AnnotationsNamingConventions** changes only the case of a recognized Apex annotation name. For example, `@istest(SeeAllData=false)` becomes `@IsTest(SeeAllData=false)`.

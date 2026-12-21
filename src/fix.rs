@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -19,7 +19,7 @@ use tree_sitter::Node;
 pub fn fixable(code: &str) -> bool {
     matches!(
         code,
-        "AL203" | "AL204" | "AL205" | "AL206" | "AL212" | "AL901"
+        "AL103" | "AL207" | "AL203" | "AL204" | "AL205" | "AL206" | "AL212" | "AL901"
     )
 }
 
@@ -27,7 +27,7 @@ pub fn fixable(code: &str) -> bool {
 struct Edit {
     start: usize,
     end: usize,
-    replacement: &'static str,
+    replacement: String,
 }
 
 /// An immutable, validated change to a single file.
@@ -36,8 +36,7 @@ pub struct FileFix {
     path: PathBuf,
     original: String,
     updated: String,
-    // Original one-based locations where a two-character brace edit begins.
-    insertions: HashMap<usize, Vec<usize>>,
+    positions: Positions,
 }
 
 impl FileFix {
@@ -104,6 +103,7 @@ impl FileFix {
         let mut edits = BTreeSet::new();
         let columns = Columns::new(src);
         let mut bodies = Vec::new();
+        let mut expected = HashMap::new();
         let mut protected = HashSet::new();
         visit(root, &mut |node| {
             if is_comment(node) {
@@ -126,6 +126,30 @@ impl FileFix {
                 }
             };
             match node.kind() {
+                "method_declaration" => {
+                    if let Some(name) = node.child_by_field_name("name") {
+                        let pos = name.start_position();
+                        if targets.contains(&("AL103", pos.row + 1, columns.get(pos) + 1))
+                            && let Some((mods, replacement)) = test_modifiers(node, src)
+                        {
+                            expected.insert(mods.id(), vec![replacement.clone()]);
+                            edits.insert(Edit {
+                                start: mods.start_byte(),
+                                end: mods.end_byte(),
+                                replacement,
+                            });
+                        }
+                    }
+                }
+                "local_variable_declaration" => {
+                    let pos = node.start_position();
+                    if targets.contains(&("AL207", pos.row + 1, columns.get(pos) + 1))
+                        && let Some((parts, separators)) = split_local(node, src)
+                    {
+                        expected.insert(node.id(), parts);
+                        edits.extend(separators);
+                    }
+                }
                 "if_statement" => {
                     // AL203 and AL204 point to the same consequence. Plan it just once.
                     wrap("consequence", &["AL203", "AL204"]);
@@ -144,7 +168,7 @@ impl FileFix {
                     edits.insert(Edit {
                         start: name.start_byte(),
                         end: name.end_byte(),
-                        replacement,
+                        replacement: replacement.into(),
                     });
                 }
             }
@@ -161,39 +185,147 @@ impl FileFix {
                 edits.insert(Edit {
                     start: start + trimmed.len(),
                     end: start + body.len(),
-                    replacement: "",
+                    replacement: String::new(),
                 });
             }
             start += line.len();
         }
-        let mut insertions = HashMap::<usize, Vec<usize>>::new();
         let mut changes: Vec<_> = edits.into_iter().collect();
         for body in &bodies {
             // Nested statements can end at the same byte. Each needs its own closing brace.
-            for (offset, pos, replacement) in [
-                (body.start_byte(), body.start_position(), "{ "),
-                (body.end_byte(), body.end_position(), " }"),
-            ] {
+            for (offset, replacement) in [(body.start_byte(), "{ "), (body.end_byte(), " }")] {
                 changes.push(Edit {
                     start: offset,
                     end: offset,
-                    replacement,
+                    replacement: replacement.into(),
                 });
-                insertions
-                    .entry(pos.row + 1)
-                    .or_default()
-                    .push(columns.get(pos) + 1);
             }
         }
         changes.sort_unstable();
+        let positions = Positions::new(src, &changes)?;
         let updated = apply_edits(src, changes)?;
-        validate_syntax(root, &updated, &bodies)?;
+        validate_changes(root, &updated, &bodies, &expected)?;
         Some(Self {
             path: path.to_owned(),
             original: src.into(),
             updated,
-            insertions,
+            positions,
         })
+    }
+}
+
+// Only rewrite plain static, parameterless test methods. Annotations and
+// comments in the modifier list need a decision about ordering or ownership.
+fn test_modifiers<'a>(node: Node<'a>, src: &str) -> Option<(Node<'a>, String)> {
+    let mods = node.named_child(0)?;
+    let ty = node.child_by_field_name("type")?;
+    if ty.kind() != "void_type"
+        || node.child_by_field_name("parameters")?.named_child_count() != 0
+        || node.child_by_field_name("body").is_none()
+        || !src[mods.end_byte()..ty.start_byte()].trim().is_empty()
+    {
+        return None;
+    }
+    let mut words = vec!["@IsTest"];
+    let mut seen = HashSet::new();
+    for word in src[mods.byte_range()].split_ascii_whitespace() {
+        let key = match word.to_ascii_lowercase().as_str() {
+            "static" => "static",
+            "public" | "private" => "visibility",
+            "testmethod" => "test",
+            _ => return None,
+        };
+        if !seen.insert(key) {
+            return None;
+        }
+        if key != "test" {
+            words.push(word);
+        }
+    }
+    (seen.contains("static") && seen.contains("test")).then(|| (mods, words.join(" ")))
+}
+
+// Replace only the separators. Keep every declarator, including its initializer,
+// byte-for-byte and validate the resulting sibling declarations after parsing.
+fn split_local(node: Node<'_>, src: &str) -> Option<(Vec<String>, Vec<Edit>)> {
+    if node.parent()?.kind() != "block" || node.start_position().row != node.end_position().row {
+        return None;
+    }
+    let ty = node.child_by_field_name("type")?;
+    let prefix = &src[..node.start_byte()];
+    let indent = prefix.rsplit('\n').next()?;
+    let tail = src[node.end_byte()..].split('\n').next()?;
+    if ty.start_byte() != node.start_byte() || !indent.trim().is_empty() || !tail.trim().is_empty()
+    {
+        return None;
+    }
+    let mut comment = false;
+    visit(node, &mut |n| comment |= is_comment(n));
+    if comment {
+        return None;
+    }
+    let eol = if tail.ends_with('\r') { "\r\n" } else { "\n" };
+    let ty_text = &src[ty.byte_range()];
+    let mut cursor = node.walk();
+    let mut vars = node.children_by_field_name("declarator", &mut cursor);
+    let first = vars.next()?;
+    let mut parts = vec![src[node.start_byte()..first.end_byte()].to_owned()];
+    let mut end = first.end_byte();
+    let mut edits = Vec::new();
+    for var in vars {
+        edits.push(Edit {
+            start: end,
+            end: var.start_byte(),
+            replacement: format!(";{eol}{indent}{ty_text} "),
+        });
+        parts.last_mut()?.push(';');
+        parts.push(format!("{ty_text} {}", &src[var.byte_range()]));
+        end = var.end_byte();
+    }
+    parts.last_mut()?.push_str(&src[end..node.end_byte()]);
+    Some((parts, edits))
+}
+
+type Location = (usize, usize);
+
+// Map each edit's original end to the start of the unchanged text following it.
+#[derive(Debug)]
+struct Positions(BTreeMap<Location, Location>);
+
+impl Positions {
+    fn new(src: &str, edits: &[Edit]) -> Option<Self> {
+        fn advance((line, col): Location, text: &str) -> Location {
+            match text.rsplit_once('\n') {
+                Some((before, last)) => (
+                    line + before.matches('\n').count() + 1,
+                    last.chars().count() + 1,
+                ),
+                None => (line, col + text.chars().count()),
+            }
+        }
+        let mut map = BTreeMap::new();
+        let mut old = (1, 1);
+        let mut new = old;
+        let mut end = 0;
+        for edit in edits {
+            let gap = src.get(end..edit.start)?;
+            old = advance(advance(old, gap), &src[edit.start..edit.end]);
+            new = advance(advance(new, gap), &edit.replacement);
+            map.insert(old, new);
+            end = edit.end;
+        }
+        Some(Self(map))
+    }
+
+    fn translate(&self, pos: Location) -> Location {
+        let Some((&old, &new)) = self.0.range(..=pos).next_back() else {
+            return pos;
+        };
+        if pos.0 == old.0 {
+            (new.0, new.1 + (pos.1 - old.1))
+        } else {
+            (new.0 + (pos.0 - old.0), pos.1)
+        }
     }
 }
 
@@ -215,7 +347,17 @@ fn eligible_body(body: Node<'_>) -> bool {
 
 // Compare each original node to its counterpart. Only a planned statement may
 // gain a single enclosing block. This also checks which if owns each else.
+#[cfg(test)]
 fn validate_syntax(root: Node<'_>, updated: &str, bodies: &[Node<'_>]) -> Option<()> {
+    validate_changes(root, updated, bodies, &HashMap::new())
+}
+
+fn validate_changes(
+    root: Node<'_>,
+    updated: &str,
+    bodies: &[Node<'_>],
+    expected: &HashMap<usize, Vec<String>>,
+) -> Option<()> {
     let after = parse(updated)?;
     if after.root_node().has_error() {
         return None;
@@ -229,12 +371,28 @@ fn validate_syntax(root: Node<'_>, updated: &str, bodies: &[Node<'_>]) -> Option
             }
             new = new.child(1)?;
         }
-        if old.kind_id() != new.kind_id() || old.child_count() != new.child_count() {
+        if old.kind_id() != new.kind_id() {
             return None;
         }
         let mut a = old.walk();
         let mut b = new.walk();
-        stack.extend(old.children(&mut a).zip(new.children(&mut b)));
+        let mut children = new.children(&mut b);
+        for child in old.children(&mut a) {
+            if let Some(parts) = expected.get(&child.id()) {
+                for part in parts {
+                    let actual = children.next()?;
+                    if actual.kind_id() != child.kind_id() || &updated[actual.byte_range()] != part
+                    {
+                        return None;
+                    }
+                }
+            } else {
+                stack.push((child, children.next()?));
+            }
+        }
+        if children.next().is_some() {
+            return None;
+        }
     }
     Some(())
 }
@@ -253,7 +411,7 @@ fn apply_edits(
         if edit.end > boundary {
             return None;
         }
-        output.replace_range(edit.start..edit.end, edit.replacement);
+        output.replace_range(edit.start..edit.end, &edit.replacement);
         boundary = edit.start;
     }
     Some(output)
@@ -267,9 +425,7 @@ impl FileFix {
             .iter()
             .map(|d| {
                 let mut item = key(d);
-                if let Some(columns) = self.insertions.get(&d.line) {
-                    item.1 += 2 * columns.iter().filter(|&&col| col <= d.column).count();
-                }
+                (item.0, item.1) = self.positions.translate((d.line, d.column));
                 item
             })
             .collect();
@@ -284,6 +440,64 @@ impl FileFix {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_unicode_columns_and_lines_after_replacements() {
+        let src = "a\n\nxy\u{1f680}, z\nend";
+        let start = src.find(',').unwrap();
+        let positions = Positions::new(
+            src,
+            &[Edit {
+                start,
+                end: start + 2,
+                replacement: ";\n  Integer ".into(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(positions.translate((3, 5)), (3, 5));
+        assert_eq!(positions.translate((3, 6)), (4, 11));
+        assert_eq!(positions.translate((3, 8)), (4, 13));
+        assert_eq!(positions.translate((5, 3)), (6, 3));
+    }
+
+    #[test]
+    fn reject_conflicting_or_missing_test_modifiers() {
+        for signature in [
+            "static void f() {}",
+            "static testMethod void f();",
+            "private public static testMethod void f() {}",
+            "static testMethod testMethod void f() {}",
+        ] {
+            let src = format!("class X {{ {signature} }}");
+            let tree = parse(&src).unwrap();
+            let mut checked = false;
+            visit(tree.root_node(), &mut |node| {
+                if node.kind() == "method_declaration" {
+                    assert!(test_modifiers(node, &src).is_none(), "{signature}");
+                    checked = true;
+                }
+            });
+            assert!(checked);
+        }
+    }
+
+    #[test]
+    fn reject_unexpected_replacement_text_or_kind() {
+        let tree = parse("class X { Integer x; }").unwrap();
+        let root = tree.root_node();
+        let mut expected = HashMap::new();
+        visit(root, &mut |node| {
+            if node.kind() == "field_declaration" {
+                expected.insert(node.id(), vec!["Integer y;".to_owned()]);
+            }
+        });
+        assert!(validate_changes(root, "class X { Integer x; }", &[], &expected).is_none());
+        assert!(validate_changes(root, "class X { Integer y; }", &[], &expected).is_some());
+        for parts in expected.values_mut() {
+            parts[0] = "void f() {}".into();
+        }
+        assert!(validate_changes(root, "class X { void f() {} }", &[], &expected).is_none());
+    }
 
     #[test]
     fn rejects_invalid_and_structurally_different_replacements() {
@@ -338,7 +552,7 @@ mod tests {
         let edit = |start, end| Edit {
             start,
             end,
-            replacement: "x",
+            replacement: "x".into(),
         };
         assert_eq!(
             apply_edits("abcd", BTreeSet::from([edit(0, 1), edit(0, 1), edit(1, 4)])).unwrap(),
