@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1](https://github.com/mcarvin8/aplint/compare/v0.9.0...v0.9.1) - 2026-12-21
+
+### ⛰️ Features
+
+
+- Preview and apply safe Apex fixes for AL212 and AL901 ([#60](https://github.com/mcarvin8/aplint/pull/60)) - ([a2fa769](https://github.com/mcarvin8/aplint/commit/a2fa7698e18e88b3f8ead6564b540d3c3a3f8ddc))
+
+### 📚 Documentation
+
+
+- Streamline the README and move detailed guidance into docs ([#59](https://github.com/mcarvin8/aplint/pull/59)) - ([479080b](https://github.com/mcarvin8/aplint/commit/479080b9cdb63366ee946befa001c4ff4da4a308))
+- Audit autofix safety for all 102 built-in rules ([#57](https://github.com/mcarvin8/aplint/pull/57)) - ([336951d](https://github.com/mcarvin8/aplint/commit/336951d4e08262cbfe6339380dcd3eca802fd3bf))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Update crate description - ([d8b2fa3](https://github.com/mcarvin8/aplint/commit/d8b2fa39a392b23430e4cb086ab4a4bf274a7a3b))
+
+
 ## [0.9.0](https://github.com/mcarvin8/aplint/compare/v0.8.0...v0.9.0) - 2026-12-21
 
 ### ⛰️ Features
