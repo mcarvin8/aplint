@@ -321,7 +321,9 @@ fn wraps_each_selected_branch_once_and_preserves_else_binding() {
             .iter()
             .map(|r| r["code"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["AL203", "AL204", "AL205", "AL206", "AL212", "AL901"]
+        [
+            "AL103", "AL203", "AL204", "AL205", "AL206", "AL207", "AL212", "AL901"
+        ]
     );
 }
 
@@ -411,4 +413,104 @@ files=['*.cls']
     let ws = Workspace::new(config).unwrap();
     let (_, changes) = ws.plan_fixes(&[root], None).unwrap();
     assert_eq!(changes[0].updated(), text.replace("work();", "{ work(); }"));
+}
+
+#[test]
+fn migrate_test_methods_and_split_locals() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "@IsTest class X {\r\n private STATIC TestMethod void checkIt() {\r\n\tMap<String, Integer> a = make(1, 2), b = a,c ;\r\n }\r\n testmethod static void other() {}\r\n}";
+    let want = src
+        .replace("private STATIC TestMethod", "@IsTest private STATIC")
+        .replace("testmethod static", "@IsTest static")
+        .replace(
+            ", b = a,c",
+            ";\r\n\tMap<String, Integer> b = a;\r\n\tMap<String, Integer> c",
+        );
+    fs::write(&file, src).unwrap();
+    let args = |mode, status| {
+        cli(
+            root,
+            &["check", ".", "--isolated", "--select", "AL103,AL207", mode],
+            status,
+        )
+    };
+    assert!(args("--diff", 1).contains("+ @IsTest private STATIC"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), src);
+    args("--fix", 0);
+    assert_eq!(fs::read_to_string(&file).unwrap(), want);
+    assert!(args("--diff", 0).is_empty());
+}
+
+#[test]
+fn leave_ambiguous_methods_and_declarations_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = r#"@IsTest class X {
+ Integer a,b;
+ @IsTest static testMethod void duplicate() {}
+ testMethod void instance() {}
+ static testMethod Integer invalid() { return 1; }
+ static testMethod void args(Integer arg) {}
+ static /* keep */ testMethod void note() {}
+ static testMethod /* keep */ void note2() {}
+ // aplint-disable-next-line AL103
+ static testMethod void suppressed() {}
+ void f(){
+  final Integer a,b;
+  Integer c, /* keep */ d;
+  Integer e,f; // keep
+  run(); Integer m,n;
+  Integer g,h,
+    i;
+  // aplint-disable-next-line AL207
+  Integer j,k;
+  for(Integer x=0,y=1;x<y;x++) {}
+ }
+}"#;
+    fs::write(root.join("X.cls"), src).unwrap();
+    assert!(
+        cli(
+            root,
+            &[
+                "check",
+                ".",
+                "--isolated",
+                "--select",
+                "AL103,AL207",
+                "--diff"
+            ],
+            0
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn keep_findings_across_new_lines_and_changed_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = "@IsTest class X {\n static testMethod void checkIt() {\n  String a = '\u{1f680}', b = call(), c = call();\n  call();\n }\n}";
+    fs::write(root.join("X.cls"), src).unwrap();
+    let ws = Workspace::new(
+        Config::parse(
+            r#"select=['AL103','AL207','Calls']
+[[regex]]
+name='Calls'
+pattern='checkIt|call'
+message='Review call'
+files=['*.cls']
+"#,
+            root,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let (_, changes) = ws.plan_fixes(&[root], None).unwrap();
+    assert_eq!(
+        changes[0].updated(),
+        src.replace("static testMethod", "@IsTest static")
+            .replace(", ", ";\n  String ")
+    );
 }
