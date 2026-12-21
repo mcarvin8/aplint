@@ -125,6 +125,10 @@ exclude = ["force-app/main/legacy", "*_Mock.cls"]
 [per-file-ignores]
 "*_Test.cls" = ["AL108", "design"]
 
+# Override any rule by name or code. Valid levels are error, warning and info.
+[rules.EmptyCatchBlock]
+severity = "error"
+
 # Rule options, named after the PMD rule properties (defaults shown).
 [rules.CyclomaticComplexity]
 methodReportLevel = 10
@@ -192,6 +196,8 @@ reportProtected = false
 reportMissingDescription = true
 reportProperty = true
 ```
+
+Set `severity` in a rule's table alongside any other options. Use the rule name or full code once per override. The setting changes the reported level in JSON, GitHub annotations and SARIF. All findings still count toward the exit code. Use `ignore` to disable a rule.
 
 Patterns are globs relative to the config file's directory. A pattern without `/` matches a file or directory name anywhere (`legacy`, `*_Mock.cls`); one with `/` matches a path from the config's directory (`force-app/main/legacy`, `**/generated/*.cls`). Excluding a directory excludes everything under it, and `exclude` also applies to files named on the command line.
 
@@ -491,7 +497,7 @@ Set `RUNS` to change the five repetitions, `CORPUS` to reuse existing Git checko
 ### Configuration and CI
 
 - [ ] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
-- [ ] Allow per-rule severity overrides
+- [x] Allow per-rule severity overrides
 - [ ] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
 - [ ] Baseline existing findings so CI can fail on new violations
 - [ ] Cache unchanged files and invalidate dependent classes and subflows when their inputs change

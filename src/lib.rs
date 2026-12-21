@@ -238,25 +238,35 @@ impl<'r> Linter<'r> {
 
     /// Lint Apex, flow metadata or a text file according to its extension.
     pub fn lint(&self, path: &str, src: &str) -> Vec<Diagnostic> {
-        let mut out = if flow::is_flow_path(path) {
+        let out = if flow::is_flow_path(path) {
             self.lint_flow(path, src)
         } else if is_apex_path(path.as_ref()) && self.has_apex_rules() {
             parse(src).map_or_else(Vec::new, |tree| self.lint_tree(path, src, &tree))
         } else {
             Vec::new()
         };
-        self.text.scan(path, src, &mut out);
-        out
+        self.finish(path, src, out)
     }
 
     /// Lint the same parsed source used for the project index.
     pub fn lint_parsed(&self, path: &str, file: &ApexFile) -> Vec<Diagnostic> {
-        let mut out = if self.has_apex_rules() {
+        let out = if self.has_apex_rules() {
             self.lint_tree(path, &file.src, &file.tree)
         } else {
             Vec::new()
         };
-        self.text.scan(path, &file.src, &mut out);
+        self.finish(path, &file.src, out)
+    }
+
+    fn finish(&self, path: &str, src: &str, mut out: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        self.text.scan(path, src, &mut out);
+        if !self.options.severity.is_empty() {
+            for d in &mut out {
+                if let Some(level) = self.options.severity.get(d.rule) {
+                    d.severity = *level;
+                }
+            }
+        }
         out
     }
 
