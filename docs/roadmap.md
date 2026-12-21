@@ -17,6 +17,7 @@
 - [x] Add [safe autofixes](autofix.md) for AL212 and AL901 with `--fix` and `--diff`
 - [x] Add guarded brace fixes for AL203 through AL206
 - [x] Migrate legacy test methods (AL103) and split simple local declarations (AL207)
+- [x] Remove repeated blank lines (AL901) and normalize mixed indentation with project settings (AL902)
 - [ ] Expand [fix coverage](fixability.md) and require explicit opt-in for unsafe fixes
 - [ ] Provide an LSP server and VS Code extension with diagnostics and quick fixes
 

@@ -70,7 +70,7 @@ aplint check force-app --diff
 aplint check force-app --fix
 ```
 
-Preview test method migrations, split local declarations, braces, annotation casing and trailing whitespace changes with `--diff`. Use `--fix` to write [eligible edits](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) and report remaining findings.
+Preview test method migrations, split local declarations, braces, annotation casing, blank line, trailing whitespace and mixed indentation fixes with `--diff`. Use `--fix` to write [eligible edits](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) and report remaining findings.
 
 ## Rules
 

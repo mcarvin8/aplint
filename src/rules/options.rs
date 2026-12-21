@@ -15,6 +15,8 @@ pub struct Options {
     pub std_cyclomatic_complexity: StdCyclomaticComplexity,
     pub avoid_deeply_nested_if_stmts: AvoidDeeplyNestedIfStmts,
     pub excessive_parameter_list: ExcessiveParameterList,
+    /// Explicit project policy for AL902 fixes. Detection is independent of it.
+    pub no_mixed_indentation: Option<NoMixedIndentation>,
     pub one_declaration_per_line: OneDeclarationPerLine,
     pub debugs_should_use_logging_level: DebugsShouldUseLoggingLevel,
     pub field_naming_conventions: FieldNamingConventions,
@@ -26,6 +28,21 @@ pub struct Options {
     pub too_many_fields: TooManyFields,
     pub ncss_count: NcssCount,
     pub apex_doc: ApexDoc,
+}
+
+/// How to represent a mixed indentation prefix without moving the code.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NoMixedIndentation {
+    pub indent_style: IndentStyle,
+    pub tab_width: std::num::NonZeroU8,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IndentStyle {
+    Spaces,
+    Tabs,
 }
 
 impl Options {
@@ -41,6 +58,7 @@ impl Options {
             "StdCyclomaticComplexity" => self.std_cyclomatic_complexity = parse(table)?,
             "AvoidDeeplyNestedIfStmts" => self.avoid_deeply_nested_if_stmts = parse(table)?,
             "ExcessiveParameterList" => self.excessive_parameter_list = parse(table)?,
+            "NoMixedIndentation" => self.no_mixed_indentation = Some(parse(table)?),
             "OneDeclarationPerLine" => self.one_declaration_per_line = parse(table)?,
             "DebugsShouldUseLoggingLevel" => self.debugs_should_use_logging_level = parse(table)?,
             "FieldNamingConventions" => self.field_naming_conventions = parse(table)?,

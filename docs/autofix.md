@@ -23,7 +23,22 @@ Use `--exit-zero` to allow findings or proposed changes in CI. Errors still fail
 - **AL203 and AL204** wrap unbraced `if` and `else` branches. A shared finding gets one pair of braces. Selecting only AL203 leaves bare `else` branches alone. Both rules preserve `else if` chains.
 - **AL205 and AL206** wrap the bodies of ordinary and enhanced `for` loops and `while` loops.
 - **AL212, AnnotationsNamingConventions** changes only the case of a recognized Apex annotation name. For example, `@istest(SeeAllData=false)` becomes `@IsTest(SeeAllData=false)`.
-- **AL901, NoTrailingWhitespace** removes spaces and tabs at the end of nonblank Apex lines. Lines containing comments, whitespace inside multiline strings and repeated blank lines are left alone. The existing line endings and final newline are preserved.
+- **AL901, NoTrailingWhitespace** removes spaces and tabs at the end of nonblank Apex lines. It also deletes reported extra blank lines, including whitespace-only lines. The first blank line in a run stays in place.
+- **AL902, NoMixedIndentation** converts mixed prefixes on nonblank Apex lines when you configure both settings below. The fixer leaves uniform indentation alone.
+
+Both whitespace fixes skip comment lines and multiline string content. They preserve the line endings of retained lines and whether the file ends in a newline.
+
+### Mixed indentation
+
+Set the project's tab stops and preferred indentation in `aplint.toml`. Without these settings AL902 still reports mixed indentation.
+
+```toml
+[rules.NoMixedIndentation]
+indentStyle = "spaces"
+tabWidth = 4
+```
+
+Each tab advances to the next tab stop. With the example above, a space followed by a tab becomes four spaces. A tab followed by a space becomes five. With `indentStyle = "tabs"`, the fixer skips prefixes that would require partial tabs to preserve alignment. Choose a `tabWidth` from 1 to 255.
 
 ### Brace fixes
 
