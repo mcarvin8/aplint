@@ -55,7 +55,7 @@
           <div class="note">Latest benchmarked release</div>
         </a></div>
       </div>
-      <p class="meta">The Node comparison includes startup, Apex, Flow and Regex analysis and JSON output
+      <p class="meta">The Node comparison covers startup, Apex (including AppExchange), Flow, Regex and JSON output
         for both aplint and Salesforce Code Analyzer.</p>
     </div>
     <pre><code>npm install --save-dev @mcarvin/aplint
@@ -76,9 +76,8 @@ npx aplint check force-app</code></pre>
       <p>Parses with tree-sitter, shares one syntax tree walk across Apex rules, and lints files in parallel, so it fits in
         a pre-commit hook and doesn't hold up a pipeline. <a href="benchmarks/">See the benchmarks</a>.</p></div>
     <div class="feature"><h3>PMD-compatible</h3>
-      <p>Apex rules have the names of the PMD rules they mirror, and <code>@SuppressWarnings('PMD.&lt;Rule&gt;')</code>
-        and <code>// NOPMD</code> work unchanged. <code>aplint rules --format pmd-ruleset</code> prints the
-        equivalent PMD ruleset.</p></div>
+      <p>Keep PMD rule names, <code>@SuppressWarnings</code> and <code>// NOPMD</code>.
+        <a href="#migrate">Import supported settings</a> from a PMD ruleset or Salesforce Code Analyzer configuration.</p></div>
     <div class="feature"><h3>Flows too</h3>
       <p>Code Analyzer's Flow Scanner rules by the same names, including its dataflow rules for user data and
         record updates, followed across subflows. Lightning Flow Scanner rule names select the matching
@@ -86,7 +85,11 @@ npx aplint check force-app</code></pre>
     <div class="feature" id="regex-feature" hidden><h3>Regex checks</h3>
       <p>Find outdated Salesforce API versions, mixed indentation and other text issues with
         <a href="rules/#regex">Code Analyzer's built-in Regex rules</a>.
-        Run <code>aplint check force-app --select regex</code> without Node.js.</p></div>
+        Add <a href="https://github.com/mcarvin8/aplint#custom-regex-rules">custom Regex rules</a>
+        with your own file globs, messages and severities.</p></div>
+    <div class="feature"><h3>Fail CI only on new findings</h3>
+      <p><a href="#baseline">Save a baseline</a> of existing findings and enforce the rules on new work.
+        Moving an unchanged line keeps its baseline match.</p></div>
     <div class="feature"><h3>Lint only what changed</h3>
       <p><code>--manifest package.xml</code> limits a run to the classes, triggers and flows in a manifest.
         With sfdx-git-delta, a pull request's check lints only what it changes.</p></div>
@@ -111,6 +114,22 @@ aplint check . --format sarif           # also: json, github
 aplint rules                            # list rules</code></pre>
   <p class="muted">Selectors take a rule code (<code>AL401</code>), a code prefix (<code>AL4</code>), a rule name, a
     Lightning Flow Scanner name (<code>MissingFaultPath</code>), a category or <code>ALL</code>.</p>
+  <h3 id="migrate">Bring your configuration to aplint</h3>
+  <p>Starting with aplint 0.9.0, choose the command for your existing configuration.
+    Review warnings for settings that need manual changes.</p>
+  <pre><code>aplint migrate ruleset.xml --output aplint.toml
+aplint migrate code-analyzer.yml        # preview TOML in the terminal</code></pre>
+  <p>Set <code>severity</code> to <code>error</code>, <code>warning</code> or <code>info</code>
+    in a rule's <a href="https://github.com/mcarvin8/aplint#configuration">aplint.toml settings</a>.
+    All three levels count toward the exit code.</p>
+
+  <h3 id="baseline">Adopt a baseline in CI</h3>
+  <p>Run the first command once on the full project. Commit <code>aplint-baseline.json</code>,
+    then run the second command in CI.</p>
+  <pre><code>aplint check . --generate-baseline
+aplint check . --baseline aplint-baseline.json</code></pre>
+  <p>After fixing existing findings, <a href="https://github.com/mcarvin8/aplint#fail-ci-only-on-new-findings">refresh the baseline</a>
+    so CI catches them if they return.</p>
 
   <h3>Lint only a pull request's changes</h3>
   <pre><code>sf sgd source delta --from origin/main --to HEAD --output-dir changes

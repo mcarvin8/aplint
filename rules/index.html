@@ -28,6 +28,9 @@
     take a code, a code prefix, a name, an alias or a category. Agreement is how often aplint and the original
     tool report the same finding on the benchmark projects (see <a href="../benchmarks/">Benchmarks</a>); a
     dash means neither reported anything there.</p>
+  <p class="muted">The tables show built-in defaults. In aplint 0.9.0 and later, you can
+    <a href="https://github.com/mcarvin8/aplint#configuration">override severity per rule</a>
+    in <code>aplint.toml</code> using its name or code.</p>
 
   <div class="filters">
     <input id="q" type="search" placeholder="Search rules, codes, aliases…" aria-label="Search rules">
@@ -89,7 +92,7 @@ const doc = r => r.category === "appexchange"
   function table(list, other) {
     if (!list.length) return `<p class="muted">No rules match.</p>`;
     const flow = other === "Flow Scanner";
-    return `<div class="scroll"><table><thead><tr><th>Code</th><th>Rule</th>${flow ? "" : "<th>Category</th>"}<th>Severity</th>` +
+    return `<div class="scroll"><table><thead><tr><th>Code</th><th>Rule</th>${flow ? "" : "<th>Category</th>"}<th>Default severity</th>` +
       `<th>Description</th>${flow ? "<th>Lightning Flow Scanner aliases</th>" : ""}` +
       `<th class="num" title="Agreement with ${other} on the benchmark projects">Agreement</th></tr></thead><tbody>` +
       list.map(r => {
@@ -119,7 +122,9 @@ const doc = r => r.category === "appexchange"
       (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "") +
       (regexCount && (cat === "all" || cat === "regex") ?
         `<h2 id="regex">Regex (Code Analyzer) <span class="muted">${regex.length}</span></h2>
-         <p class="muted">Run <code>aplint check . --select regex</code> to check text, including comments and strings. File types vary by rule.</p>
+         <p class="muted">Run <code>aplint check . --select regex</code> to check text, including comments and strings. File types vary by rule.
+         This selector also runs <a href="https://github.com/mcarvin8/aplint#custom-regex-rules">custom Regex rules</a>
+         from your project configuration. Only built-in rules appear here.</p>
          ${table(regex, "Salesforce Regex")}` : "");
   }
   render();
