@@ -75,6 +75,29 @@ Selectors (`--select`, `--ignore`) accept a rule code (`AL401`), a code prefix (
 
 The exit code is `1` when any issue is found (`--exit-zero` turns that off), so you can use it directly as a CI gate.
 
+### Fail CI only on new findings
+
+Capture existing findings once from a full scan. Commit the resulting `aplint-baseline.json` alongside your config.
+
+```sh
+aplint check . --generate-baseline
+git add aplint-baseline.json
+```
+
+In CI, read the committed baseline on every run.
+
+```sh
+aplint check . --baseline aplint-baseline.json
+```
+
+Only unmatched findings appear in text, JSON, GitHub annotations and SARIF. They cause exit code `1` unless you pass `--exit-zero`. A check never updates the file. You can use the same baseline for a subset of paths or with `--manifest`. A missing or invalid baseline fails the check.
+
+Each entry records a path relative to the baseline directory, a rule ID and a SHA-256 fingerprint of the message and source line. The file contains no source text or diagnostic messages. Moving a line, changing line endings or adjusting severity preserves the match. Renaming a file or editing the flagged line, including its whitespace, can produce a new finding. Identical findings match one for one. A fixed finding stays in the baseline until you refresh it, so an identical reintroduction can still match.
+
+To refresh, rerun generation on the full project and review the diff before committing. Generation replaces the entire snapshot, including any entries outside the scan scope, and exits successfully when it saves findings. Use `aplint check . --generate-baseline config/known.json` for a custom path in an existing directory. The active baseline file is excluded from the scan.
+
+Rust callers can use `Workspace::generate_baseline` and `Workspace::lint_with_baseline`. The former returns the complete report and the latter returns unmatched findings.
+
 ### Linting only what a pull request changes
 
 `--manifest` limits a run to the `ApexClass`, `ApexTrigger` and `Flow` members of a `package.xml` (`*` means all of that type; other metadata types are ignored). Repeat it to combine manifests. With [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta), a pull request's checks can lint just the classes, triggers and flows it changes:
@@ -527,7 +550,7 @@ Set `RUNS` to change the five repetitions, `CORPUS` to reuse existing Git checko
 - [x] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
 - [x] Allow per-rule severity overrides
 - [ ] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
-- [ ] Baseline existing findings so CI can fail on new violations
+- [x] Baseline existing findings so CI can fail on new violations
 - [ ] Cache unchanged files and invalidate dependent classes and subflows when their inputs change
 
 ### Rule coverage
