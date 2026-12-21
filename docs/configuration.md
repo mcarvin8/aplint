@@ -1,0 +1,140 @@
+# Configuration
+
+aplint reads the nearest `aplint.toml` (or `.aplint.toml`) in the current directory or one of its parents. `--config <path>` picks a file and `--isolated` ignores config files.
+
+Start with just the settings you want to change. For an existing PMD or Salesforce Code Analyzer setup, see [configuration migration](migration.md).
+
+## Built-in rule options
+
+The example below shows the supported options together. Copy individual tables into your file as needed. See [rule selectors](rules.md) for the available names and categories.
+
+```toml
+# Rules to run (default: all) and to skip. Same selectors as the CLI.
+select = ["ALL"]
+ignore = ["AL207"]
+
+# Files and directories not to lint, on top of .gitignore.
+exclude = ["force-app/main/legacy", "*_Mock.cls"]
+
+# Rules to skip in some files.
+[per-file-ignores]
+"*_Test.cls" = ["AL108", "design"]
+
+# Override any rule by name or code. Valid levels are error, warning and info.
+[rules.EmptyCatchBlock]
+severity = "error"
+
+# Rule options, named after the PMD rule properties (defaults shown).
+[rules.CyclomaticComplexity]
+methodReportLevel = 10
+classReportLevel = 40
+
+[rules.CognitiveComplexity]
+methodReportLevel = 15
+classReportLevel = 50
+
+[rules.StdCyclomaticComplexity]
+reportLevel = 10
+showClassesComplexity = true
+showMethodsComplexity = true
+
+[rules.AvoidDeeplyNestedIfStmts]
+problemDepth = 3
+
+[rules.ExcessiveParameterList]
+minimum = 4
+
+[rules.OneDeclarationPerLine]
+strictMode = false
+reportInForLoopInitializer = true
+
+[rules.DebugsShouldUseLoggingLevel]
+strictMode = false
+
+# Naming patterns are regexes the whole name must match, as in PMD.
+[rules.FieldNamingConventions]
+enumConstantPattern = "[A-Z][A-Z0-9_]*"
+constantPattern = "[A-Z][A-Z0-9_]*"
+finalPattern = "[a-z][a-zA-Z0-9]*"
+staticPattern = "[a-z][a-zA-Z0-9]*"
+instancePattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.FormalParameterNamingConventions]
+finalMethodParameterPattern = "[a-z][a-zA-Z0-9]*"
+methodParameterPattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.LocalVariableNamingConventions]
+finalLocalPattern = "[a-z][a-zA-Z0-9]*"
+localPattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.PropertyNamingConventions]
+staticPattern = "[a-z][a-zA-Z0-9]*"
+instancePattern = "[a-z][a-zA-Z0-9]*"
+
+[rules.EmptyStatementBlock]
+reportEmptyPrivateNoArgConstructor = true
+reportEmptyVirtualMethod = true
+
+[rules.ExcessivePublicCount]
+minimum = 20
+
+[rules.TooManyFields]
+maxfields = 15
+
+[rules.NcssCount]
+methodReportLevel = 40
+classReportLevel = 500
+
+[rules.ApexDoc]
+reportPrivate = false
+reportProtected = false
+reportMissingDescription = true
+reportProperty = true
+```
+
+Set `severity` in a rule's table alongside any other options. Use the rule name or full code once per override. The setting changes the reported level in JSON, GitHub annotations and SARIF. All findings still count toward the exit code. Use `ignore` to disable a rule.
+
+Patterns are globs relative to the config file's directory. A pattern without `/` matches a file or directory name anywhere (`legacy`, `*_Mock.cls`); one with `/` matches a path from the config's directory (`force-app/main/legacy`, `**/generated/*.cls`). Excluding a directory excludes everything under it, and `exclude` also applies to files named on the command line.
+
+`--select` on the command line replaces the config's `select`; `--ignore` adds to its `ignore`. Unknown keys, rules, selectors and options are errors, so typos don't go unnoticed.
+
+## Suppressing findings
+
+```apex
+@SuppressWarnings('PMD.AvoidDebugStatements, PMD.EmptyCatchBlock')  // class, method, constructor or field
+public class Foo { }
+
+@SuppressWarnings('PMD')            // all rules
+@SuppressWarnings('aplint:AL401')   // one aplint rule
+
+System.debug('x'); // NOPMD
+
+// aplint-disable-next-line AL502,EmptyCatchBlock
+// aplint-disable-next-line          (all rules)
+```
+
+## Custom Regex rules
+
+Add one `[[regex]]` table per project rule in `aplint.toml`. For example, flag hardcoded Salesforce org URLs in Apex and JavaScript.
+
+```toml
+[[regex]]
+name = "HardcodedOrgDomain"
+pattern = '(?i)https://[a-z0-9-]+\.my\.salesforce\.com\b'
+files = ["*.cls", "*.trigger", "force-app/**/*.js"]
+message = "Use a named credential or resolve the org URL at runtime."
+severity = "error"
+```
+
+- The name is the diagnostic and SARIF rule ID. Start with an ASCII letter and use letters, digits, underscores or hyphens. Names must be unique ignoring case. Built-in selectors and the `AL` followed by a digit namespace are reserved.
+- `files` uses the same config-relative globs as `exclude`. The scanner matches the entire text of each matching file, including comments and strings. Each non-overlapping match produces a finding at its start.
+- Use [Rust regex syntax](https://docs.rs/regex/latest/regex/#syntax). Single-quoted TOML strings preserve backslashes. Use `(?i)` for case-insensitive matching and `(?m)` for line anchors. Lookaround and backreferences are unsupported.
+- Supply a single-line message. Severity defaults to `warning` and also accepts `error` or `info`.
+- Select or ignore a rule by name, including in `per-file-ignores`. The `regex` and `ALL` selectors include custom rules. `AL9` selects built-in Regex rules only. Apex comment suppressions work by name.
+
+```sh
+aplint rules --select regex
+aplint check . --select HardcodedOrgDomain
+```
+
+[Back to the documentation index](../README.md#documentation)
