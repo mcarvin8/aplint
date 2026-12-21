@@ -461,6 +461,31 @@ mod tests {
     }
 
     #[test]
+    fn split_only_unmodified_locals_on_their_own_line() {
+        for (line, eligible) in [
+            ("  Integer a, b;  ", true),
+            ("  final Integer a, b;", false),
+            ("  run(); Integer a, b;", false),
+            ("  Integer a, b; run();", false),
+        ] {
+            let src = format!("class X {{ void f() {{\n{line}\n}} }}");
+            let tree = parse(&src).unwrap();
+            assert!(!tree.root_node().has_error(), "{line}");
+            let mut local = None;
+            visit(tree.root_node(), &mut |node| {
+                if node.kind() == "local_variable_declaration" {
+                    local = Some(node);
+                }
+            });
+            assert_eq!(
+                split_local(local.unwrap(), &src).is_some(),
+                eligible,
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
     fn reject_conflicting_or_missing_test_modifiers() {
         for signature in [
             "static void f() {}",
