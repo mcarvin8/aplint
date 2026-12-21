@@ -62,6 +62,16 @@ aplint rules
 
 Use `--select` and `--ignore` with a category, rule name, code, code prefix or Flow alias. Directory scans respect `.gitignore`. See [rule selectors](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md) for examples.
 
+### Preview safe fixes
+
+```sh
+aplint rules --fixable
+aplint check force-app --diff
+aplint check force-app --fix
+```
+
+Preview annotation casing and trailing whitespace changes with `--diff`. Use `--fix` to write [eligible edits](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) and report remaining findings.
+
 ## Rules
 
 | Rule family | Built-in rules | Example selector |
@@ -164,11 +174,12 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 | [Compatibility](https://github.com/mcarvin8/aplint/blob/main/docs/compatibility.md) | Project setup, semantic resolution and known differences |
 | [Rust API](https://github.com/mcarvin8/aplint/blob/main/docs/rust-api.md) | Workspace scans and embedding the CLI |
 | [Benchmarks](https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md) | Methodology, reproduction and continuous checks |
+| [Safe autofixes](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) | Preview, apply and verify edits |
 | [Autofix audit](https://github.com/mcarvin8/aplint/blob/main/docs/fixability.md) | Proposed edits and safety constraints |
 
 ## Roadmap
 
-Upcoming work includes safe autofixes, editor support and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
+Upcoming work includes broader autofix coverage, editor support and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
 
 ## Contributing
 

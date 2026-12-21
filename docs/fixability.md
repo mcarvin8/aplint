@@ -1,6 +1,6 @@
 # Autofix audit for aplint 0.9.0
 
-Start with **AL212 annotation casing** and **AL901 trailing spaces and tabs**. Both have a narrow replacement that can be derived from the current detector. Neither requires choosing a new project policy. This is a proposal for v0.10.0. No rule currently applies edits.
+Start with **AL212 annotation casing** and **AL901 trailing spaces and tabs**. Both have a narrow replacement that can be derived from the current detector. Neither requires choosing a new project policy. This is a proposal for v0.10.0. See [autofix support](autofix.md) for the current implementation.
 
 | Decision | Rules | Meaning |
 | --- | ---: | --- |

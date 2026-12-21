@@ -64,6 +64,12 @@ enum Command {
         /// Exit with code 0 even when issues are found
         #[arg(long)]
         exit_zero: bool,
+        /// Apply safe fixes and report remaining findings.
+        #[arg(long, conflicts_with_all=["diff","generate_baseline"])]
+        fix: bool,
+        /// Preview safe fixes as a unified diff without writing files.
+        #[arg(long, conflicts_with_all=["format","generate_baseline"])]
+        diff: bool,
         /// Report only findings absent from this baseline.
         #[arg(long, value_name = "PATH")]
         baseline: Option<PathBuf>,
@@ -85,6 +91,9 @@ enum Command {
     },
     /// List available rules
     Rules {
+        /// Only list rules that support safe fixes.
+        #[arg(long)]
+        fixable: bool,
         #[command(flatten)]
         selection: Selection,
         #[arg(long, value_enum, default_value_t = RulesFormat::Text)]
@@ -139,8 +148,12 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             crate::migrate::run(&input, output.as_deref())?;
             Ok(0)
         }
-        Command::Rules { selection, format } => {
-            print_rules(&selection.workspace()?, format)?;
+        Command::Rules {
+            selection,
+            format,
+            fixable,
+        } => {
+            print_rules(&selection.workspace()?, format, fixable)?;
             Ok(0)
         }
         Command::Check {
@@ -152,10 +165,36 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             manifest,
             baseline,
             generate_baseline,
+            fix,
+            diff,
         } => {
             let workspace = selection.workspace()?.with_manifests(&manifest)?;
             let start = Instant::now();
-            let result = if let Some(path) = &generate_baseline {
+            let mut unchanged = None;
+            if fix || diff {
+                let (before, plans) = workspace.plan_fixes(&paths, baseline.as_deref())?;
+                if diff {
+                    for warning in &before.warnings {
+                        writeln!(io::stderr(), "aplint: {warning}")?;
+                    }
+                    let mut out = io::stdout().lock();
+                    for plan in &plans {
+                        write!(out, "{}", plan.diff())?;
+                    }
+                    return Ok(u8::from(!plans.is_empty() && !exit_zero));
+                }
+                for plan in &plans {
+                    plan.apply()?;
+                }
+                if plans.is_empty() {
+                    unchanged = Some(before);
+                } else {
+                    writeln!(io::stderr(), "Fixed {} file(s).", plans.len())?;
+                }
+            }
+            let result = if let Some(report) = unchanged {
+                report
+            } else if let Some(path) = &generate_baseline {
                 workspace.generate_baseline(&paths, path)?
             } else if let Some(path) = &baseline {
                 workspace.lint_with_baseline(&paths, path)?
@@ -201,9 +240,17 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
     }
 }
 
-fn print_rules(workspace: &Workspace, format: RulesFormat) -> Result<()> {
-    let rules = workspace.rules();
-    let custom = workspace.custom_rules();
+fn print_rules(workspace: &Workspace, format: RulesFormat, fixable: bool) -> Result<()> {
+    let rules: Vec<_> = workspace
+        .rules()
+        .iter()
+        .filter(|rule| !fixable || crate::fix::fixable(rule.meta().code))
+        .collect();
+    let custom = if fixable {
+        &[][..]
+    } else {
+        workspace.custom_rules()
+    };
     let mut out = io::stdout().lock();
     match format {
         RulesFormat::Text => {

@@ -1,0 +1,34 @@
+# Safe autofixes
+
+Start from a clean working tree. Inspect the proposed changes before writing files.
+
+```sh
+aplint rules --fixable
+aplint check force-app --diff
+aplint check force-app --fix
+```
+
+| Option | Output and exit status |
+| --- | --- |
+| `rules --fixable` | Lists selected rules that can offer an edit. Individual findings may be skipped. |
+| `check --diff` | Prints a unified diff without writing files. Returns 1 for a nonempty diff and 0 for no proposed edits. |
+| `check --fix` | Applies validated changes and reports remaining findings using the requested output format. Returns 1 for remaining findings and 0 for a clean scan. |
+
+Use `--exit-zero` to allow findings or proposed changes in CI. Errors still fail the command. Preview and write modes are mutually exclusive. Run baseline generation separately. Preview uses its own output format.
+
+## Supported changes
+
+- **AL212, AnnotationsNamingConventions** changes only the case of a recognized Apex annotation name. For example, `@istest(SeeAllData=false)` becomes `@IsTest(SeeAllData=false)`.
+- **AL901, NoTrailingWhitespace** removes spaces and tabs at the end of nonblank Apex lines. Lines containing comments, whitespace inside multiline strings and repeated blank lines are left alone. The existing line endings and final newline are preserved.
+
+To limit edits to annotation casing, run `aplint check force-app --select AL212 --fix`. Selection limits the checks used to validate edits as well. Run a full check before committing.
+
+## Safety checks
+
+Only findings remaining after suppressions, per-file ignores, manifest and baseline filtering are eligible. The planner skips symbolic links and files with Apex parse errors. It merges identical edits, rejects overlapping edits and compares syntax tree structure before and after. It discards a file's changes if rechecking it introduces a new selected finding, including a previously baselined finding on an edited line.
+
+The writer checks the original bytes and permissions before replacing each file through a temporary file in the same directory. A write error can leave previously updated files in place. Review the working tree after an error. An empty diff can still leave findings that require manual changes.
+
+See the [fixability audit](fixability.md) for the rationale and the [Rust API](rust-api.md#preview-and-apply-fixes) for programmatic access.
+
+[Back to the documentation index](../README.md#documentation)

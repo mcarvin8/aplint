@@ -20,9 +20,7 @@ impl Rule for AnnotationsNamingConventions {
             return;
         };
         let raw = ctx.text(name);
-        if let Some(canon) = KNOWN_ANNOTATIONS.iter().find(|a| eq_ci(a, raw))
-            && *canon != raw
-        {
+        if let Some(canon) = annotation_correction(raw) {
             ctx.report(
                 node,
                 format!("The annotation @{raw} should be in PascalCase: @{canon}"),

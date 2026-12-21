@@ -14,6 +14,7 @@ mod baseline;
 mod cli;
 pub mod config;
 pub mod diagnostic;
+pub mod fix;
 pub mod flow;
 pub mod manifest;
 mod migrate;

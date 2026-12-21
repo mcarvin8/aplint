@@ -34,4 +34,24 @@ Rust callers can use `Workspace::generate_baseline` and `Workspace::lint_with_ba
 
 Rust callers can use `Workspace::lint` for filesystem scans, `Workspace::linter` for source text, and `Workspace::custom_rules` for the selected custom rules. Use `sarif::workspace_report` to include their descriptors. Diagnostic `code` and `rule` fields now use `Cow<'static, str>` so built-in IDs stay borrowed and custom IDs can be owned.
 
+## Preview and apply fixes
+
+`Workspace::plan_fixes` returns the original report and validated file changes without modifying the workspace. Pass a baseline path as the second argument to filter known findings.
+
+```rust
+use aplint::{Workspace, config::Config};
+use std::path::Path;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = Workspace::new(Config::discover(Path::new("."))?)?;
+    let (_, plans) = workspace.plan_fixes(&["force-app"], None)?;
+    for plan in &plans {
+        print!("{}", plan.diff());
+    }
+    Ok(())
+}
+```
+
+Call `plan.apply()?` for each approved file and run another workspace scan to report remaining findings. See [autofix safety checks](autofix.md#safety-checks).
+
 [Back to the documentation index](../README.md#documentation)
