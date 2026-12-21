@@ -70,7 +70,7 @@ aplint check force-app --diff
 aplint check force-app --fix
 ```
 
-Preview annotation casing and trailing whitespace changes with `--diff`. Use `--fix` to write [eligible edits](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) and report remaining findings.
+Preview braces for conditionals and loops, annotation casing and trailing whitespace changes with `--diff`. Use `--fix` to write [eligible edits](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) and report remaining findings.
 
 ## Rules
 
