@@ -32,6 +32,16 @@ fn rejects_mistakes() {
             "[per-file-ignores]\n'*.cls' = ['Nope']",
             "unknown rule selector",
         ),
+        ("[rules.AL401]\nseverity = 'fatal'", "severity must be"),
+        ("[rules.AL401]\nseverity = 1", "severity must be"),
+        (
+            "[rules.AL401]\nseverity = 'info'\n[rules.EmptyCatchBlock]\nseverity = 'error'",
+            "duplicate severity",
+        ),
+        (
+            "[rules.AL401]\nseverity = 'warning'\nx = 1",
+            "has no options",
+        ),
         ("[rules.Nope]\nx = 1", "unknown rule"),
         ("[rules.EmptyCatchBlock]\nx = 1", "has no options"),
         ("[rules.AL303]\nmethodLevel = 1", "unknown field"),
@@ -41,6 +51,42 @@ fn rejects_mistakes() {
         let err = format!("{:#}", parse(src).unwrap_err());
         assert!(err.contains(needle), "{src:?}: {err}");
     }
+}
+
+#[test]
+fn severity_overrides() {
+    use aplint::diagnostic::Severity;
+    let cfg = parse(
+        "
+        [rules.emptycatchblock]
+        severity = 'info'
+        [rules.AL901]
+        severity = 'warning'
+        [rules.AL705]
+        severity = 'error'
+        [rules.AL303]
+        severity = 'error'
+        methodReportLevel = 1
+    ",
+    )
+    .unwrap();
+    let linter = Linter::with_options(rules::all(), cfg.options);
+    let apex = linter.lint(
+        "X.cls",
+        "class X { void m() { try {} catch (Exception e) {} } }  \n",
+    );
+    let level = |code| apex.iter().find(|d| d.code == code).unwrap().severity;
+    assert_eq!(level("AL401"), Severity::Info);
+    assert_eq!(level("AL901"), Severity::Warning);
+    assert_eq!(level("AL303"), Severity::Error);
+    let flow = linter.lint(
+        "X.flow-meta.xml",
+        include_str!("fixtures/rules/AL705.flow-meta.xml"),
+    );
+    assert!(
+        flow.iter()
+            .any(|d| d.code == "AL705" && d.severity == Severity::Error)
+    );
 }
 
 #[test]
@@ -715,6 +761,28 @@ fn workspace_rejects_invalid_inputs() {
             .with_manifests(&["missing/package.xml"])
             .is_err()
     );
+}
+
+#[test]
+fn cli_severity_preserves_exit_status() {
+    let dir = project(
+        "severity",
+        "select = ['AL401']\n[rules.AL401]\nseverity = 'info'",
+    );
+    for (format, field, expected) in [
+        ("json", "/0/severity", "info"),
+        ("sarif", "/runs/0/results/0/level", "note"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
+            .current_dir(&dir)
+            .args(["check", "--format", format, "src/A.cls"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report.pointer(field).unwrap(), expected);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

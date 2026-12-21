@@ -1,11 +1,15 @@
 //! Rule options, named after the PMD rule properties they mirror. Set them in
 //! `aplint.toml` under `[rules.<RuleName>]`; the defaults are PMD's.
 
+use crate::diagnostic::Severity;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// Options for every configurable rule.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
+    /// Severity overrides keyed by canonical rule name.
+    pub severity: BTreeMap<String, Severity>,
     pub cyclomatic_complexity: CyclomaticComplexity,
     pub cognitive_complexity: CognitiveComplexity,
     pub std_cyclomatic_complexity: StdCyclomaticComplexity,

@@ -18,6 +18,7 @@
 //! `/` matches a path from that directory. A matching directory covers
 //! everything under it.
 
+use crate::diagnostic::Severity;
 use crate::rules::{self, options::Options};
 use anyhow::{Context, Result, bail};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
@@ -115,13 +116,26 @@ impl Config {
         codes(&raw.select)?;
         codes(&raw.ignore)?;
         let mut options = Options::default();
-        for (key, table) in raw.rules {
+        for (key, mut table) in raw.rules {
             let Some(rule) = all.iter().find(|r| {
                 key.eq_ignore_ascii_case(r.meta().name) || key.eq_ignore_ascii_case(r.meta().code)
             }) else {
                 bail!("[rules.{key}]: unknown rule (use a rule name or code)");
             };
             let name = rule.meta().name;
+            if let Some(value) = table.remove("severity") {
+                let level = value.try_into::<Severity>().map_err(|_| {
+                    anyhow::anyhow!("[rules.{key}]: severity must be error, warning or info")
+                })?;
+                if options.severity.insert(name.to_owned(), level).is_some() {
+                    return Err(anyhow::anyhow!(
+                        "[rules.{key}]: duplicate severity for {name}"
+                    ));
+                }
+                if table.is_empty() {
+                    continue;
+                }
+            }
             options
                 .set(name, table)
                 .map_err(|e| anyhow::anyhow!("[rules.{key}]: {e}"))?;
