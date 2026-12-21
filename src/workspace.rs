@@ -1,6 +1,7 @@
 //! Filesystem linting shared by the CLI and library callers.
 
 use crate::baseline::Baseline;
+use crate::fix::FileFix;
 use crate::{
     ApexFile, Linter, config::Config, diagnostic::Diagnostic, manifest::Manifest, rules::Rule,
 };
@@ -9,6 +10,7 @@ use rayon::prelude::*;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 /// A reusable configuration and rule selection for filesystem scans.
 ///
@@ -96,7 +98,7 @@ impl Workspace {
     /// The report contains findings and read warnings. Invalid Salesforce project
     /// metadata encountered while building the Apex index returns an error.
     pub fn lint(&self, paths: &[impl AsRef<Path>]) -> Result<WorkspaceResult> {
-        self.scan(paths, None)
+        self.scan(paths, None, None)
     }
 
     /// Return only findings not accounted for by the given JSON baseline.
@@ -105,7 +107,7 @@ impl Workspace {
         paths: &[impl AsRef<Path>],
         baseline: &Path,
     ) -> Result<WorkspaceResult> {
-        self.scan(paths, Some(Baseline::open(baseline, false)?))
+        self.scan(paths, Some(Baseline::open(baseline, false)?), None)
     }
 
     /// Write the current findings as a baseline and return the full scan.
@@ -114,20 +116,43 @@ impl Workspace {
         paths: &[impl AsRef<Path>],
         baseline: &Path,
     ) -> Result<WorkspaceResult> {
-        self.scan(paths, Some(Baseline::open(baseline, true)?))
+        self.scan(paths, Some(Baseline::open(baseline, true)?), None)
+    }
+
+    /// Plan safe edits after applying the same filters as a workspace scan.
+    /// The report describes the original sources. No files are written.
+    pub fn plan_fixes(
+        &self,
+        paths: &[impl AsRef<Path>],
+        baseline: Option<&Path>,
+    ) -> Result<(WorkspaceResult, Vec<FileFix>)> {
+        let fixes = Mutex::new(Vec::new());
+        let baseline = baseline
+            .map(|path| Baseline::open(path, false))
+            .transpose()?;
+        let report = self.scan(paths, baseline, Some(&fixes))?;
+        let mut fixes = fixes.into_inner().unwrap();
+        fixes.sort_by(|a, b| a.path().cmp(b.path()));
+        Ok((report, fixes))
     }
 
     fn scan(
         &self,
         paths: &[impl AsRef<Path>],
         baseline: Option<Baseline>,
+        fixes: Option<&Mutex<Vec<FileFix>>>,
     ) -> Result<WorkspaceResult> {
         let config = &self.config;
         let mut linter = self.linter();
         let mut warnings = Vec::new();
-        let mut files = collect_matching(paths, config, baseline.is_some(), |p| {
-            is_lintable(p) || linter.has_text_rules_for(p)
-        })?;
+        let mut files =
+            collect_matching(paths, config, baseline.is_some() || fixes.is_some(), |p| {
+                is_lintable(p) || linter.has_text_rules_for(p)
+            })?;
+        if fixes.is_some() {
+            let mut seen = HashSet::new();
+            files.retain(|p| seen.insert(std::path::absolute(p).unwrap_or_else(|_| p.clone())));
+        }
         if let Some(snapshot) = &baseline {
             files.retain(|p| !snapshot.is_snapshot(p));
         }
@@ -153,8 +178,8 @@ impl Workspace {
         let read_errors = std::sync::Mutex::new(Vec::new());
         let mut diags: Vec<Diagnostic> = files
             .par_iter()
-            .flat_map_iter(
-                |p| match lint_file(&linter, &parsed, p, config, baseline.as_ref()) {
+            .flat_map_iter(|p| {
+                match lint_file(&linter, &parsed, p, config, baseline.as_ref(), fixes) {
                     Ok(diags) => diags,
                     Err(err) => {
                         read_errors
@@ -163,15 +188,17 @@ impl Workspace {
                             .push(format!("cannot read {}: {err}", p.display()));
                         vec![]
                     }
-                },
-            )
+                }
+            })
             .collect();
         diags.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
         let mut errors = read_errors.into_inner().unwrap();
+        if (baseline.is_some() || fixes.is_some())
+            && let Some(error) = errors.first()
+        {
+            anyhow::bail!("{error}");
+        }
         if let Some(snapshot) = baseline {
-            if let Some(error) = errors.first() {
-                anyhow::bail!("{error}");
-            }
             snapshot.finish()?;
         }
         errors.sort();
@@ -244,6 +271,7 @@ fn lint_file(
     p: &Path,
     config: &Config,
     baseline: Option<&Baseline>,
+    fixes: Option<&Mutex<Vec<FileFix>>>,
 ) -> Result<Vec<Diagnostic>> {
     let shown = p.display().to_string();
     let owned;
@@ -266,11 +294,24 @@ fn lint_file(
         }
     };
     let ignored = config.ignored_codes(p);
-    if !ignored.is_empty() {
-        diags.retain(|d| !ignored.contains(&d.code));
-    }
-    if let Some(snapshot) = baseline {
-        snapshot.process(p, src, &mut diags)?;
+    let filter = |text: &str, findings: &mut Vec<Diagnostic>| -> Result<()> {
+        if !ignored.is_empty() {
+            findings.retain(|d| !ignored.contains(&d.code));
+        }
+        if let Some(snapshot) = baseline {
+            snapshot.process(p, text, findings)?;
+        }
+        Ok(())
+    };
+    filter(src, &mut diags)?;
+    if let Some(plans) = fixes
+        && let Some(plan) = FileFix::plan(p, src, &diags)
+    {
+        let mut after = linter.lint(&shown, plan.updated());
+        filter(plan.updated(), &mut after)?;
+        if crate::fix::improves(&diags, &after) {
+            plans.lock().unwrap().push(plan);
+        }
     }
     Ok(diags)
 }

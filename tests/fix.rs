@@ -1,0 +1,290 @@
+use aplint::{Workspace, config::Config};
+use std::{fs, path::Path, process::Command};
+
+fn cli(root: &Path, args: &[&str], status: i32) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(status), "{out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+const RULES: &str = "AL212,AL901";
+
+#[test]
+fn preview_apply_and_repeat() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("X.cls");
+    let src = "@istest(SeeAllData=false) private class X {  \r\n    @testvisible static Integer i; \t\r\n}  ";
+    let want =
+        "@IsTest(SeeAllData=false) private class X {\r\n    @TestVisible static Integer i;\r\n}";
+    fs::write(&path, src).unwrap();
+    let preview = ["check", "X.cls", "--isolated", "--select", RULES, "--diff"];
+    let patch = cli(root, &preview, 1);
+    assert!(patch.starts_with("--- a/X.cls\n+++ b/X.cls\n"));
+    assert!(patch.contains("-@istest(SeeAllData=false)"));
+    assert!(patch.contains("+@IsTest(SeeAllData=false)"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), src);
+    assert_eq!(
+        cli(
+            root,
+            &[
+                "check",
+                "X.cls",
+                "--isolated",
+                "--select",
+                RULES,
+                "--diff",
+                "--exit-zero"
+            ],
+            0
+        ),
+        patch
+    );
+    let fix = [
+        "check",
+        "X.cls",
+        "--isolated",
+        "--select",
+        RULES,
+        "--fix",
+        "--format",
+        "json",
+    ];
+    assert_eq!(cli(root, &fix, 0).trim(), "[]");
+    assert_eq!(fs::read_to_string(&path).unwrap(), want);
+    assert!(cli(root, &preview, 0).is_empty());
+    cli(root, &fix, 0);
+    assert_eq!(fs::read_to_string(&path).unwrap(), want);
+}
+
+#[test]
+fn preserves_comments_strings_blank_lines_and_suppressions() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("X.cls");
+    let src = "\u{feff}class X {\n// @future  \n/* doc  \n*/\nString s = '?  ';  \n\n\n// aplint-disable-next-line AL212\n@future static void m() {}  \n}  \n";
+    fs::write(&path, src).unwrap();
+    let output = cli(
+        root,
+        &[
+            "check",
+            ".",
+            "--fix",
+            "--select",
+            RULES,
+            "--isolated",
+            "--format",
+            "json",
+        ],
+        1,
+    );
+    let want = src
+        .replace(";  \n", ";\n")
+        .replace("{}  \n}  \n", "{}\n}\n");
+    assert_eq!(fs::read_to_string(&path).unwrap(), want);
+    let remaining: Vec<serde_json::Value> = serde_json::from_str(&output).unwrap();
+    assert_eq!(remaining.len(), 3);
+    assert!(remaining.iter().all(|d| d["code"] == "AL901"));
+    assert!(
+        cli(
+            root,
+            &["check", ".", "--diff", "--select", RULES, "--isolated"],
+            0
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn rejected_edits_and_stale_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let ws = Workspace::new(Config::parse("select=['AL901','AL212']", root).unwrap()).unwrap();
+    fs::write(&file, "class X {  \n").unwrap();
+    assert!(ws.plan_fixes(&[root], None).unwrap().1.is_empty());
+    let src = "class X { /* ? */ @testvisible static Integer a; @testvisible static Integer b; }";
+    fs::write(&file, src).unwrap();
+    let (_, plans) = ws.plan_fixes(&[root, &file], None).unwrap();
+    assert_eq!(plans.len(), 1);
+    assert_eq!(plans[0].path(), file);
+    assert_eq!(
+        plans[0].updated(),
+        src.replace("testvisible", "TestVisible")
+    );
+    fs::write(&file, "class X {}").unwrap();
+    assert!(
+        plans[0]
+            .apply()
+            .unwrap_err()
+            .to_string()
+            .contains("changed")
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), "class X {}");
+    assert!(ws.plan_fixes(&[root.join("missing")], None).is_err());
+}
+
+#[test]
+fn baseline_selection_manifest_and_ignores() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = "@istest class X {}  \n";
+    let file = root.join("X.cls");
+    fs::write(&file, src).unwrap();
+    fs::write(root.join("Y.cls"), src).unwrap();
+    fs::write(
+        root.join("package.xml"),
+        "<Package><types><members>X</members><name>ApexClass</name></types></Package>",
+    )
+    .unwrap();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['AL212','AL901']\n[per-file-ignores]\n'X.cls'=['AL901']",
+    )
+    .unwrap();
+    cli(
+        root,
+        &["check", ".", "--generate-baseline", "known.json"],
+        0,
+    );
+    cli(
+        root,
+        &["check", ".", "--baseline", "known.json", "--fix"],
+        0,
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), src);
+    cli(
+        root,
+        &["check", ".", "--manifest", "package.xml", "--fix"],
+        0,
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), "@IsTest class X {}  \n");
+    assert_eq!(fs::read_to_string(root.join("Y.cls")).unwrap(), src);
+    cli(root, &["check", "Y.cls", "--select", "AL901", "--fix"], 0);
+    assert_eq!(
+        fs::read_to_string(root.join("Y.cls")).unwrap(),
+        "@istest class X {}\n"
+    );
+}
+
+#[test]
+fn custom_rules_can_block_a_change_but_are_never_fixable() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("aplint.toml"),
+        r#"select=['AL901','AL212','Canonical','AL401']
+[[regex]]
+name='Canonical'
+pattern='@IsTest'
+message='Review'
+files=['*.cls']
+"#,
+    )
+    .unwrap();
+    let file = root.join("X.cls");
+    let src = "@istest class X {}   \n";
+    fs::write(&file, src).unwrap();
+    cli(root, &["check", ".", "--fix"], 1);
+    assert_eq!(fs::read_to_string(file).unwrap(), src);
+    let rules: Vec<serde_json::Value> =
+        serde_json::from_str(&cli(root, &["rules", "--fixable", "--format", "json"], 0)).unwrap();
+    assert_eq!(
+        rules
+            .iter()
+            .map(|r| r["code"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["AL212", "AL901"]
+    );
+    assert!(cli(root, &["rules", "--fixable", "--ignore", RULES], 0).is_empty());
+    for args in [
+        vec!["check", "--fix", "--diff"],
+        vec!["check", "--fix", "--generate-baseline"],
+        vec!["check", "--diff", "--generate-baseline"],
+        vec!["check", "--diff", "--format", "json"],
+    ] {
+        cli(root, &args, 2);
+    }
+}
+
+#[test]
+fn baseline_miss_cancels_an_edit_on_the_same_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "@istest class X {}  \n";
+    fs::write(&file, src).unwrap();
+    cli(
+        root,
+        &[
+            "check",
+            ".",
+            "--isolated",
+            "--select",
+            "AL901",
+            "--generate-baseline",
+            "old.json",
+        ],
+        0,
+    );
+    cli(
+        root,
+        &[
+            "check",
+            ".",
+            "--isolated",
+            "--select",
+            RULES,
+            "--baseline",
+            "old.json",
+            "--fix",
+        ],
+        1,
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), src);
+}
+
+#[test]
+fn protected_lines_and_ignored_whitespace_stay_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "class X {  \n\n \t\n// aplint-disable-next-line AL901\nInteger i;  \n}  \n";
+    fs::write(&file, src).unwrap();
+    let ws = Workspace::new(Config::parse("select=['AL901']", root).unwrap()).unwrap();
+    let (_, plans) = ws.plan_fixes(&[root], None).unwrap();
+    assert_eq!(
+        plans[0].updated(),
+        "class X {\n\n \t\n// aplint-disable-next-line AL901\nInteger i;  \n}\n"
+    );
+    let mut permissions = file.metadata().unwrap().permissions();
+    let original = permissions.clone();
+    permissions.set_readonly(true);
+    fs::set_permissions(&file, permissions).unwrap();
+    let result = plans[0].apply();
+    fs::set_permissions(&file, original).unwrap();
+    assert!(result.is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), src);
+}
+
+#[cfg(unix)]
+#[test]
+fn skip_symbolic_links_and_preserve_permissions() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let link = root.join("Link.cls");
+    fs::write(&file, "class X {}  ").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    symlink(&file, &link).unwrap();
+    let ws = Workspace::new(Config::parse("select=['AL901']", root).unwrap()).unwrap();
+    assert!(ws.plan_fixes(&[&link], None).unwrap().1.is_empty());
+    ws.plan_fixes(&[&file], None).unwrap().1[0].apply().unwrap();
+    assert_eq!(fs::read_to_string(link).unwrap(), "class X {}");
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o640);
+}

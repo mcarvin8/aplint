@@ -14,7 +14,8 @@
 ## Distribution and editor support
 
 - [x] Publish an [npm package](https://www.npmjs.com/package/@mcarvin/aplint) with native binaries, Node.js bindings and a standalone CLI
-- [ ] Add [safe autofixes](fixability.md) with `--fix` and previews with `--diff`, with explicit opt-in for unsafe fixes
+- [x] Add [safe autofixes](autofix.md) for AL212 and AL901 with `--fix` and `--diff`
+- [ ] Expand [fix coverage](fixability.md) and require explicit opt-in for unsafe fixes
 - [ ] Provide an LSP server and VS Code extension with diagnostics and quick fixes
 
 ## Configuration and CI

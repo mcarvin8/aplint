@@ -409,3 +409,11 @@ pub const KNOWN_ANNOTATIONS: &[&str] = &[
     "UseConnectSerializer",
     "VisibleApiVersion",
 ];
+
+/// Canonical spelling of a known annotation that needs a case-only correction.
+pub(crate) fn annotation_correction(raw: &str) -> Option<&'static str> {
+    KNOWN_ANNOTATIONS
+        .iter()
+        .copied()
+        .find(|a| eq_ci(a, raw) && *a != raw)
+}
