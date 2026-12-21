@@ -47,8 +47,13 @@ impl Workspace {
     }
 
     /// Apply the same selection overrides as [`Config::selected_rules`].
-    pub fn with_selectors(config: Config, select: &[String], ignore: &[String]) -> Result<Self> {
+    pub fn with_selectors(
+        mut config: Config,
+        select: &[String],
+        ignore: &[String],
+    ) -> Result<Self> {
         let rules = config.selected_rules(select, ignore)?;
+        config.select_regex(select, ignore);
         Ok(Self {
             config,
             rules,
@@ -66,7 +71,21 @@ impl Workspace {
         Ok(self)
     }
 
-    /// Selected rules in code order, suitable for [`crate::sarif::to_sarif`].
+    /// Selected custom Regex rules in configuration order.
+    pub fn custom_rules(&self) -> &[crate::config::RegexRule] {
+        &self.config.regex
+    }
+
+    /// Build a source linter with the selected built-in and custom rules.
+    pub fn linter(&self) -> Linter<'_> {
+        let mut linter = Linter::with_options(self.rules.clone(), self.config.options.clone());
+        if !self.custom_rules().is_empty() {
+            linter.custom = Some(&self.config);
+        }
+        linter
+    }
+
+    /// Selected built-in rules in code order, suitable for [`crate::sarif::to_sarif`].
     pub fn rules(&self) -> &[&'static dyn Rule] {
         &self.rules
     }
@@ -77,7 +96,7 @@ impl Workspace {
     /// metadata encountered while building the Apex index returns an error.
     pub fn lint(&self, paths: &[impl AsRef<Path>]) -> Result<WorkspaceResult> {
         let config = &self.config;
-        let mut linter = Linter::with_options(self.rules.clone(), config.options.clone());
+        let mut linter = self.linter();
         let mut warnings = Vec::new();
         let mut files = collect_matching(paths, config, |p| {
             is_lintable(p) || linter.has_text_rules_for(p)

@@ -1,6 +1,7 @@
-//! Built-in text rules from Salesforce Code Analyzer's Regex engine.
+//! Built-in Salesforce Code Analyzer Regex checks and workspace text rules.
 use super::{Category, Meta, Rule};
 use crate::{diagnostic::Diagnostic, suppress::Comments};
+use std::borrow::Cow;
 
 mod avoid_get_heap_size_in_loop;
 mod avoid_old_salesforce_api_versions;
@@ -68,17 +69,34 @@ impl Scanner {
         self.0.iter().any(|r| r.applies(path))
     }
 
-    pub(crate) fn scan(&self, path: &str, src: &str, out: &mut Vec<Diagnostic>) {
+    pub(crate) fn scan(
+        &self,
+        path: &str,
+        src: &str,
+        custom: Option<&crate::config::Config>,
+        out: &mut Vec<Diagnostic>,
+    ) {
         let file = std::path::Path::new(path);
         let mut comments = None;
         let mut hits = Vec::new();
         let before = out.len();
-        for builtin in self.0.iter().filter(|b| b.applies(file)) {
-            let meta = builtin.meta;
-            (builtin.check)(path, src, &mut hits);
+        enum Source<'a> {
+            Builtin(&'static Meta),
+            Custom(&'a crate::config::RegexRule),
+        }
+        let mut emit = |offsets: &mut Vec<usize>, source: Source<'_>| {
+            let (code, name, severity, message) = match source {
+                Source::Builtin(m) => (m.code, m.name, m.severity, m.description),
+                Source::Custom(r) => (
+                    r.name.as_str(),
+                    r.name.as_str(),
+                    r.severity,
+                    r.message.as_str(),
+                ),
+            };
             // Each check emits ascending byte offsets. Advance once through the text.
             let (mut cursor, mut line, mut column) = (0, 1, 1);
-            for offset in hits.drain(..) {
+            for offset in offsets.drain(..) {
                 for c in src[cursor..offset].chars() {
                     if c == '\n' {
                         line += 1;
@@ -91,24 +109,38 @@ impl Scanner {
                 if crate::is_apex_path(file)
                     && comments
                         .get_or_insert_with(|| Comments::new(src))
-                        .suppresses(line, meta)
+                        .suppresses_rule(line, code, name)
                 {
                     continue;
                 }
+                let (code, rule) = match source {
+                    Source::Builtin(m) => (Cow::Borrowed(m.code), Cow::Borrowed(m.name)),
+                    Source::Custom(r) => (Cow::Owned(r.name.clone()), Cow::Owned(r.name.clone())),
+                };
                 out.push(Diagnostic {
                     path: path.into(),
                     line,
                     column,
-                    code: meta.code,
-                    rule: meta.name,
-                    category: meta.category.as_str(),
-                    severity: meta.severity,
-                    message: meta.description.into(),
+                    code,
+                    rule,
+                    category: Category::Regex.as_str(),
+                    severity,
+                    message: message.into(),
                 });
             }
+        };
+        for builtin in self.0.iter().filter(|b| b.applies(file)) {
+            (builtin.check)(path, src, &mut hits);
+            emit(&mut hits, Source::Builtin(builtin.meta));
         }
-        if out.len() > before {
-            out.sort_by_key(|d| (d.line, d.column, d.code));
+        if let Some(config) = custom {
+            for rule in config.matching_regex(file) {
+                hits.extend(rule.pattern.find_iter(src).map(|m| m.start()));
+                emit(&mut hits, Source::Custom(rule));
+            }
+        }
+        if out.len() != before {
+            out.sort_by(|a, b| (a.line, a.column, &a.code).cmp(&(b.line, b.column, &b.code)));
         }
     }
 }

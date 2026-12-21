@@ -434,6 +434,34 @@ With all rules enabled, directory scans now include text files such as Markdown 
 
 AL904 flags API versions at or below the Salesforce release from three years ago, using Code Analyzer's seasonal cutoff. It also checks `.flow-meta.xml`. AL906 looks for a private method in a virtual or abstract class and checks the adjacent `-meta.xml` for an API version below 61.0. Missing metadata skips AL906.
 
+### Custom Regex rules
+
+Add one `[[regex]]` table per project rule in `aplint.toml`. For example, flag hardcoded Salesforce org URLs in Apex and JavaScript.
+
+```toml
+[[regex]]
+name = "HardcodedOrgDomain"
+pattern = '(?i)https://[a-z0-9-]+\.my\.salesforce\.com\b'
+files = ["*.cls", "*.trigger", "force-app/**/*.js"]
+message = "Use a named credential or resolve the org URL at runtime."
+severity = "error"
+```
+
+- The name is the diagnostic and SARIF rule ID. Start with an ASCII letter and use letters, digits, underscores or hyphens. Names must be unique ignoring case. Built-in selectors and the `AL` followed by a digit namespace are reserved.
+- `files` uses the same config-relative globs as `exclude`. The scanner matches the entire text of each matching file, including comments and strings. Each non-overlapping match produces a finding at its start.
+- Use [Rust regex syntax](https://docs.rs/regex/latest/regex/#syntax). Single-quoted TOML strings preserve backslashes. Use `(?i)` for case-insensitive matching and `(?m)` for line anchors. Lookaround and backreferences are unsupported.
+- Supply a single-line message. Severity defaults to `warning` and also accepts `error` or `info`.
+- Select or ignore a rule by name, including in `per-file-ignores`. The `regex` and `ALL` selectors include custom rules. `AL9` selects built-in Regex rules only. Apex comment suppressions work by name.
+
+```sh
+aplint rules --select regex
+aplint check . --select HardcodedOrgDomain
+```
+
+Rust callers can use `Workspace::lint` for filesystem scans, `Workspace::linter` for source text, and `Workspace::custom_rules` for the selected custom rules. Use `sarif::workspace_report` to include their descriptors. Diagnostic `code` and `rule` fields now use `Cow<'static, str>` so built-in IDs stay borrowed and custom IDs can be owned.
+
+### Comparing built-in Regex rules
+
 To compare rule names and start locations with Code Analyzer locally, install Node.js and ripgrep, then run the following from the repository root. The reference engine is only used by this comparison.
 
 ```sh
@@ -496,7 +524,7 @@ Set `RUNS` to change the five repetitions, `CORPUS` to reuse existing Git checko
 
 ### Configuration and CI
 
-- [ ] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
+- [x] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
 - [x] Allow per-rule severity overrides
 - [ ] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
 - [ ] Baseline existing findings so CI can fail on new violations

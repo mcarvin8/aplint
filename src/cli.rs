@@ -122,7 +122,7 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
     };
     match cli.command {
         Command::Rules { selection, format } => {
-            print_rules(selection.workspace()?.rules(), format)?;
+            print_rules(&selection.workspace()?, format)?;
             Ok(0)
         }
         Command::Check {
@@ -143,7 +143,7 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             print_diagnostics(
                 &result.diagnostics,
                 result.files_checked,
-                workspace.rules(),
+                &workspace,
                 format,
             )?;
             if stats {
@@ -151,7 +151,7 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
                     io::stderr(),
                     "Checked {} files with {} rules in {:.1?}",
                     result.files_checked,
-                    workspace.rules().len(),
+                    workspace.rules().len() + workspace.custom_rules().len(),
                     elapsed
                 )?;
             }
@@ -164,13 +164,15 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
     }
 }
 
-fn print_rules(rules: &[&dyn rules::Rule], format: RulesFormat) -> Result<()> {
+fn print_rules(workspace: &Workspace, format: RulesFormat) -> Result<()> {
+    let rules = workspace.rules();
+    let custom = workspace.custom_rules();
     let mut out = io::stdout().lock();
     match format {
         RulesFormat::Text => {
             for cat in rules::Category::ALL {
                 let in_cat: Vec<_> = rules.iter().filter(|r| r.meta().category == cat).collect();
-                if in_cat.is_empty() {
+                if in_cat.is_empty() && (cat != rules::Category::Regex || custom.is_empty()) {
                     continue;
                 }
                 writeln!(out, "{cat}")?;
@@ -185,10 +187,21 @@ fn print_rules(rules: &[&dyn rules::Rule], format: RulesFormat) -> Result<()> {
                         m.description
                     )?;
                 }
+                if cat == rules::Category::Regex {
+                    for rule in custom {
+                        writeln!(
+                            out,
+                            "  {:<45} {:<7}  {}",
+                            rule.name,
+                            rule.severity.as_str(),
+                            rule.message
+                        )?;
+                    }
+                }
             }
         }
         RulesFormat::Json => {
-            let list: Vec<_> = rules
+            let mut list: Vec<_> = rules
                 .iter()
                 .map(|r| {
                     let m = r.meta();
@@ -203,6 +216,12 @@ fn print_rules(rules: &[&dyn rules::Rule], format: RulesFormat) -> Result<()> {
                     })
                 })
                 .collect();
+            list.extend(custom.iter().map(|r| {
+                serde_json::json!({
+                    "code": r.name, "name": r.name, "category": "regex", "severity": r.severity,
+                    "description": r.message, "pmd": null, "aliases": [],
+                })
+            }));
             writeln!(out, "{}", serde_json::to_string_pretty(&list)?)?;
         }
         RulesFormat::PmdRuleset => {
@@ -227,7 +246,7 @@ fn print_rules(rules: &[&dyn rules::Rule], format: RulesFormat) -> Result<()> {
 fn print_diagnostics(
     diags: &[Diagnostic],
     n_files: usize,
-    rules: &[&dyn rules::Rule],
+    workspace: &Workspace,
     format: Format,
 ) -> Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
@@ -236,7 +255,7 @@ fn print_diagnostics(
         Format::Sarif => writeln!(
             out,
             "{}",
-            serde_json::to_string_pretty(&crate::sarif::to_sarif(diags, rules))?
+            serde_json::to_string_pretty(&crate::sarif::workspace_report(diags, workspace))?
         )?,
         Format::Text => {
             for d in diags {
