@@ -4,6 +4,7 @@ use crate::{
     diagnostic::Diagnostic,
     parse,
     rules::helpers::{annotation_correction, is_comment},
+    rules::options::{IndentStyle, NoMixedIndentation},
     visit,
 };
 use anyhow::{Context, Result, ensure};
@@ -19,7 +20,7 @@ use tree_sitter::Node;
 pub fn fixable(code: &str) -> bool {
     matches!(
         code,
-        "AL103" | "AL207" | "AL203" | "AL204" | "AL205" | "AL206" | "AL212" | "AL901"
+        "AL103" | "AL207" | "AL203" | "AL204" | "AL205" | "AL206" | "AL212" | "AL901" | "AL902"
     )
 }
 
@@ -86,7 +87,12 @@ impl FileFix {
         Ok(())
     }
 
-    pub(crate) fn plan(path: &Path, src: &str, diags: &[Diagnostic]) -> Option<Self> {
+    pub(crate) fn plan(
+        path: &Path,
+        src: &str,
+        diags: &[Diagnostic],
+        policy: Option<NoMixedIndentation>,
+    ) -> Option<Self> {
         let targets: HashSet<_> = diags
             .iter()
             .filter(|d| fixable(&d.code))
@@ -104,13 +110,15 @@ impl FileFix {
         let columns = Columns::new(src);
         let mut bodies = Vec::new();
         let mut expected = HashMap::new();
+        let mut locals = Vec::new();
         let mut protected = HashSet::new();
         visit(root, &mut |node| {
-            if is_comment(node) {
+            // Leading whitespace on the closing line can still be literal content.
+            if is_comment(node)
+                || (node.kind() == "string_literal"
+                    && node.start_position().row != node.end_position().row)
+            {
                 protected.extend(node.start_position().row..=node.end_position().row);
-            } else if node.kind() == "string_literal" {
-                // A suffix after the closing quote is outside the literal.
-                protected.extend(node.start_position().row..node.end_position().row);
             }
             let mut wrap = |field: &str, codes: &[&str]| {
                 let Some(body) = node.child_by_field_name(field) else {
@@ -143,11 +151,8 @@ impl FileFix {
                 }
                 "local_variable_declaration" => {
                     let pos = node.start_position();
-                    if targets.contains(&("AL207", pos.row + 1, columns.get(pos) + 1))
-                        && let Some((parts, separators)) = split_local(node, src)
-                    {
-                        expected.insert(node.id(), parts);
-                        edits.extend(separators);
+                    if targets.contains(&("AL207", pos.row + 1, columns.get(pos) + 1)) {
+                        locals.push(node);
                     }
                 }
                 "if_statement" => {
@@ -173,14 +178,32 @@ impl FileFix {
                 }
             }
         });
-        let mut start = 0;
-        for (row, line) in src.split_inclusive('\n').enumerate() {
+        let mut indents = HashMap::new();
+        let mut offset = 0;
+        for (index, line) in src.split_inclusive('\n').enumerate() {
+            let start = offset;
+            offset += line.len();
+            if protected.contains(&index) {
+                continue;
+            }
+            let row = index + 1;
             let body = line.strip_suffix('\n').unwrap_or(line);
             let body = body.strip_suffix('\r').unwrap_or(body);
             let trimmed = body.trim_end_matches([' ', '\t']);
-            if !trimmed.is_empty()
-                && !protected.contains(&row)
-                && targets.contains(&("AL901", row + 1, trimmed.chars().count() + 1))
+            if trimmed.is_empty() {
+                // Only the detector's redundant, newline-terminated rows have a
+                // column-one AL901. Deletion takes precedence over indentation.
+                if targets.contains(&("AL901", row, 1)) {
+                    edits.insert(Edit {
+                        start,
+                        end: offset,
+                        replacement: String::new(),
+                    });
+                }
+                continue;
+            }
+            if trimmed.len() != body.len()
+                && targets.contains(&("AL901", row, trimmed.chars().count() + 1))
             {
                 edits.insert(Edit {
                     start: start + trimmed.len(),
@@ -188,7 +211,27 @@ impl FileFix {
                     replacement: String::new(),
                 });
             }
-            start += line.len();
+            if let Some(policy) = policy
+                && targets.contains(&("AL902", row, 1))
+            {
+                let prefix = &body[..body.len() - body.trim_start_matches([' ', '\t']).len()];
+                if let Some(replacement) = normalize_indent(prefix, policy) {
+                    indents.insert(index, replacement.clone());
+                    edits.insert(Edit {
+                        start,
+                        end: start + prefix.len(),
+                        replacement,
+                    });
+                }
+            }
+        }
+        // AL207 must reuse the corrected prefix on every new line.
+        for node in locals {
+            let indent = indents.get(&node.start_position().row).map(String::as_str);
+            if let Some((parts, separators)) = split_local(node, src, indent) {
+                expected.insert(node.id(), parts);
+                edits.extend(separators);
+            }
         }
         let mut changes: Vec<_> = edits.into_iter().collect();
         for body in &bodies {
@@ -211,6 +254,20 @@ impl FileFix {
             updated,
             positions,
         })
+    }
+}
+
+// Tabs advance to the next tab stop, including after a partial run of spaces.
+fn normalize_indent(prefix: &str, policy: NoMixedIndentation) -> Option<String> {
+    let width = usize::from(policy.tab_width.get());
+    let columns = prefix.bytes().fold(0, |col, ch| match ch {
+        b'\t' => col + (width - col % width),
+        _ => col + 1,
+    });
+    match policy.indent_style {
+        IndentStyle::Spaces => Some(" ".repeat(columns)),
+        IndentStyle::Tabs if columns % width == 0 => Some("\t".repeat(columns / width)),
+        IndentStyle::Tabs => None,
     }
 }
 
@@ -247,7 +304,11 @@ fn test_modifiers<'a>(node: Node<'a>, src: &str) -> Option<(Node<'a>, String)> {
 
 // Replace only the separators. Keep every declarator, including its initializer,
 // byte-for-byte and validate the resulting sibling declarations after parsing.
-fn split_local(node: Node<'_>, src: &str) -> Option<(Vec<String>, Vec<Edit>)> {
+fn split_local(
+    node: Node<'_>,
+    src: &str,
+    corrected: Option<&str>,
+) -> Option<(Vec<String>, Vec<Edit>)> {
     if node.parent()?.kind() != "block" || node.start_position().row != node.end_position().row {
         return None;
     }
@@ -265,6 +326,7 @@ fn split_local(node: Node<'_>, src: &str) -> Option<(Vec<String>, Vec<Edit>)> {
         return None;
     }
     let eol = if tail.ends_with('\r') { "\r\n" } else { "\n" };
+    let indent = corrected.unwrap_or(indent);
     let ty_text = &src[ty.byte_range()];
     let mut cursor = node.walk();
     let mut vars = node.children_by_field_name("declarator", &mut cursor);
@@ -478,7 +540,7 @@ mod tests {
                 }
             });
             assert_eq!(
-                split_local(local.unwrap(), &src).is_some(),
+                split_local(local.unwrap(), &src, None).is_some(),
                 eligible,
                 "{line}"
             );
@@ -563,7 +625,8 @@ mod tests {
     fn require_strict_reduction_without_new_diagnostics() {
         let findings =
             crate::Linter::new(crate::rules::all()).lint("X.cls", "@istest class X {}  ");
-        let plan = FileFix::plan(Path::new("X.cls"), "@istest class X {}  ", &findings).unwrap();
+        let plan =
+            FileFix::plan(Path::new("X.cls"), "@istest class X {}  ", &findings, None).unwrap();
         assert!(findings.len() >= 2);
         assert!(!plan.improves(&findings, &findings));
         assert!(plan.improves(&findings, &findings[..1]));

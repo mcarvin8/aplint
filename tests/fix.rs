@@ -62,7 +62,7 @@ fn preview_apply_and_repeat() {
 }
 
 #[test]
-fn preserves_comments_strings_blank_lines_and_suppressions() {
+fn preserves_comments_strings_and_suppressions() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let path = root.join("X.cls");
@@ -83,11 +83,12 @@ fn preserves_comments_strings_blank_lines_and_suppressions() {
         1,
     );
     let want = src
+        .replace("\n\n\n", "\n\n")
         .replace(";  \n", ";\n")
         .replace("{}  \n}  \n", "{}\n}\n");
     assert_eq!(fs::read_to_string(&path).unwrap(), want);
     let remaining: Vec<serde_json::Value> = serde_json::from_str(&output).unwrap();
-    assert_eq!(remaining.len(), 3);
+    assert_eq!(remaining.len(), 2);
     assert!(remaining.iter().all(|d| d["code"] == "AL901"));
     assert!(
         cli(
@@ -259,7 +260,7 @@ fn protected_lines_and_ignored_whitespace_stay_byte_identical() {
     let (_, plans) = ws.plan_fixes(&[root], None).unwrap();
     assert_eq!(
         plans[0].updated(),
-        "class X {\n\n \t\n// aplint-disable-next-line AL901\nInteger i;  \n}\n"
+        "class X {\n\n// aplint-disable-next-line AL901\nInteger i;  \n}\n"
     );
     let mut permissions = file.metadata().unwrap().permissions();
     let original = permissions.clone();
@@ -322,7 +323,7 @@ fn wraps_each_selected_branch_once_and_preserves_else_binding() {
             .map(|r| r["code"].as_str().unwrap())
             .collect::<Vec<_>>(),
         [
-            "AL103", "AL203", "AL204", "AL205", "AL206", "AL207", "AL212", "AL901"
+            "AL103", "AL203", "AL204", "AL205", "AL206", "AL207", "AL212", "AL901", "AL902"
         ]
     );
 }
@@ -512,5 +513,89 @@ files=['*.cls']
         changes[0].updated(),
         src.replace("static testMethod", "@IsTest static")
             .replace(", ", ";\n  String ")
+    );
+}
+
+#[test]
+fn whitespace_preview_write_and_repeat() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "class X {\r\n\r\n \t\r\n\r\n \t void f() {  \r\n\t  \tInteger a, b;\t\r\n \t }\r\n}\r\n\r\n\r\n";
+    let want = "class X {\r\n\r\n     void f() {\r\n        Integer a;\r\n        Integer b;\r\n     }\r\n}\r\n\r\n";
+    fs::write(&file, src).unwrap();
+    fs::write(root.join("aplint.toml"),"select=['AL901','AL902','AL207']\n[rules.NoMixedIndentation]\nindentStyle='spaces'\ntabWidth=4").unwrap();
+    assert!(cli(root, &["check", ".", "--diff"], 1).contains("+        Integer b;"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), src);
+    cli(root, &["check", ".", "--fix"], 0);
+    assert_eq!(fs::read_to_string(&file).unwrap(), want);
+    assert!(cli(root, &["check", ".", "--diff"], 0).is_empty());
+}
+
+#[test]
+fn tab_policy_requires_exact_alignment_and_respects_suppression() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = "class X {\n  \tInteger a;\n\t Integer b;\n\t  Integer c;\n// aplint-disable-next-line AL902\n \tInteger d;\n \t// keep\n\t \n}";
+    fs::write(root.join("X.cls"), src).unwrap();
+    let plan = |opts: &str| {
+        let config = Config::parse(&format!("select=['AL902']\n{opts}"), root).unwrap();
+        Workspace::new(config)
+            .unwrap()
+            .plan_fixes(&[root], None)
+            .unwrap()
+            .1
+    };
+    assert!(plan("").is_empty());
+    assert!(plan("[rules.AL902]\nseverity='error'").is_empty());
+    let plans = plan("[rules.AL902]\nindentStyle='tabs'\ntabWidth=2");
+    assert_eq!(
+        plans[0].updated(),
+        src.replace("  \tInteger a", "\t\tInteger a")
+            .replace("\t  Integer c", "\t\tInteger c")
+    );
+    for opts in [
+        "indentStyle='spaces'",
+        "tabWidth=4",
+        "indentStyle='spaces'\ntabWidth=0",
+        "indentStyle='other'\ntabWidth=4",
+    ] {
+        assert!(Config::parse(&format!("[rules.AL902]\n{opts}"), root).is_err());
+    }
+}
+
+#[test]
+fn remove_only_reported_blank_lines_and_preserve_later_diagnostics() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = "class X {\n/* note\n\n\n \tkeep\n*/\n\n\n\n \tInteger x;\n}\n\n \t";
+    fs::write(root.join("X.cls"), src).unwrap();
+    let config = Config::parse("select=['AL901','AL902']", root).unwrap();
+    let (_, plans) = Workspace::new(config)
+        .unwrap()
+        .plan_fixes(&[root], None)
+        .unwrap();
+    assert_eq!(plans[0].updated(), src.replace("*/\n\n\n\n", "*/\n\n"));
+}
+
+#[test]
+fn protect_multiline_literal_through_its_closing_quote() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = "class X {\n String s = 'start  \n\n\n \tend';\n \tString t = 'ok';  \n}";
+    fs::write(root.join("X.cls"), src).unwrap();
+    let config = Config::parse(
+        "select=['AL901','AL902']\n[rules.AL902]\nindentStyle='spaces'\ntabWidth=4",
+        root,
+    )
+    .unwrap();
+    let (_, plans) = Workspace::new(config)
+        .unwrap()
+        .plan_fixes(&[root], None)
+        .unwrap();
+    assert_eq!(
+        plans[0].updated(),
+        src.replace(" \tString t", "    String t")
+            .replace(";  \n", ";\n")
     );
 }

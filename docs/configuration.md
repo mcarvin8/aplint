@@ -44,6 +44,11 @@ problemDepth = 3
 [rules.ExcessiveParameterList]
 minimum = 4
 
+# Optional AL902 autofix policy. Both settings are required to enable edits.
+[rules.NoMixedIndentation]
+indentStyle = "spaces" # or "tabs"
+tabWidth = 4
+
 [rules.OneDeclarationPerLine]
 strictMode = false
 reportInForLoopInitializer = true

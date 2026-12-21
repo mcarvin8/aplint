@@ -305,7 +305,7 @@ fn lint_file(
     };
     filter(src, &mut diags)?;
     if let Some(plans) = fixes
-        && let Some(plan) = FileFix::plan(p, src, &diags)
+        && let Some(plan) = FileFix::plan(p, src, &diags, config.options.no_mixed_indentation)
     {
         let mut after = linter.lint(&shown, plan.updated());
         filter(plan.updated(), &mut after)?;
