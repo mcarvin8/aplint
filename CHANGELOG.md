@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0](https://github.com/mcarvin8/aplint/compare/v0.8.0...v0.9.0) - 2026-12-21
+
+### ⛰️ Features
+
+
+- *(regex)* [**breaking**] Support custom rules in aplint.toml ([#54](https://github.com/mcarvin8/aplint/pull/54)) - ([a93e830](https://github.com/mcarvin8/aplint/commit/a93e83022055b1f4ba8f7e288763051037db045e))
+- Migrate PMD and Salesforce Code Analyzer settings to aplint.toml ([#56](https://github.com/mcarvin8/aplint/pull/56)) - ([22dfc97](https://github.com/mcarvin8/aplint/commit/22dfc9712de2ed3d6b1c181b5f66317ec30b578b))
+- Baseline existing findings for CI ([#55](https://github.com/mcarvin8/aplint/pull/55)) - ([61ba3d4](https://github.com/mcarvin8/aplint/commit/61ba3d4116b45d2ccdda0e5b2dd3abb8709c690e))
+- Support per-rule severity overrides in aplint.toml ([#52](https://github.com/mcarvin8/aplint/pull/52)) - ([e19cf1e](https://github.com/mcarvin8/aplint/commit/e19cf1ed69e3daa5faba606a126f6bcd31039598))
+
+
 ## [0.8.0](https://github.com/mcarvin8/aplint/compare/v0.7.1...v0.8.0) - 2026-12-18
 
 ### ⛰️ Features
