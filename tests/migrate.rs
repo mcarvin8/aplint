@@ -143,7 +143,6 @@ suppressions:
     );
     for expected in [
         "custom_rulesets",
-        "engines.pmd.custom_rules",
         "eslint",
         "Unknown",
         "pmd:NoTrailingWhitespace",
@@ -179,6 +178,27 @@ suppressions:
             .iter()
             .any(|r| r.meta().name == "NoTrailingWhitespace")
     );
+}
+
+#[test]
+fn migration_distinguishes_engine_specific_rules_and_null_defaults() {
+    let (config, warnings) = convert(
+        "code-analyzer.yml",
+        r#"
+config_root: null
+log_folder: logs
+engines:
+  flow: {disable_engine: true}
+  pmd:
+    custom_rules:
+      NotRegex: {regex: '/TODO/g', description: PMD plugin}
+"#,
+    );
+    let lines: Vec<_> = warnings.lines().collect();
+    assert!(lines.contains(&"aplint: skipped unsupported engines.pmd.custom_rules"));
+    assert!(lines.contains(&"aplint: skipped unsupported log_folder"));
+    assert!(!warnings.contains("config_root"));
+    assert!(Workspace::new(config).unwrap().custom_rules().is_empty());
 }
 
 #[test]
