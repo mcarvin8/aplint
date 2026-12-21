@@ -566,7 +566,7 @@ Set `RUNS` to change the five repetitions, `CORPUS` to reuse existing Git checko
 ### Distribution and editor support
 
 - [x] Publish an [npm package](https://www.npmjs.com/package/@mcarvin/aplint) with native binaries, Node.js bindings and a standalone CLI
-- [ ] Add safe autofixes with `--fix` and previews with `--diff`, with explicit opt-in for unsafe fixes
+- [ ] Add [safe autofixes](docs/fixability.md) with `--fix` and previews with `--diff`, with explicit opt-in for unsafe fixes
 - [ ] Provide an LSP server and VS Code extension with diagnostics and quick fixes
 
 ### Configuration and CI
