@@ -400,7 +400,8 @@ fn individual_selectors_and_shifted_diagnostics() {
         r#"select=['AL203','Calls']
 [[regex]]
 name='Calls'
-pattern='work|next'
+# The semicolon stays put relative to work while the closing brace shifts next.
+pattern='work|;|next'
 message='Review call'
 files=['*.cls']
 "#,

@@ -294,6 +294,13 @@ mod tests {
     }
 
     #[test]
+    fn rejects_different_statement_kinds_with_equal_child_counts() {
+        let tree = parse("class X { void f() { while (a) break; } }").unwrap();
+        let updated = "class X { void f() { while (a) continue; } }";
+        assert!(validate_syntax(tree.root_node(), updated, &[]).is_none());
+    }
+
+    #[test]
     fn only_allows_wrapping_the_original_statement() {
         let tree = parse("class X { void f() { if (a) run(); } }").unwrap();
         let root = tree.root_node();
