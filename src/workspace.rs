@@ -1,5 +1,6 @@
 //! Filesystem linting shared by the CLI and library callers.
 
+use crate::baseline::Baseline;
 use crate::{
     ApexFile, Linter, config::Config, diagnostic::Diagnostic, manifest::Manifest, rules::Rule,
 };
@@ -95,12 +96,41 @@ impl Workspace {
     /// The report contains findings and read warnings. Invalid Salesforce project
     /// metadata encountered while building the Apex index returns an error.
     pub fn lint(&self, paths: &[impl AsRef<Path>]) -> Result<WorkspaceResult> {
+        self.scan(paths, None)
+    }
+
+    /// Return only findings not accounted for by the given JSON baseline.
+    pub fn lint_with_baseline(
+        &self,
+        paths: &[impl AsRef<Path>],
+        baseline: &Path,
+    ) -> Result<WorkspaceResult> {
+        self.scan(paths, Some(Baseline::open(baseline, false)?))
+    }
+
+    /// Write the current findings as a baseline and return the full scan.
+    pub fn generate_baseline(
+        &self,
+        paths: &[impl AsRef<Path>],
+        baseline: &Path,
+    ) -> Result<WorkspaceResult> {
+        self.scan(paths, Some(Baseline::open(baseline, true)?))
+    }
+
+    fn scan(
+        &self,
+        paths: &[impl AsRef<Path>],
+        baseline: Option<Baseline>,
+    ) -> Result<WorkspaceResult> {
         let config = &self.config;
         let mut linter = self.linter();
         let mut warnings = Vec::new();
-        let mut files = collect_matching(paths, config, |p| {
+        let mut files = collect_matching(paths, config, baseline.is_some(), |p| {
             is_lintable(p) || linter.has_text_rules_for(p)
-        });
+        })?;
+        if let Some(snapshot) = &baseline {
+            files.retain(|p| !snapshot.is_snapshot(p));
+        }
         let parsed = if linter.needs_all_apex() {
             prepare_apex(&mut linter, &files, config)?
         } else {
@@ -123,26 +153,27 @@ impl Workspace {
         let read_errors = std::sync::Mutex::new(Vec::new());
         let mut diags: Vec<Diagnostic> = files
             .par_iter()
-            .flat_map_iter(|p| {
-                let mut diags = match lint_file(&linter, &parsed, p) {
+            .flat_map_iter(
+                |p| match lint_file(&linter, &parsed, p, config, baseline.as_ref()) {
                     Ok(diags) => diags,
                     Err(err) => {
                         read_errors
                             .lock()
                             .unwrap()
                             .push(format!("cannot read {}: {err}", p.display()));
-                        return vec![];
+                        vec![]
                     }
-                };
-                let ignored = config.ignored_codes(p);
-                if !ignored.is_empty() {
-                    diags.retain(|d| !ignored.contains(&d.code));
-                }
-                diags
-            })
+                },
+            )
             .collect();
         diags.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
         let mut errors = read_errors.into_inner().unwrap();
+        if let Some(snapshot) = baseline {
+            if let Some(error) = errors.first() {
+                anyhow::bail!("{error}");
+            }
+            snapshot.finish()?;
+        }
         errors.sort();
         warnings.extend(errors);
         Ok(WorkspaceResult {
@@ -211,23 +242,36 @@ fn lint_file(
     linter: &Linter<'_>,
     parsed: &HashMap<PathBuf, ApexFile>,
     p: &Path,
-) -> io::Result<Vec<Diagnostic>> {
+    config: &Config,
+    baseline: Option<&Baseline>,
+) -> Result<Vec<Diagnostic>> {
     let shown = p.display().to_string();
-    let diags = if let Some(file) = std::path::absolute(p)
+    let owned;
+    let (src, mut diags) = if let Some(file) = std::path::absolute(p)
         .ok()
         .and_then(|path| parsed.get(&path))
     {
-        linter.lint_parsed(&shown, file)
+        (file.src.as_str(), linter.lint_parsed(&shown, file))
     } else {
         match std::fs::read_to_string(p) {
             Ok(src) if src.contains('\0') => return Ok(vec![]),
-            Ok(src) => linter.lint(&shown, &src),
+            Ok(src) => {
+                owned = src;
+                (owned.as_str(), linter.lint(&shown, &owned))
+            }
             Err(e) if !is_lintable(p) && e.kind() == io::ErrorKind::InvalidData => {
                 return Ok(vec![]);
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         }
     };
+    let ignored = config.ignored_codes(p);
+    if !ignored.is_empty() {
+        diags.retain(|d| !ignored.contains(&d.code));
+    }
+    if let Some(snapshot) = baseline {
+        snapshot.process(p, src, &mut diags)?;
+    }
     Ok(diags)
 }
 
@@ -246,8 +290,9 @@ fn is_visualforce(p: &Path) -> bool {
 fn collect_matching(
     paths: &[impl AsRef<Path>],
     config: &Config,
+    strict: bool,
     include: impl Fn(&Path) -> bool,
-) -> Vec<PathBuf> {
+) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     for root in paths {
         let root = root.as_ref();
@@ -262,14 +307,19 @@ fn collect_matching(
         let walker = ignore::WalkBuilder::new(root)
             .filter_entry(move |e| !cfg.is_excluded(e.path()))
             .build();
-        for entry in walker.flatten() {
+        for entry in walker {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(err) if strict => return Err(err.into()),
+                Err(_) => continue,
+            };
             let p = entry.path();
             if entry.file_type().is_some_and(|t| t.is_file()) && include(p) {
                 out.push(p.to_path_buf());
             }
         }
     }
-    out
+    Ok(out)
 }
 
 struct ApexSources {
@@ -337,11 +387,11 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
             !p.starts_with(&root) || paths.iter().any(|package| p.starts_with(package))
         });
         for path in paths {
-            for p in collect_matching(&[path], config, |p| {
+            for p in collect_matching(&[path], config, false, |p| {
                 object_name(p).is_some()
                     || is_visualforce(p)
                     || (is_lintable(p) && !p.to_str().is_some_and(crate::flow::is_flow_path))
-            }) {
+            })? {
                 if let Some(name) = object_name(&p) {
                     let name = name.to_ascii_lowercase();
                     if let Some(ns) = json["namespace"].as_str().filter(|s| !s.is_empty()) {

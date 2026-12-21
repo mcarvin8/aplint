@@ -64,6 +64,12 @@ enum Command {
         /// Exit with code 0 even when issues are found
         #[arg(long)]
         exit_zero: bool,
+        /// Report only findings absent from this baseline.
+        #[arg(long, value_name = "PATH")]
+        baseline: Option<PathBuf>,
+        /// Save current findings and exit successfully (default aplint-baseline.json).
+        #[arg(long, value_name = "PATH", num_args=0..=1, default_missing_value="aplint-baseline.json", conflicts_with="baseline")]
+        generate_baseline: Option<PathBuf>,
         /// Only lint the Apex classes, triggers and flows listed in this package.xml
         /// (repeat to combine manifests)
         #[arg(long, value_name = "PATH")]
@@ -132,20 +138,37 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             stats,
             exit_zero,
             manifest,
+            baseline,
+            generate_baseline,
         } => {
             let workspace = selection.workspace()?.with_manifests(&manifest)?;
             let start = Instant::now();
-            let result = workspace.lint(&paths)?;
+            let result = if let Some(path) = &generate_baseline {
+                workspace.generate_baseline(&paths, path)?
+            } else if let Some(path) = &baseline {
+                workspace.lint_with_baseline(&paths, path)?
+            } else {
+                workspace.lint(&paths)?
+            };
             let elapsed = start.elapsed();
             for warning in &result.warnings {
                 writeln!(io::stderr(), "aplint: {warning}")?;
             }
-            print_diagnostics(
-                &result.diagnostics,
-                result.files_checked,
-                &workspace,
-                format,
-            )?;
+            if let Some(path) = &generate_baseline {
+                writeln!(
+                    io::stderr(),
+                    "Saved {} findings to {}",
+                    result.diagnostics.len(),
+                    path.display()
+                )?;
+            } else {
+                print_diagnostics(
+                    &result.diagnostics,
+                    result.files_checked,
+                    &workspace,
+                    format,
+                )?;
+            }
             if stats {
                 writeln!(
                     io::stderr(),
@@ -155,11 +178,13 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
                     elapsed
                 )?;
             }
-            Ok(if result.diagnostics.is_empty() || exit_zero {
-                0
-            } else {
-                1
-            })
+            Ok(
+                if generate_baseline.is_some() || result.diagnostics.is_empty() || exit_zero {
+                    0
+                } else {
+                    1
+                },
+            )
         }
     }
 }

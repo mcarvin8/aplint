@@ -10,6 +10,7 @@
 //! assert!(diags.iter().any(|d| d.rule == "EmptyCatchBlock"));
 //! ```
 
+mod baseline;
 mod cli;
 pub mod config;
 pub mod diagnostic;
