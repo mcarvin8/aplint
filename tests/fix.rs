@@ -288,3 +288,127 @@ fn skip_symbolic_links_and_preserve_permissions() {
     assert_eq!(fs::read_to_string(link).unwrap(), "class X {}");
     assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o640);
 }
+
+const BRACES: &str = "AL203,AL204,AL205,AL206";
+
+#[test]
+fn wraps_each_selected_branch_once_and_preserves_else_binding() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "class X { void m() {\r\n    if (a) if (b) run(); else skip(); // keep\r\n    if (c) f(); else if (d) g(); else h();\r\n} }";
+    let want = "class X { void m() {\r\n    if (a) { if (b) { run(); } else { skip(); } } // keep\r\n    if (c) { f(); } else if (d) { g(); } else { h(); }\r\n} }";
+    fs::write(&file, src).unwrap();
+    let preview = ["check", ".", "--isolated", "--select", BRACES, "--diff"];
+    let patch = cli(root, &preview, 1);
+    assert!(patch.contains("+    if (a) { if (b) { run(); } else { skip(); } } // keep"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), src);
+    cli(
+        root,
+        &["check", ".", "--isolated", "--select", BRACES, "--fix"],
+        0,
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), want);
+    assert!(cli(root, &preview, 0).is_empty());
+    let json = cli(
+        root,
+        &["rules", "--isolated", "--fixable", "--format", "json"],
+        0,
+    );
+    let rules: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        rules
+            .iter()
+            .map(|r| r["code"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["AL203", "AL204", "AL205", "AL206", "AL212", "AL901"]
+    );
+}
+
+#[test]
+fn nested_loop_endpoints_coexist_with_other_fixes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "@istest class X {\nstatic void m() {\nfor (Integer i=0;i<n;i++) while (ok) if (b) go();  \nfor (Account a : accs)\n    update a;\nwhile (a) break;\nfor (;;) continue;\nif (b) return; else throw new E();\n}\n}\n";
+    let want = "@IsTest class X {\nstatic void m() {\nfor (Integer i=0;i<n;i++) { while (ok) { if (b) { go(); } } }\nfor (Account a : accs)\n    { update a; }\nwhile (a) { break; }\nfor (;;) { continue; }\nif (b) { return; } else { throw new E(); }\n}\n}\n";
+    fs::write(&file, src).unwrap();
+    let selected = format!("{BRACES},{RULES}");
+    cli(
+        root,
+        &["check", ".", "--isolated", "--select", &selected, "--fix"],
+        0,
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), want);
+    assert!(
+        cli(
+            root,
+            &["check", ".", "--isolated", "--select", &selected, "--diff"],
+            0
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn only_wrap_eligible_unsuppressed_statements() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "class X { void m() {\nif (a) ;\nwhile (a) ;\nfor (;;) ;\nif (b) Integer v = 3;\nif (a) /* why */ f();\nwhile (b) // why\n    go();\n// aplint-disable-next-line AL203, AL204\nif (a) skip();\n// aplint-disable-next-line AL203\nif (a) wrap();\n} }";
+    fs::write(&file, src).unwrap();
+    cli(
+        root,
+        &["check", ".", "--isolated", "--select", BRACES, "--fix"],
+        1,
+    );
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        src.replace("wrap();", "{ wrap(); }")
+    );
+    assert!(
+        cli(
+            root,
+            &["check", ".", "--isolated", "--select", BRACES, "--diff"],
+            0
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn individual_selectors_and_shifted_diagnostics() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let file = root.join("X.cls");
+    let src = "class X { void m() { if (a) f(); else g(); } }";
+    for (rule, want) in [
+        ("AL203", "if (a) { f(); } else g();"),
+        ("AL204", "if (a) { f(); } else { g(); }"),
+    ] {
+        fs::write(&file, src).unwrap();
+        cli(
+            root,
+            &["check", ".", "--isolated", "--select", rule, "--fix"],
+            0,
+        );
+        assert!(fs::read_to_string(&file).unwrap().contains(want));
+    }
+    let text = "class X { void m() { String s = '\u{1f680}'; if (a) work();next(); } }";
+    fs::write(&file, text).unwrap();
+    let config = Config::parse(
+        r#"select=['AL203','Calls']
+[[regex]]
+name='Calls'
+# The semicolon stays put relative to work while the closing brace shifts next.
+pattern='work|;|next'
+message='Review call'
+files=['*.cls']
+"#,
+        root,
+    )
+    .unwrap();
+    let ws = Workspace::new(config).unwrap();
+    let (_, changes) = ws.plan_fixes(&[root], None).unwrap();
+    assert_eq!(changes[0].updated(), text.replace("work();", "{ work(); }"));
+}

@@ -309,7 +309,7 @@ fn lint_file(
     {
         let mut after = linter.lint(&shown, plan.updated());
         filter(plan.updated(), &mut after)?;
-        if crate::fix::improves(&diags, &after) {
+        if plan.improves(&diags, &after) {
             plans.lock().unwrap().push(plan);
         }
     }

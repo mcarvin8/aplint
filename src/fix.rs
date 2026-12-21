@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -17,7 +17,10 @@ use tree_sitter::Node;
 
 /// Whether a rule has a safe fix for at least some findings.
 pub fn fixable(code: &str) -> bool {
-    matches!(code, "AL212" | "AL901")
+    matches!(
+        code,
+        "AL203" | "AL204" | "AL205" | "AL206" | "AL212" | "AL901"
+    )
 }
 
 #[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -33,6 +36,8 @@ pub struct FileFix {
     path: PathBuf,
     original: String,
     updated: String,
+    // Original one-based locations where a two-character brace edit begins.
+    insertions: HashMap<usize, Vec<usize>>,
 }
 
 impl FileFix {
@@ -98,6 +103,7 @@ impl FileFix {
         }
         let mut edits = BTreeSet::new();
         let columns = Columns::new(src);
+        let mut bodies = Vec::new();
         let mut protected = HashSet::new();
         visit(root, &mut |node| {
             if is_comment(node) {
@@ -105,6 +111,29 @@ impl FileFix {
             } else if node.kind() == "string_literal" {
                 // A suffix after the closing quote is outside the literal.
                 protected.extend(node.start_position().row..node.end_position().row);
+            }
+            let mut wrap = |field: &str, codes: &[&str]| {
+                let Some(body) = node.child_by_field_name(field) else {
+                    return;
+                };
+                let pos = body.start_position();
+                if codes
+                    .iter()
+                    .any(|code| targets.contains(&(*code, pos.row + 1, columns.get(pos) + 1)))
+                    && eligible_body(body)
+                {
+                    bodies.push(body);
+                }
+            };
+            match node.kind() {
+                "if_statement" => {
+                    // AL203 and AL204 point to the same consequence. Plan it just once.
+                    wrap("consequence", &["AL203", "AL204"]);
+                    wrap("alternative", &["AL204"]);
+                }
+                "for_statement" | "enhanced_for_statement" => wrap("body", &["AL205"]),
+                "while_statement" => wrap("body", &["AL206"]),
+                _ => {}
             }
             if node.kind() == "annotation" {
                 let pos = node.start_position();
@@ -137,38 +166,90 @@ impl FileFix {
             }
             start += line.len();
         }
-        let updated = apply_edits(src, edits)?;
-        validate_syntax(root, &updated)?;
+        let mut insertions = HashMap::<usize, Vec<usize>>::new();
+        let mut changes: Vec<_> = edits.into_iter().collect();
+        for body in &bodies {
+            // Nested statements can end at the same byte. Each needs its own closing brace.
+            for (offset, pos, replacement) in [
+                (body.start_byte(), body.start_position(), "{ "),
+                (body.end_byte(), body.end_position(), " }"),
+            ] {
+                changes.push(Edit {
+                    start: offset,
+                    end: offset,
+                    replacement,
+                });
+                insertions
+                    .entry(pos.row + 1)
+                    .or_default()
+                    .push(columns.get(pos) + 1);
+            }
+        }
+        changes.sort_unstable();
+        let updated = apply_edits(src, changes)?;
+        validate_syntax(root, &updated, &bodies)?;
         Some(Self {
             path: path.to_owned(),
             original: src.into(),
             updated,
+            insertions,
         })
     }
 }
 
-// These two transforms must preserve the entire parse structure.
-fn validate_syntax(root: Node<'_>, updated: &str) -> Option<()> {
+// Declarations can change scope. Only accept known statement forms with a clear boundary.
+fn eligible_body(body: Node<'_>) -> bool {
+    matches!(
+        body.kind(),
+        "expression_statement"
+            | "return_statement"
+            | "throw_statement"
+            | "break_statement"
+            | "continue_statement"
+            | "if_statement"
+            | "for_statement"
+            | "enhanced_for_statement"
+            | "while_statement"
+    ) && !body.prev_sibling().is_some_and(is_comment)
+}
+
+// Compare each original node to its counterpart. Only a planned statement may
+// gain a single enclosing block. This also checks which if owns each else.
+fn validate_syntax(root: Node<'_>, updated: &str, bodies: &[Node<'_>]) -> Option<()> {
     let after = parse(updated)?;
-    if after.root_node().has_error() || shape(root) != shape(after.root_node()) {
+    if after.root_node().has_error() {
         return None;
+    }
+    let wrapped: HashSet<_> = bodies.iter().map(Node::id).collect();
+    let mut stack = vec![(root, after.root_node())];
+    while let Some((old, mut new)) = stack.pop() {
+        if wrapped.contains(&old.id()) {
+            if new.kind() != "block" || new.child_count() != 3 {
+                return None;
+            }
+            new = new.child(1)?;
+        }
+        if old.kind_id() != new.kind_id() || old.child_count() != new.child_count() {
+            return None;
+        }
+        let mut a = old.walk();
+        let mut b = new.walk();
+        stack.extend(old.children(&mut a).zip(new.children(&mut b)));
     }
     Some(())
 }
 
-fn shape(root: Node<'_>) -> Vec<(u16, u32)> {
-    let mut nodes = Vec::new();
-    visit(root, &mut |n| nodes.push((n.kind_id(), n.child_count())));
-    nodes
-}
-
-fn apply_edits(src: &str, edits: BTreeSet<Edit>) -> Option<String> {
-    if edits.is_empty() {
+fn apply_edits(
+    src: &str,
+    edits: impl IntoIterator<Item = Edit, IntoIter: DoubleEndedIterator + ExactSizeIterator>,
+) -> Option<String> {
+    let edits = edits.into_iter();
+    if edits.len() == 0 {
         return None;
     }
     let mut output = src.to_owned();
     let mut boundary = src.len();
-    for edit in edits.into_iter().rev() {
+    for edit in edits.rev() {
         if edit.end > boundary {
             return None;
         }
@@ -179,14 +260,25 @@ fn apply_edits(src: &str, edits: BTreeSet<Edit>) -> Option<String> {
 }
 
 // Reject the whole edit if it introduces a finding, including a baseline miss.
-pub(crate) fn improves(before: &[Diagnostic], after: &[Diagnostic]) -> bool {
-    let key = |d: &Diagnostic| (d.line, d.column, d.code.clone(), d.message.clone());
-    let mut old: Vec<_> = before.iter().map(key).collect();
-    let mut new: Vec<_> = after.iter().map(key).collect();
-    old.sort_unstable();
-    new.sort_unstable();
-    let mut remaining = old.iter();
-    new.len() < old.len() && new.iter().all(|d| remaining.any(|prior| prior == d))
+impl FileFix {
+    pub(crate) fn improves(&self, before: &[Diagnostic], after: &[Diagnostic]) -> bool {
+        let key = |d: &Diagnostic| (d.line, d.column, d.code.clone(), d.message.clone());
+        let mut old: Vec<_> = before
+            .iter()
+            .map(|d| {
+                let mut item = key(d);
+                if let Some(columns) = self.insertions.get(&d.line) {
+                    item.1 += 2 * columns.iter().filter(|&&col| col <= d.column).count();
+                }
+                item
+            })
+            .collect();
+        let mut new: Vec<_> = after.iter().map(key).collect();
+        old.sort_unstable();
+        new.sort_unstable();
+        let mut remaining = old.iter();
+        new.len() < old.len() && new.iter().all(|d| remaining.any(|prior| prior == d))
+    }
 }
 
 #[cfg(test)]
@@ -196,21 +288,49 @@ mod tests {
     #[test]
     fn rejects_invalid_and_structurally_different_replacements() {
         let tree = parse("class X {}").unwrap();
-        assert!(validate_syntax(tree.root_node(), "class X {").is_none());
-        assert!(validate_syntax(tree.root_node(), "class X { Integer n; }").is_none());
-        assert!(validate_syntax(tree.root_node(), "class X { }").is_some());
+        assert!(validate_syntax(tree.root_node(), "class X {", &[]).is_none());
+        assert!(validate_syntax(tree.root_node(), "class X { Integer n; }", &[]).is_none());
+        assert!(validate_syntax(tree.root_node(), "class X { }", &[]).is_some());
+    }
+
+    #[test]
+    fn rejects_different_statement_kinds_with_equal_child_counts() {
+        let tree = parse("class X { void f() { while (a) break; } }").unwrap();
+        let updated = "class X { void f() { while (a) continue; } }";
+        assert!(validate_syntax(tree.root_node(), updated, &[]).is_none());
+    }
+
+    #[test]
+    fn only_allows_wrapping_the_original_statement() {
+        let tree = parse("class X { void f() { if (a) run(); } }").unwrap();
+        let root = tree.root_node();
+        let mut bodies = Vec::new();
+        visit(root, &mut |node| {
+            if node.kind() == "expression_statement" {
+                bodies.push(node);
+            }
+        });
+        let valid = |body| {
+            let updated = format!("class X {{ void f() {{ if (a) {body} }} }}");
+            validate_syntax(root, &updated, &bodies).is_some()
+        };
+        assert!(valid("{ run(); }"));
+        assert!(!valid("{ run(); other(); }"));
+        assert!(!valid("{ return; }"));
+        assert!(!valid("run();"));
     }
 
     #[test]
     fn require_strict_reduction_without_new_diagnostics() {
         let findings =
             crate::Linter::new(crate::rules::all()).lint("X.cls", "@istest class X {}  ");
+        let plan = FileFix::plan(Path::new("X.cls"), "@istest class X {}  ", &findings).unwrap();
         assert!(findings.len() >= 2);
-        assert!(!improves(&findings, &findings));
-        assert!(improves(&findings, &findings[..1]));
+        assert!(!plan.improves(&findings, &findings));
+        assert!(plan.improves(&findings, &findings[..1]));
         let mut changed = findings[0].clone();
         changed.column += 1;
-        assert!(!improves(&findings, &[changed]));
+        assert!(!plan.improves(&findings, &[changed]));
     }
 
     #[test]

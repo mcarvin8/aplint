@@ -18,8 +18,23 @@ Use `--exit-zero` to allow findings or proposed changes in CI. Errors still fail
 
 ## Supported changes
 
+- **AL203 and AL204** wrap unbraced `if` and `else` branches. A shared finding gets one pair of braces. Selecting only AL203 leaves bare `else` branches alone. Both rules preserve `else if` chains.
+- **AL205 and AL206** wrap the bodies of ordinary and enhanced `for` loops and `while` loops.
 - **AL212, AnnotationsNamingConventions** changes only the case of a recognized Apex annotation name. For example, `@istest(SeeAllData=false)` becomes `@IsTest(SeeAllData=false)`.
 - **AL901, NoTrailingWhitespace** removes spaces and tabs at the end of nonblank Apex lines. Lines containing comments, whitespace inside multiline strings and repeated blank lines are left alone. The existing line endings and final newline are preserved.
+
+### Brace fixes
+
+Preview just the four brace rules with `aplint check force-app --select AL203,AL204,AL205,AL206 --diff`.
+
+```diff
+-if (ready) run(); else waitForInput();
++if (ready) { run(); } else { waitForInput(); }
+-for (Account a : accounts) if (a.Active__c) process(a);
++for (Account a : accounts) { if (a.Active__c) { process(a); } }
+```
+
+Braces stay on the existing statement lines. The planner skips empty bodies, local declarations and bodies preceded by a comment between the header and the statement. It preserves trailing comments and checks that each new block contains exactly the original statement, including the original association of nested `else` branches. If two rules flag the same branch, suppress both to leave it unbraced.
 
 To limit edits to annotation casing, run `aplint check force-app --select AL212 --fix`. Selection limits the checks used to validate edits as well. Run a full check before committing.
 
