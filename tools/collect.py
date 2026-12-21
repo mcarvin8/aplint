@@ -170,6 +170,29 @@ def appexchange_report(directory, rules, version):
                 projects=projects, summary=summary, speedup_geomean=speed, agreement=overall), counts
 
 
+def rule_catalog(version, rules, pmd_out, results):
+    """Join the optional release export by code. Older releases have no fix metadata."""
+    catalog = {'aplint': version, 'rules': rules}
+    export = os.path.join(pmd_out, 'fixable.json')
+    previous = os.path.join(results, 'rules.json')
+    if os.path.isfile(export):
+        with open(export, encoding='utf-8') as f:
+            codes = [rule['code'] for rule in json.load(f)]
+    elif os.path.isfile(previous):
+        # A run started before the export step was added can still publish this release.
+        with open(previous, encoding='utf-8') as f:
+            old = json.load(f)
+        codes = old.get('fixable') if old['aplint'] == version else None
+    else:
+        codes = None
+    if codes is not None:
+        known = {rule['code'] for rule in rules}
+        if not set(codes) <= known:
+            raise ValueError('fixable rule missing from release catalog')
+        catalog['fixable'] = sorted(set(codes))
+    return catalog
+
+
 def main():
     pmd_out, flows_out, results, run_url = sys.argv[1:5]
     version = read(os.path.join(pmd_out, 'aplint-version.txt')).split()[-1]
@@ -178,6 +201,7 @@ def main():
         now = datetime.datetime.fromisoformat(os.environ['RESULT_DATE'].replace('Z', '+00:00'))
     with open(os.path.join(pmd_out, 'rules.json'), encoding='utf-8') as f:
         rules = json.load(f)
+    catalog = rule_catalog(version, rules, pmd_out, results)
     by_name = {r['name']: r['code'] for r in rules}
     pmd = side(pmd_out, 'pmd', 'pmd')
     pmd['agreement'] = agreement(pmd['summary'], 'Matched', ['Only PMD', 'Only aplint'])
@@ -246,7 +270,7 @@ def main():
         json.dump(index, f, indent=1)
         f.write('\n')
     with open(os.path.join(results, 'rules.json'), 'w', encoding='utf-8', newline='\n') as f:
-        json.dump({'aplint': version, 'rules': rules}, f, indent=1)
+        json.dump(catalog, f, indent=1)
         f.write('\n')
     print(name)
 

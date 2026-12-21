@@ -93,6 +93,9 @@ npx aplint check force-app</code></pre>
     <div class="feature"><h3>Lint only what changed</h3>
       <p><code>--manifest package.xml</code> limits a run to the classes, triggers and flows in a manifest.
         With sfdx-git-delta, a pull request's check lints only what it changes.</p></div>
+    <div class="feature"><h3>Preview safe fixes</h3>
+      <p>Correct Apex annotation casing and trim trailing whitespace. <a href="#autofix">Preview the diff</a>
+        before writing changes or browse <a href="rules/#fixable">fixable rules</a>.</p></div>
     <div class="feature"><h3>Built for CI</h3>
       <p>Exit code 1 on findings, GitHub Actions annotations, SARIF for GitHub code scanning, JSON output, and
         an <code>aplint.toml</code> for rule selection, excludes, per-file ignores and rule options.</p></div>
@@ -114,6 +117,16 @@ aplint check . --format sarif           # also: json, github
 aplint rules                            # list rules</code></pre>
   <p class="muted">Selectors take a rule code (<code>AL401</code>), a code prefix (<code>AL4</code>), a rule name, a
     Lightning Flow Scanner name (<code>MissingFaultPath</code>), a category or <code>ALL</code>.</p>
+  <h3 id="autofix">Preview and apply safe fixes</h3>
+  <p>Starting with aplint 0.9.1, use <code>--diff</code> to review proposed edits without changing files.
+    Run <code>--fix</code> to apply them and report remaining findings.</p>
+  <pre><code>aplint rules --fixable
+aplint check force-app --diff
+aplint check force-app --fix</code></pre>
+  <p>Only eligible findings in <a href="rules/#fixable">fixable rules</a> get edits.
+    See the <a href="https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md">autofix guide</a>
+    for safety checks and exit codes.</p>
+
   <h3 id="migrate">Bring your configuration to aplint</h3>
   <p>Starting with aplint 0.9.0, choose the command for your existing configuration.
     Review warnings for settings that need manual changes.</p>

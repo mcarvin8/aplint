@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collect import appexchange_report, regex_report, per_rule
+from collect import appexchange_report, regex_report, per_rule, rule_catalog
 
 
 REPORT = """## aplint vs Salesforce Regex
@@ -75,3 +75,24 @@ class AppExchangeTests(unittest.TestCase):
             appexchange_report(None, self.rules, '1.0.0')
         with self.assertRaises(ValueError):
             appexchange_report(self.root, self.rules, '1.0.1')
+
+
+class RuleCatalogTest(unittest.TestCase):
+    def test_release_export_and_legacy_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = [{'code': 'AL001'}, {'code': 'AL999'}]
+            self.assertNotIn('fixable', rule_catalog('old', rules, root, root))
+            export = root / 'fixable.json'
+            export.write_text(json.dumps([rules[1]]))
+            catalog = rule_catalog('new', rules, root, root)
+            self.assertEqual(catalog['fixable'], ['AL999'])
+            (root / 'rules.json').write_text(json.dumps(catalog))
+            export.unlink()
+            self.assertEqual(rule_catalog('new', rules, root, root), catalog)
+            self.assertNotIn('fixable', rule_catalog('old', rules, root, root))
+            export.write_text('[]')
+            self.assertEqual(rule_catalog('new', rules, root, root)['fixable'], [])
+            export.write_text('[{"code":"unknown"}]')
+            with self.assertRaises(ValueError):
+                rule_catalog('new', rules, root, root)

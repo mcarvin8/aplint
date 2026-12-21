@@ -32,8 +32,12 @@
     <a href="https://github.com/mcarvin8/aplint#configuration">override severity per rule</a>
     in <code>aplint.toml</code> using its name or code.</p>
 
+  <p class="muted" id="fix-help" hidden>Fixable means some findings have a safe edit.
+    Preview changes with <code>aplint check . --diff</code> or see the
+    <a href="https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md">autofix guide</a>.</p>
   <div class="filters">
     <input id="q" type="search" placeholder="Search rules, codes, aliases…" aria-label="Search rules">
+    <button type="button" class="chip" id="fixable" aria-pressed="false" hidden>Fixable only</button>
     <div id="cats" role="group" aria-label="Category"></div>
   </div>
   <div id="app"><div class="empty">Loading rules…</div></div>
@@ -66,6 +70,18 @@ const doc = r => r.category === "appexchange"
   const latest = index[index.length - 1];
   if (latest) try { agree = (await (await fetch(`../results/${latest.file}`)).json()).rules || {}; } catch (_) {}
   const rules = data.rules;
+  const fixable = new Set(data.fixable);
+  const toggle = document.getElementById("fixable");
+  const hasFixData = Array.isArray(data.fixable);
+  document.getElementById("fix-help").hidden = toggle.hidden = !hasFixData;
+  toggle.textContent = "Fixable only (" + fixable.size + ")";
+  let onlyFixable = hasFixData && location.hash === "#fixable";
+  toggle.setAttribute("aria-pressed", String(onlyFixable));
+  toggle.onclick = () => {
+    onlyFixable = !onlyFixable;
+    toggle.setAttribute("aria-pressed", String(onlyFixable));
+    render();
+  };
   const isApex = r => !["flow", "regex", "appexchange"].includes(r.category);
   const apex = rules.filter(isApex).length;
   const flowCount = rules.filter(r => r.category === "flow").length;
@@ -92,7 +108,7 @@ const doc = r => r.category === "appexchange"
   function table(list, other) {
     if (!list.length) return `<p class="muted">No rules match.</p>`;
     const flow = other === "Flow Scanner";
-    return `<div class="scroll"><table><thead><tr><th>Code</th><th>Rule</th>${flow ? "" : "<th>Category</th>"}<th>Default severity</th>` +
+    return `<div class="scroll"><table><thead><tr><th>Code</th><th>Rule</th>${flow ? "" : "<th>Category</th>"}<th>Default severity</th>${hasFixData ? "<th>Fixable</th>" : ""}` +
       `<th>Description</th>${flow ? "<th>Lightning Flow Scanner aliases</th>" : ""}` +
       `<th class="num" title="Agreement with ${other} on the benchmark projects">Agreement</th></tr></thead><tbody>` +
       list.map(r => {
@@ -100,6 +116,7 @@ const doc = r => r.category === "appexchange"
         return `<tr><td><code>${esc(r.code)}</code></td><td><a href="${doc(r)}">${esc(r.name)}</a></td>` +
           (flow ? "" : `<td>${esc(CATS[r.category] || r.category)}</td>`) +
           `<td><span class="sev" style="--c: ${SEV[r.severity] || "#9c9c9c"}">${esc(r.severity)}</span></td>` +
+          (hasFixData ? (fixable.has(r.code) ? '<td><strong>Yes</strong></td>' : '<td class="muted">No</td>') : "") +
           `<td class="desc">${esc(r.description).replace(/`([^`]+)`/g, "<code>$1</code>")}</td>` +
           (flow ? `<td>${r.aliases.map(x => `<code>${esc(x)}</code>`).join(" ") || "–"}</td>` : "") +
           `<td class="num">${a && a.pct != null ? `${Math.round(a.pct)}%` : "–"}</td></tr>`;
@@ -107,7 +124,7 @@ const doc = r => r.category === "appexchange"
   }
   function render() {
     const needle = q.value.trim().toLowerCase();
-    const hit = r => (cat === "all" || r.category === cat) && (!needle ||
+    const hit = r => (!onlyFixable || fixable.has(r.code)) && (cat === "all" || r.category === cat) && (!needle ||
       [r.code, r.name, r.description, r.category, ...r.aliases].some(s => s.toLowerCase().includes(needle)));
     const a = rules.filter(r => isApex(r) && hit(r));
     const f = rules.filter(r => r.category === "flow" && hit(r));

@@ -39,3 +39,11 @@ APPEXCHANGE_OUT. The collector reads results.json and summary.md for releases
 that include AppExchange rules. It uses only real projects for geometric mean
 speedup and exact finding agreement. Fixture coverage validates the inventory.
 Older releases omit this series and keep their original PMD rule counts.
+
+## Fixable rules
+
+The PMD job in `pages.yml` exports `aplint rules --isolated --fixable --format json` from
+the benchmarked release when supported. The collector checks the codes against the release
+catalog and adds a `fixable` array to `results/rules.json`. The rules page uses it for the
+Fixable column and the `rules/#fixable` filter. A missing export preserves existing metadata
+only for the same release. Older catalogs without metadata omit the column and filter.
