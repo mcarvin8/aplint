@@ -1429,6 +1429,13 @@ fn custom_regex_default_and_builtin_together() {
 }
 
 #[test]
+fn custom_regex_allows_names_outside_reserved_code_prefix() {
+    for name in ["AllowList", "QA2Check"] {
+        parse(&CUSTOM.replace("NoTodo", name)).unwrap();
+    }
+}
+
+#[test]
 fn custom_regex_multiple_rules_and_config_ignore() {
     let other = CUSTOM
         .replace("NoTodo", "Team_Fix-2")
@@ -1439,6 +1446,18 @@ fn custom_regex_multiple_rules_and_config_ignore() {
     let found = ws.linter().lint("X.cls", "// FIXME TODO");
     assert_eq!(found[0].code, "Team_Fix-2");
     assert_eq!(found[1].code, "NoTodo");
+
+    // Findings appear in the opposite order to the custom rule descriptors.
+    let sarif = aplint::sarif::workspace_report(&found, &ws);
+    let run = &sarif["runs"][0];
+    for result in run["results"].as_array().unwrap() {
+        let index = result["ruleIndex"].as_u64().unwrap() as usize;
+        assert_eq!(
+            run["tool"]["driver"]["rules"][index]["id"],
+            result["ruleId"]
+        );
+    }
+
     let config = parse(&format!("ignore=['NoTodo']\n{CUSTOM}{other}")).unwrap();
     let ws = Workspace::with_selectors(config, &["ALL".into()], &[]).unwrap();
     assert_eq!(ws.custom_rules().len(), 1);
