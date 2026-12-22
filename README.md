@@ -62,6 +62,10 @@ aplint rules
 
 Use `--select` and `--ignore` with a category, rule name, code, code prefix or Flow alias. Directory scans respect `.gitignore`. See [rule selectors](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md) for examples.
 
+### Editor integration
+
+Run `aplint server` from an LSP client for live diagnostics, quick fixes and fix all on unsaved files. See [language server setup](https://github.com/mcarvin8/aplint/blob/main/docs/lsp.md) for client settings and analysis scope.
+
 ### Preview safe fixes
 
 ```sh
@@ -174,12 +178,13 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 | [Compatibility](https://github.com/mcarvin8/aplint/blob/main/docs/compatibility.md) | Project setup, semantic resolution and known differences |
 | [Rust API](https://github.com/mcarvin8/aplint/blob/main/docs/rust-api.md) | Workspace scans and embedding the CLI |
 | [Benchmarks](https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md) | Methodology, reproduction and continuous checks |
+| [Language server](https://github.com/mcarvin8/aplint/blob/main/docs/lsp.md) | Editor configuration, diagnostics and code actions |
 | [Safe autofixes](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) | Preview, apply and verify edits |
 | [Autofix audit](https://github.com/mcarvin8/aplint/blob/main/docs/fixability.md) | Proposed edits and safety constraints |
 
 ## Roadmap
 
-Upcoming work includes broader autofix coverage, editor support and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
+Upcoming work includes broader autofix coverage, a VS Code extension and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
 
 ## Contributing
 

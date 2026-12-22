@@ -16,6 +16,7 @@ pub mod config;
 pub mod diagnostic;
 pub mod fix;
 pub mod flow;
+mod lsp;
 pub mod manifest;
 mod migrate;
 mod project;

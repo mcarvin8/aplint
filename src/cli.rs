@@ -36,13 +36,16 @@ struct Selection {
 
 impl Selection {
     fn workspace(self) -> Result<Workspace> {
-        let cwd = std::env::current_dir()?;
+        self.workspace_at(&std::env::current_dir()?)
+    }
+
+    fn workspace_at(&self, cwd: &std::path::Path) -> Result<Workspace> {
         let config = if self.isolated {
-            Config::new(&cwd)
+            Config::new(cwd)
         } else if let Some(p) = &self.config {
             Config::load(p)?
         } else {
-            Config::discover(&cwd)?
+            Config::discover(cwd)?
         };
         Workspace::with_selectors(config, &self.select, &self.ignore)
     }
@@ -50,6 +53,12 @@ impl Selection {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run the Language Server Protocol over stdin and stdout.
+    #[command(alias = "lsp")]
+    Server {
+        #[command(flatten)]
+        selection: Selection,
+    },
     /// Lint .cls and .trigger files under the given paths
     Check {
         #[arg(default_value = ".")]
@@ -144,6 +153,7 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
         }
     };
     match cli.command {
+        Command::Server { selection } => crate::lsp::run(|root| selection.workspace_at(root)),
         Command::Migrate { input, output } => {
             crate::migrate::run(&input, output.as_deref())?;
             Ok(0)
