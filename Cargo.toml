@@ -25,7 +25,6 @@ anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 globset = "0.4.19"
 ignore = "0.4.35"
-noyalib = "0.0.15"
 lsp-server = "0.7"
 lsp-types = "0.95"
 pathdiff = "0.2"
@@ -40,6 +39,7 @@ tempfile = "3"
 toml = "1.2.3"
 tree-sitter = "0.27.2"
 tree-sitter-sfapex = "3.0.2"
+yaml_serde = "0.10.7"
 
 [dev-dependencies]
 # Renamed so bench code imports plain `criterion`. Outside CodSpeed's runner

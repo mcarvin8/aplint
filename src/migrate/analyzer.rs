@@ -28,7 +28,7 @@ fn engine(cat: Category) -> &'static str {
 
 impl Migration {
     pub(super) fn analyzer(&mut self, source: &str) -> Result<()> {
-        let doc: Value = noyalib::from_str(source)?;
+        let doc: Value = yaml_serde::from_str(source)?;
         let root = fields(&doc)?;
         // Register custom names before resolving overrides and suppressions.
         if let Some(engines) = root.get("engines") {
