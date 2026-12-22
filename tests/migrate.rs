@@ -111,6 +111,20 @@ fn pmd_export_round_trip() {
 }
 
 #[test]
+fn code_analyzer_reuses_anchored_rule_settings() {
+    let (config, _) = convert(
+        "code-analyzer.yml",
+        r#"rules:
+  pmd:
+    EmptyCatchBlock: &high {severity: High}
+    ApexDoc: *high
+"#,
+    );
+    assert_eq!(config.options.severity["EmptyCatchBlock"], Severity::Error);
+    assert_eq!(config.options.severity["ApexDoc"], Severity::Error);
+}
+
+#[test]
 fn code_analyzer_overrides_and_bounded_suppressions() {
     let (config, warnings) = convert(
         "code-analyzer.yml",
