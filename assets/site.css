@@ -105,3 +105,9 @@
 @media (min-width: 940px) {
   #stats.four-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+.distributions { margin-top: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.distributions h2 { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0 0 8px; }
+.distributions img { border-radius: 7px; }
+.distributions .feature { display: flex; flex-direction: column; }
+.distributions .actions { margin-top: auto; padding-top: 12px; font-size: 14px; }
