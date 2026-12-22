@@ -21,7 +21,7 @@
 - [x] Remove standalone unused locals without initializers (AL108)
 - [ ] Expand [fix coverage](fixability.md) and require explicit opt-in for unsafe fixes
 - [x] Provide a [language server](lsp.md) with live diagnostics, quick fixes and fix all
-- [ ] Add a VS Code extension that launches the language server
+- [x] Publish [aplint for VS Code](https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode) with a bundled language server
 - [ ] Extend editor analysis to cross-file Apex references and Flow subflows
 
 ## Configuration and CI
