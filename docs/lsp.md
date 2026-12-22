@@ -1,5 +1,9 @@
 # Language server
 
+For VS Code, install [aplint - Salesforce Linter](https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode).
+The [extension](https://github.com/mcarvin8/aplint-vscode) starts the bundled server automatically.
+Try the [sandbox](https://github.com/mcarvin8/aplint-sandbox) for sample findings and fixes.
+
 Use the native `aplint` binary with an editor that supports the Language Server Protocol (LSP).
 The server analyzes the current editor buffer, including unsaved changes.
 

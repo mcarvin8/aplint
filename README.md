@@ -1,6 +1,7 @@
 # aplint
 
 [![Crates.io](https://img.shields.io/crates/v/aplint.svg)](https://crates.io/crates/aplint)
+[![VS Code Marketplace](https://img.shields.io/github/v/release/mcarvin8/aplint-vscode?label=VS%20Code)](https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode)
 [![CI](https://github.com/mcarvin8/aplint/workflows/CI/badge.svg)](https://github.com/mcarvin8/aplint/actions)
 [![codecov](https://codecov.io/gh/mcarvin8/aplint/graph/badge.svg)](https://codecov.io/gh/mcarvin8/aplint)
 [![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/mcarvin8/aplint)
@@ -43,6 +44,16 @@ npx aplint check force-app
 ```
 
 The standalone Node CLI loads the Rust engine directly. See [aplint-node](https://github.com/mcarvin8/aplint-node) for supported platforms and the JavaScript API.
+
+### VS Code
+
+Install [aplint - Salesforce Linter](https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode) from the Marketplace or use the VS Code CLI.
+
+```sh
+code --install-extension mcarvin8.aplint-vscode
+```
+
+Open an Apex class, trigger or Flow metadata file in a trusted workspace for live diagnostics and quick fixes. The [extension](https://github.com/mcarvin8/aplint-vscode) bundles its own server. Run `aplint check .` separately for project-wide Apex and Flow analysis.
 
 ## Usage
 
@@ -184,7 +195,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 
 ## Roadmap
 
-Upcoming work includes broader autofix coverage, a VS Code extension and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
+Upcoming work includes broader autofix coverage, cross-file editor analysis and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
 
 ## Contributing
 
