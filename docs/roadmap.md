@@ -20,7 +20,9 @@
 - [x] Remove repeated blank lines (AL901) and normalize mixed indentation with project settings (AL902)
 - [x] Remove standalone unused locals without initializers (AL108)
 - [ ] Expand [fix coverage](fixability.md) and require explicit opt-in for unsafe fixes
-- [ ] Provide an LSP server and VS Code extension with diagnostics and quick fixes
+- [x] Provide a [language server](lsp.md) with live diagnostics, quick fixes and fix all
+- [ ] Add a VS Code extension that launches the language server
+- [ ] Extend editor analysis to cross-file Apex references and Flow subflows
 
 ## Configuration and CI
 

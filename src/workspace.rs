@@ -88,6 +88,35 @@ impl Workspace {
         linter
     }
 
+    /// Check the current editor buffer without consulting the on-disk source.
+    pub(crate) fn lint_buffer(&self, path: &Path, text: &str) -> Vec<Diagnostic> {
+        if path.ancestors().any(|p| self.config.is_excluded(p)) {
+            return Vec::new();
+        }
+        let ignored = self.config.ignored_codes(path);
+        let mut diagnostics = self.linter().lint(&path.to_string_lossy(), text);
+        diagnostics.retain(|d| !ignored.contains(&d.code));
+        diagnostics
+    }
+
+    /// Validate an editor edit against every active rule, even for a single quick fix.
+    pub(crate) fn fix_buffer(
+        &self,
+        path: &Path,
+        text: &str,
+        selected: &[Diagnostic],
+        before: &[Diagnostic],
+    ) -> Option<FileFix> {
+        let plan = FileFix::plan(
+            path,
+            text,
+            selected,
+            self.config.options.no_mixed_indentation,
+        )?;
+        let after = self.lint_buffer(path, plan.updated());
+        plan.improves(before, &after).then_some(plan)
+    }
+
     /// Selected built-in rules in code order, suitable for [`crate::sarif::to_sarif`].
     pub fn rules(&self) -> &[&'static dyn Rule] {
         &self.rules
