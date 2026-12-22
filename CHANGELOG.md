@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.2](https://github.com/mcarvin8/aplint/compare/v0.10.1...v0.10.2) - 2026-12-22
+
+### 🐛 Bug Fixes
+
+
+- Replace unmaintained YAML dependency in Code Analyzer migration ([#73](https://github.com/mcarvin8/aplint/pull/73)) - ([6108d6e](https://github.com/mcarvin8/aplint/commit/6108d6e941ddb801151401f4da3c1a5797ec3e9e))
+
+### 📚 Documentation
+
+
+- Link the published VS Code extension and mark the roadmap milestone complete ([#70](https://github.com/mcarvin8/aplint/pull/70)) - ([111a8e3](https://github.com/mcarvin8/aplint/commit/111a8e3aee1c9fea243c399066d56d3c2efd443f))
+
+
 ## [0.10.1](https://github.com/mcarvin8/aplint/compare/v0.10.0...v0.10.1) - 2026-12-22
 
 ### ⛰️ Features
