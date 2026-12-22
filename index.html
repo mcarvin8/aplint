@@ -22,7 +22,7 @@
 <main>
   <section class="hero">
     <h1>aplint</h1>
-    <p class="tagline">An extremely fast Salesforce Apex and Flow linter, written in Rust.</p>
+    <p class="tagline">A fast Salesforce linter for your editor, terminal and CI, written in Rust.</p>
     <div class="actions">
       <a class="btn primary" href="#install">Get started</a>
       <a class="btn" href="rules/">Rules</a>
@@ -34,9 +34,29 @@
     <p class="meta" id="stats-note"></p>
   </section>
 
+  <div class="features distributions">
+    <section class="feature" id="vscode">
+      <h2><img src="assets/aplint-vscode.png" width="36" height="36" alt="">VS Code</h2>
+      <p>See findings as you type and apply safe fixes on save. The extension bundles the language server
+        for open files. Use the CLI for project-wide Apex and Flow checks.</p>
+      <div class="actions">
+        <a href="https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode">Install from Marketplace</a>
+        <a href="https://github.com/mcarvin8/aplint-vscode">GitHub</a>
+      </div>
+    </section>
+    <section class="feature">
+      <h2>Node.js</h2>
+      <p>Run the standalone CLI or call the native Rust engine from JavaScript.
+        Use Node.js 22.22.1 or later. No Salesforce CLI required.</p>
+      <div class="actions">
+        <a href="#node">Get started with npm</a>
+        <a href="https://github.com/mcarvin8/aplint-node">GitHub</a>
+      </div>
+    </section>
+  </div>
+
   <section id="node">
-    <h2>Also available on Node.js</h2>
-    <p>Run the Rust engine directly from Node.js 22.22.1 or later, without starting Salesforce CLI.</p>
+    <h2>Node.js CLI</h2>
     <div id="node-report" hidden>
       <div class="tiles">
         <div class="tile"><a href="node/">
@@ -94,7 +114,7 @@ npx aplint check force-app</code></pre>
       <p><code>--manifest package.xml</code> limits a run to the classes, triggers and flows in a manifest.
         With sfdx-git-delta, a pull request's check lints only what it changes.</p></div>
     <div class="feature"><h3>Preview safe fixes</h3>
-      <p>Correct Apex annotation casing and trim trailing whitespace. <a href="#autofix">Preview the diff</a>
+      <p>Add braces, split declarations, correct annotation casing and clean up whitespace. <a href="#autofix">Preview the diff</a>
         before writing changes or browse <a href="rules/#fixable">fixable rules</a>.</p></div>
     <div class="feature"><h3>Built for CI</h3>
       <p>Exit code 1 on findings, GitHub Actions annotations, SARIF for GitHub code scanning, JSON output, and
@@ -106,7 +126,7 @@ npx aplint check force-app</code></pre>
   <p>Or download a prebuilt binary for macOS, Linux or Windows from the
     <a href="https://github.com/mcarvin8/aplint/releases/latest">latest release</a>.</p>
 
-  <p>Using Node.js? <a href="#node">Install the npm package</a>.</p>
+  <p>Also available as an <a href="#node">npm package</a> and a <a href="#vscode">VS Code extension</a>.</p>
 
   <h2>Quick start</h2>
   <pre><code>aplint check force-app                  # all enabled rules (respects .gitignore)
