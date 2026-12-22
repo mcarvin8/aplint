@@ -3,7 +3,7 @@ use crate::{
     Columns,
     diagnostic::Diagnostic,
     parse,
-    rules::helpers::{annotation_correction, is_comment},
+    rules::helpers::{annotation_correction, any_descendant, is_comment},
     rules::options::{IndentStyle, NoMixedIndentation},
     visit,
 };
@@ -20,7 +20,16 @@ use tree_sitter::Node;
 pub fn fixable(code: &str) -> bool {
     matches!(
         code,
-        "AL103" | "AL207" | "AL203" | "AL204" | "AL205" | "AL206" | "AL212" | "AL901" | "AL902"
+        "AL103"
+            | "AL108"
+            | "AL203"
+            | "AL204"
+            | "AL205"
+            | "AL206"
+            | "AL207"
+            | "AL212"
+            | "AL901"
+            | "AL902"
     )
 }
 
@@ -110,6 +119,7 @@ impl FileFix {
         let columns = Columns::new(src);
         let mut bodies = Vec::new();
         let mut expected = HashMap::new();
+        let mut removals = HashSet::new();
         let mut locals = Vec::new();
         let mut protected = HashSet::new();
         visit(root, &mut |node| {
@@ -151,7 +161,23 @@ impl FileFix {
                 }
                 "local_variable_declaration" => {
                     let pos = node.start_position();
-                    if targets.contains(&("AL207", pos.row + 1, columns.get(pos) + 1)) {
+                    let mut cursor = node.walk();
+                    let mut vars = node.children_by_field_name("declarator", &mut cursor);
+                    let unused = vars.any(|var| {
+                        var.child_by_field_name("value").is_none()
+                            && var.child_by_field_name("name").is_some_and(|name| {
+                                let at = name.start_position();
+                                targets.contains(&("AL108", at.row + 1, columns.get(at) + 1))
+                            })
+                    });
+                    if unused {
+                        // Do not let AL207 split a combined declaration into new
+                        // deletion candidates on the next pass.
+                        if removable_local(node, src) {
+                            removals.insert(pos.row);
+                            expected.insert(node.id(), Vec::new());
+                        }
+                    } else if targets.contains(&("AL207", pos.row + 1, columns.get(pos) + 1)) {
                         locals.push(node);
                     }
                 }
@@ -190,16 +216,16 @@ impl FileFix {
             let body = line.strip_suffix('\n').unwrap_or(line);
             let body = body.strip_suffix('\r').unwrap_or(body);
             let trimmed = body.trim_end_matches([' ', '\t']);
+            // Whole-line edits take precedence over indentation and trimming.
+            if removals.contains(&index) || targets.contains(&("AL901", row, 1)) {
+                edits.insert(Edit {
+                    start,
+                    end: offset,
+                    replacement: String::new(),
+                });
+                continue;
+            }
             if trimmed.is_empty() {
-                // Only the detector's redundant, newline-terminated rows have a
-                // column-one AL901. Deletion takes precedence over indentation.
-                if targets.contains(&("AL901", row, 1)) {
-                    edits.insert(Edit {
-                        start,
-                        end: offset,
-                        replacement: String::new(),
-                    });
-                }
                 continue;
             }
             if trimmed.len() != body.len()
@@ -302,13 +328,8 @@ fn test_modifiers<'a>(node: Node<'a>, src: &str) -> Option<(Node<'a>, String)> {
     (seen.contains("static") && seen.contains("test")).then(|| (mods, words.join(" ")))
 }
 
-// Replace only the separators. Keep every declarator, including its initializer,
-// byte-for-byte and validate the resulting sibling declarations after parsing.
-fn split_local(
-    node: Node<'_>,
-    src: &str,
-    corrected: Option<&str>,
-) -> Option<(Vec<String>, Vec<Edit>)> {
+// Share the line, scope, modifier and comment checks with AL207.
+fn standalone_local<'a>(node: Node<'_>, src: &'a str) -> Option<(&'a str, &'a str, &'a str)> {
     if node.parent()?.kind() != "block" || node.start_position().row != node.end_position().row {
         return None;
     }
@@ -326,8 +347,50 @@ fn split_local(
         return None;
     }
     let eol = if tail.ends_with('\r') { "\r\n" } else { "\n" };
+    Some((indent, eol, &src[ty.byte_range()]))
+}
+
+fn removable_local(node: Node<'_>, src: &str) -> bool {
+    if standalone_local(node, src).is_none() {
+        return false;
+    }
+    let mut cursor = node.walk();
+    if node
+        .children_by_field_name("declarator", &mut cursor)
+        .count()
+        != 1
+    {
+        return false;
+    }
+    // A preceding comment or next-line directive could attach to a different statement.
+    if node.prev_named_sibling().is_some_and(is_comment) {
+        return false;
+    }
+    // Dynamic queries can bind names assembled outside the current block.
+    !any_descendant(
+        node.parent().expect("standalone local has a block"),
+        true,
+        |n| {
+            n.kind() == "method_invocation"
+                && n.child_by_field_name("name").is_some_and(|name| {
+                    matches!(
+                        src[name.byte_range()].to_ascii_lowercase().as_str(),
+                        "query" | "countquery" | "getquerylocator" | "search"
+                    )
+                })
+        },
+    )
+}
+
+// Replace only the separators. Keep every declarator, including its initializer,
+// byte-for-byte and validate the resulting sibling declarations after parsing.
+fn split_local(
+    node: Node<'_>,
+    src: &str,
+    corrected: Option<&str>,
+) -> Option<(Vec<String>, Vec<Edit>)> {
+    let (indent, eol, ty_text) = standalone_local(node, src)?;
     let indent = corrected.unwrap_or(indent);
-    let ty_text = &src[ty.byte_range()];
     let mut cursor = node.walk();
     let mut vars = node.children_by_field_name("declarator", &mut cursor);
     let first = vars.next()?;

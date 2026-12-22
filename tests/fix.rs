@@ -323,7 +323,8 @@ fn wraps_each_selected_branch_once_and_preserves_else_binding() {
             .map(|r| r["code"].as_str().unwrap())
             .collect::<Vec<_>>(),
         [
-            "AL103", "AL203", "AL204", "AL205", "AL206", "AL207", "AL212", "AL901", "AL902"
+            "AL103", "AL108", "AL203", "AL204", "AL205", "AL206", "AL207", "AL212", "AL901",
+            "AL902"
         ]
     );
 }
@@ -598,4 +599,112 @@ fn protect_multiline_literal_through_its_closing_quote() {
         src.replace(" \tString t", "    String t")
             .replace(";  \n", ";\n")
     );
+}
+
+#[test]
+fn remove_only_unused_standalone_locals() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("X.cls");
+    let src = "class X {\r\n void f() {\r\n \tInteger dead;  \r\n  Map<String, List<Id>> other;\r\n  Integer used;\r\n  if (ready) useIt(USED);\r\n  Integer initialized = call();\r\n }\r\n}";
+    let want = src.replace(
+        " \tInteger dead;  \r\n  Map<String, List<Id>> other;\r\n",
+        "",
+    );
+    fs::write(&path, src).unwrap();
+    let run = |mode, status| {
+        cli(
+            root,
+            &[
+                "check",
+                ".",
+                "--isolated",
+                "--select",
+                "AL108,AL901,AL902",
+                mode,
+            ],
+            status,
+        )
+    };
+    let diff = run("--diff", 1);
+    assert!(diff.contains("-  Map<String, List<Id>> other;"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), src);
+    run("--fix", 1);
+    assert_eq!(fs::read_to_string(&path).unwrap(), want);
+    assert!(run("--diff", 0).is_empty());
+}
+
+#[test]
+fn leave_ambiguous_unused_locals_and_dynamic_binds_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = r#"class X {
+ void f() {
+  Integer a = 1;
+  Integer b = null;
+  Integer c = call();
+  Integer d, e;
+  Integer f1 = call(), f2;
+  final Integer g;
+  Integer h; run();
+  Integer i; // keep
+  Integer /* note */ j;
+  Integer
+   k;
+  for (Integer l; ready; step()) {}
+  // keep this note
+  Integer m;
+  // aplint-disable-next-line AL108
+  Integer n;
+ }
+ void dynamicBind(String soql) {
+  Id candidate;
+  Database.QUERY(soql);
+ }
+ void staticBind() {
+  Id accountId;
+  List<Account> accounts = [SELECT Id FROM Account WHERE Id = :accountId];
+  update accounts;
+ }
+}"#;
+    fs::write(root.join("X.cls"), src).unwrap();
+    let ws = Workspace::new(Config::parse("select=['AL108','AL207']", root).unwrap()).unwrap();
+    let (diags, plans) = ws.plan_fixes(&[root], None).unwrap();
+    assert!(
+        diags
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("'candidate'"))
+    );
+    assert!(diags.diagnostics.iter().any(|d| d.message.contains("'m'")));
+    assert!(plans.is_empty(), "{plans:?}");
+}
+
+#[test]
+fn unused_local_respects_selection_and_suppression() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = "class X {\n void f() {\n  Integer gone;\n  // aplint-disable-next-line AL108\n  Integer keep;\n  Integer x, y;\n }\n}\n";
+    fs::write(root.join("X.cls"), src).unwrap();
+    for (code, expected) in [
+        ("AL108", src.replace("  Integer gone;\n", "")),
+        ("AL207", src.replace("x, y;", "x;\n  Integer y;")),
+    ] {
+        let ws =
+            Workspace::new(Config::parse(&format!("select=['{code}']"), root).unwrap()).unwrap();
+        let (_, plans) = ws.plan_fixes(&[root], None).unwrap();
+        assert_eq!(plans[0].updated(), expected);
+    }
+}
+
+#[test]
+fn keep_locals_when_removal_would_introduce_an_empty_block_finding() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = "class X {\n void f() {\n  Integer a;\n  Integer b;\n }\n}";
+    fs::write(root.join("X.cls"), src).unwrap();
+    let ws = Workspace::new(Config::parse("select=['AL108','AL413']", root).unwrap()).unwrap();
+    let (result, plans) = ws.plan_fixes(&[root], None).unwrap();
+    assert_eq!(result.diagnostics.len(), 2);
+    assert!(plans.is_empty());
 }
