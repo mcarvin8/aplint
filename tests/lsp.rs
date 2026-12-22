@@ -199,6 +199,7 @@ files=['*.txt']
     assert_eq!(out[3]["params"]["diagnostics"][0]["code"], "AL705");
     let custom = &out[4]["params"]["diagnostics"][0];
     assert_eq!(custom["code"], "Terms");
+    assert_eq!(custom["message"], "Change word");
     assert_eq!(custom["range"], range(0, 3));
     assert_eq!(custom["severity"], 2);
     assert_eq!(
