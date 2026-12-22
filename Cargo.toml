@@ -33,13 +33,13 @@ regex = "1.13.2"
 roxmltree = "0.21.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-serde_yaml_ng = "0.10.0"
 sha2 = "0.10"
 similar = "2.7"
 tempfile = "3"
 toml = "1.2.3"
 tree-sitter = "0.27.2"
 tree-sitter-sfapex = "3.0.2"
+yaml_serde = "0.10.7"
 
 [dev-dependencies]
 # Renamed so bench code imports plain `criterion`. Outside CodSpeed's runner
