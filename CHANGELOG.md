@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0](https://github.com/mcarvin8/aplint/compare/v0.9.1...v0.10.0) - 2026-12-22
+
+### ⛰️ Features
+
+
+- Remove standalone unused Apex locals without initializers for AL108 ([#66](https://github.com/mcarvin8/aplint/pull/66)) - ([b6382ec](https://github.com/mcarvin8/aplint/commit/b6382ec6a153527d0eaf5842f186b771f03f50f4))
+- Fix repeated blank lines and configurable mixed indentation ([#65](https://github.com/mcarvin8/aplint/pull/65)) - ([116072d](https://github.com/mcarvin8/aplint/commit/116072d7dbc809120171363ebf72e99ccb220f3d))
+- Migrate legacy Apex test methods and split local declarations ([#64](https://github.com/mcarvin8/aplint/pull/64)) - ([6f7fcc5](https://github.com/mcarvin8/aplint/commit/6f7fcc50536a7a83a1fe70a5023bb3890f485bed))
+- Add guarded Apex brace fixes for AL203 through AL206 ([#62](https://github.com/mcarvin8/aplint/pull/62)) - ([29a0021](https://github.com/mcarvin8/aplint/commit/29a00218330819f38baa60a6698717c54ba905dd))
+
+
 ## [0.9.1](https://github.com/mcarvin8/aplint/compare/v0.9.0...v0.9.1) - 2026-12-21
 
 ### ⛰️ Features
