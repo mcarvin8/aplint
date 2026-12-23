@@ -1,5 +1,6 @@
 //! Filesystem linting shared by the CLI and library callers.
 
+mod cache;
 mod editor;
 use crate::baseline::Baseline;
 use crate::fix::FileFix;
@@ -175,6 +176,20 @@ impl Workspace {
         Ok((report, fixes))
     }
 
+    fn scope(&self, files: &mut Vec<PathBuf>, warnings: &mut Vec<String>) {
+        if let Some(m) = &self.manifest {
+            files.retain(|f| m.includes(f));
+            if m.is_empty() {
+                warnings.push("the manifest lists no Apex classes, triggers or flows".to_owned());
+            }
+            for member in m.missing(files) {
+                warnings.push(format!(
+                    "warning: {member} is in the manifest but has no file under the given paths"
+                ));
+            }
+        }
+    }
+
     fn scan(
         &self,
         paths: &[impl AsRef<Path>],
@@ -196,24 +211,16 @@ impl Workspace {
             files.retain(|p| !snapshot.is_snapshot(p));
         }
         let parsed = if linter.needs_all_apex() {
-            prepare_apex(&mut linter, &files, config)?
+            prepare_apex(&mut linter, apex_sources(&files, config)?, |p| {
+                std::fs::read_to_string(p).ok()
+            })?
         } else {
             HashMap::new()
         };
         if linter.needs_all_flows() {
             prepare_flows(&mut linter, &files);
         }
-        if let Some(m) = &self.manifest {
-            files.retain(|f| m.includes(f));
-            if m.is_empty() {
-                warnings.push("the manifest lists no Apex classes, triggers or flows".to_owned());
-            }
-            for member in m.missing(&files) {
-                warnings.push(format!(
-                    "warning: {member} is in the manifest but has no file under the given paths"
-                ));
-            }
-        }
+        self.scope(&mut files, &mut warnings);
         let read_errors = std::sync::Mutex::new(Vec::new());
         let mut diags: Vec<Diagnostic> = files
             .par_iter()
@@ -253,21 +260,21 @@ impl Workspace {
 /// Reuse the parse trees built for project-wide resolution when linting individual files.
 fn prepare_apex(
     linter: &mut Linter<'_>,
-    files: &[PathBuf],
-    config: &Config,
+    input: ApexSources,
+    read: impl Fn(&Path) -> Option<String> + Sync,
 ) -> Result<HashMap<PathBuf, ApexFile>> {
     let ApexSources {
         mut sources,
         objects,
         dependencies,
         package_paths,
-    } = apex_sources(files, config)?;
-    let controllers = controllers(linter, &sources)?;
+    } = input;
+    let controllers = controllers(linter, &sources, &read)?;
     sources.retain(|p| !is_visualforce(p));
     let parsed: HashMap<_, _> = sources
         .into_par_iter()
         .filter_map(|p| {
-            let file = ApexFile::new(std::fs::read_to_string(&p).ok()?)?;
+            let file = ApexFile::new(read(&p)?)?;
             Some((p, file))
         })
         .collect();
@@ -280,13 +287,17 @@ fn prepare_apex(
     Ok(parsed)
 }
 
-fn controllers(linter: &Linter<'_>, sources: &BTreeSet<PathBuf>) -> Result<Vec<String>> {
+fn controllers(
+    linter: &Linter<'_>,
+    sources: &BTreeSet<PathBuf>,
+    read: impl Fn(&Path) -> Option<String>,
+) -> Result<Vec<String>> {
     let mut controllers = Vec::new();
     if linter.rules().iter().any(|r| r.meta().code == "AL310") {
         let attributes =
             regex::Regex::new(r#"(?i)\b(?:controller|extensions)\s*=\s*["']([^"']+)["']"#)?;
         for path in sources.iter().filter(|p| is_visualforce(p)) {
-            if let Ok(text) = std::fs::read_to_string(path) {
+            if let Some(text) = read(path) {
                 for caps in attributes.captures_iter(&text) {
                     controllers.extend(caps[1].split(',').map(|s| s.trim().to_owned()));
                 }

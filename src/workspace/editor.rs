@@ -93,7 +93,9 @@ impl Workspace {
                 }
             }
         }
-        let controllers = controllers(&linter, &schema.sources)?;
+        let controllers = controllers(&linter, &schema.sources, |p| {
+            std::fs::read_to_string(p).ok()
+        })?;
         let apex: HashMap<_, _> = std::mem::take(&mut schema.sources)
             .into_par_iter()
             .filter(|p| crate::is_apex_path(p))

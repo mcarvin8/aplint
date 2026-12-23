@@ -1,0 +1,212 @@
+//! Cached scans must produce the same output and exit status as a fresh CLI.
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+
+fn check(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(root)
+        .args(["check", ".", "--format", "json", "--stats"])
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn compare(root: &Path, args: &[&str], stats: &str) -> String {
+    let fresh = check(root, args);
+    let cached = check(root, &[args, &["--cache"]].concat());
+    let stderr = String::from_utf8(cached.stderr).unwrap();
+    assert!(stderr.contains(stats), "{stderr}");
+    assert_eq!(fresh.status.code(), cached.status.code(), "{stderr}");
+    let output = String::from_utf8(cached.stdout).unwrap();
+    assert_eq!(String::from_utf8(fresh.stdout).unwrap(), output);
+    output
+}
+
+#[test]
+fn local_results_follow_bytes_selectors_config_and_baselines() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let config = root.join("aplint.toml");
+    let custom = "select=['AL212','Terms']\n[[regex]]\nname='Terms'\npattern='TODO'\nmessage='Check'\nfiles=['*.txt']";
+    fs::write(&config, custom).unwrap();
+    fs::write(root.join("Example.cls"), "@istest class Example {}").unwrap();
+    let text = root.join("note.txt");
+    fs::write(&text, "TODO").unwrap();
+    let original = compare(root, &[], "hits=0, partial=0, misses=2");
+    assert!(original.contains("Terms"));
+    compare(root, &[], "hits=2, partial=0, misses=0");
+    fs::write(&text, "DONE").unwrap();
+    assert!(!compare(root, &[], "hits=1, partial=0, misses=1").contains("Terms"));
+    fs::write(
+        &config,
+        format!("{custom}\n[rules.AL212]\nseverity='error'"),
+    )
+    .unwrap();
+    assert!(compare(root, &[], "misses=2").contains("error"));
+    compare(root, &["--select", "AL212"], "misses=1");
+    let baseline = ["--baseline", "known.json"];
+    assert!(
+        check(root, &["--generate-baseline", "known.json", "--cache"])
+            .status
+            .success()
+    );
+    compare(root, &[], "misses=2");
+    assert_eq!(compare(root, &baseline, "hits=2").trim(), "[]");
+    assert!(compare(root, &[], "hits=2").contains("AL212"));
+}
+
+#[test]
+fn apex_dependencies_outside_manifest_refresh_semantic_findings_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir(root.join("app")).unwrap();
+    fs::create_dir(root.join("lib")).unwrap();
+    let project = root.join("sfdx-project.json");
+    fs::write(
+        &project,
+        r#"{"packageDirectories":[{"path":"app"},{"path":"lib"}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("package.xml"),
+        "<Package><types><members>Service</members><name>ApexClass</name></types></Package>",
+    )
+    .unwrap();
+    fs::write(root.join("app/Service.cls"),"class Service { public static void run() {} public static void stale() {} public static void external(aa.Widget x){} }  \n").unwrap();
+    let caller = root.join("lib/Caller.cls");
+    fs::write(&caller, "class Caller { void go(){Service.run();} }").unwrap();
+    let args = ["--select", "AL310,AL901", "--manifest", "package.xml"];
+    compare(root, &args, "misses=1");
+    let first = compare(root, &args, "hits=1");
+    assert!(first.contains("stale") && first.contains("AL901"));
+    fs::write(&caller, "class Caller { void go(){Service.stale();} }").unwrap();
+    let changed = compare(root, &args, "partial=1");
+    assert!(changed.contains("'run'") && changed.contains("AL901"));
+    fs::write(&project, r#"{"packageDirectories":[{"path":"app"},{"path":"lib"}],"plugins":{"dependencies":[{"namespace":"aa"}]}}"#).unwrap();
+    assert!(!compare(root, &args, "partial=1").contains("'external'"));
+    fs::remove_file(caller).unwrap();
+    compare(root, &args, "partial=1");
+}
+
+#[test]
+fn flow_changes_invalidate_callers_in_the_same_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let caller = include_str!("fixtures/rules/AL701.flow-meta.xml");
+    let callee = include_str!("fixtures/rules/AL701_callee.flow-meta.xml");
+    fs::write(root.join("AL701.flow-meta.xml"), caller).unwrap();
+    fs::create_dir(root.join("other")).unwrap();
+    fs::write(root.join("other/AL701.flow-meta.xml"), caller).unwrap();
+    let target = root.join("AL701_callee.flow-meta.xml");
+    let args = ["--select", "AL701"];
+    compare(root, &args, "misses=2");
+    fs::write(&target, callee).unwrap();
+    assert!(compare(root, &args, "hits=1, partial=0, misses=2").contains("AL701"));
+    compare(root, &args, "hits=3");
+    fs::write(&target, "<Flow/>").unwrap();
+    assert_eq!(
+        compare(root, &args, "hits=1, partial=0, misses=2").trim(),
+        "[]"
+    );
+    fs::remove_file(target).unwrap();
+    compare(root, &args, "hits=1, partial=0, misses=1");
+}
+
+#[test]
+fn cache_is_optional_and_damage_cannot_hide_findings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let file = root.join("Example.cls");
+    let dir = root.join(".aplint_cache");
+    fs::write(&file, "@istest class Example {}").unwrap();
+    assert_eq!(check(root, &[]).status.code(), Some(1));
+    assert!(!dir.exists());
+    compare(root, &[], "misses=1");
+    assert_eq!(fs::read_to_string(dir.join(".gitignore")).unwrap(), "*\n");
+    let cache = dir.join("check-v1.cache");
+    let data = fs::read_to_string(&cache).unwrap();
+    assert!(!data.contains("@istest class Example"));
+    fs::write(&cache, data.replace("AL212", "AL213")).unwrap();
+    compare(root, &[], "misses=1");
+    fs::write(&cache, "truncated").unwrap();
+    compare(root, &[], "misses=1");
+    assert!(
+        check(root, &["--cache", "--fix", "--select", "AL212"])
+            .status
+            .success()
+    );
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        "@IsTest class Example {}"
+    );
+    compare(root, &[], "misses=1");
+}
+
+#[test]
+fn binary_assets_do_not_disable_text_caching() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['Terms']\n[[regex]]\nname='Terms'\npattern='TODO'\nmessage='Check'\nfiles=['*.txt']",
+    )
+    .unwrap();
+    fs::write(root.join("bad.txt"), [255, 253]).unwrap();
+    fs::write(root.join("null.txt"), b"TODO\0").unwrap();
+    fs::write(root.join("real.txt"), "TODO").unwrap();
+    compare(root, &[], "misses=3");
+    let result = compare(root, &[], "hits=3, partial=0, misses=0");
+    assert!(result.contains("real.txt"));
+    assert!(!result.contains("null.txt"));
+}
+
+#[test]
+fn changed_implementation_updates_interface_map_keys() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(root.join("Key.cls"), "interface Key {}").unwrap();
+    fs::write(
+        root.join("UseIt.cls"),
+        "class UseIt { Map<Key,String> keys; }",
+    )
+    .unwrap();
+    let implementation = root.join("Base.cls");
+    let args = ["--select", "AL417"];
+    compare(root, &args, "misses=2");
+    fs::write(
+        &implementation,
+        "abstract class Base implements Key { public Integer hashCode(){return 1;} }",
+    )
+    .unwrap();
+    assert!(compare(root, &args, "partial=2, misses=1").contains("AL417"));
+    fs::remove_file(implementation).unwrap();
+    assert_eq!(compare(root, &args, "partial=2, misses=0").trim(), "[]");
+}
+
+#[test]
+fn unavailable_cache_and_unreadable_sources_preserve_results() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(root.join(".aplint_cache"), "existing file").unwrap();
+    fs::write(root.join("Example.cls"), "@istest class Example {}").unwrap();
+    let out = check(root, &["--cache"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("could not write")
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(".aplint_cache")).unwrap(),
+        "existing file"
+    );
+    fs::write(root.join("Invalid.cls"), [255]).unwrap();
+    let out = check(root, &["--cache"]);
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("cache bypassed"), "{stderr}");
+    assert!(stderr.contains("misses=2"), "{stderr}");
+    assert_eq!(out.stdout, check(root, &[]).stdout);
+}

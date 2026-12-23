@@ -26,11 +26,13 @@
 
 ## Configuration and CI
 
+- [ ] Publish a GitHub Action bundled with esbuild that downloads and verifies the native aplint binary for the runner and runs checks without a manual installation
 - [x] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
 - [x] Allow per-rule severity overrides
 - [x] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
 - [x] Baseline existing findings so CI can fail on new violations
-- [ ] Cache unchanged files and invalidate dependent classes and subflows when their inputs change
+- [x] Add opt-in [incremental CLI caching](ci.md#incremental-caching) for unchanged files and refresh cross-file findings when inputs change
+- [ ] Narrow cross-file invalidation to affected Apex classes and subflows
 
 ## Rule coverage
 
