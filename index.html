@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<nav class="top"><a class="home" href="https://mcarvin8.github.io/" title="Matt Carvin's projects">mcarvin8 /</a><a class="brand" href="./">aplint</a><a href="rules/">Rules</a><a href="benchmarks/">Benchmarks</a><a href="node/">Node</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
+<nav class="top"><a class="home" href="https://mcarvin8.github.io/" title="Matt Carvin's projects">mcarvin8 /</a><a class="brand" href="./">aplint</a><a href="rules/">Rules</a><a href="benchmarks/">Benchmarks</a><a href="node/">Node</a><a href="lsp/">LSP</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
 <main>
   <section class="hero">
     <h1>aplint</h1>
@@ -37,8 +37,8 @@
   <div class="features distributions">
     <section class="feature" id="vscode">
       <h2><img src="assets/aplint-vscode.png" width="36" height="36" alt="">VS Code</h2>
-      <p>See findings as you type and apply safe fixes on save. The extension bundles the language server
-        for open files. Use the CLI for project-wide Apex and Flow checks.</p>
+      <p>See findings as you type and apply safe fixes on save. Enable project analysis to follow Apex
+        references and Flow subflows while you edit.</p>
       <div class="actions">
         <a href="https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode">Install from Marketplace</a>
         <a href="https://github.com/mcarvin8/aplint-vscode">GitHub</a>
@@ -54,6 +54,32 @@
       </div>
     </section>
   </div>
+
+  <section id="lsp">
+    <h2>Language server</h2>
+    <p>Run <code>aplint server --project</code> to see how changing a caller affects another open file.
+      <a href="lsp/">Compare editor latency and memory</a> across four Salesforce projects.</p>
+    <div id="lsp-report" hidden>
+      <div class="tiles">
+        <div class="tile"><a href="lsp/">
+          <div class="label">Project startup</div>
+          <div class="value" id="lsp-start"></div>
+          <div class="note">Launch through initialization</div>
+        </a></div>
+        <div class="tile"><a href="lsp/">
+          <div class="label">Comment edit</div>
+          <div class="value" id="lsp-edit"></div>
+          <div class="note">Median-sized Apex class</div>
+        </a></div>
+        <div class="tile"><a href="lsp/">
+          <div class="label">Cross-file refresh</div>
+          <div class="value" id="lsp-refresh"></div>
+          <div class="note">Reference edit through dependent diagnostics</div>
+        </a></div>
+      </div>
+      <p id="lsp-note" class="meta"></p>
+    </div>
+  </section>
 
   <section id="node">
     <h2>Node.js CLI</h2>
@@ -252,6 +278,19 @@ async function nodeTiles() {
   document.getElementById("node-report").hidden = false;
 }
 nodeTiles().catch(() => console.warn("Node benchmark data unavailable"));
+
+async function lspTiles() {
+  const [tag] = await (await fetch("lsp/index.json", {cache: "no-cache"})).json();
+  const data = await (await fetch("lsp/" + tag + ".json", {cache: "no-cache"})).json();
+  const metrics = data.project_mode.metrics;
+  for (const [id, key] of [["start", "initialize"], ["edit", "p50"], ["refresh", "reference through dependent"]]) {
+    document.getElementById("lsp-" + id).textContent = metrics["NPSP " + key].p50_ms.toFixed(2) + " ms";
+  }
+  document.getElementById("lsp-note").textContent =
+    "NPSP in project mode on Linux, aplint " + tag + ". Median of " + data.samples + " samples per operation.";
+  document.getElementById("lsp-report").hidden = false;
+}
+lspTiles().catch(() => console.warn("LSP benchmark data unavailable"));
 </script>
 </body>
 </html>

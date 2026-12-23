@@ -27,7 +27,7 @@ release includes Regex rules and adds benchmark cards and trend points when meas
 ## Node CLI results
 
 The Import Node benchmarks workflow on main reads public salesforce-comparison.json
-release assets every six hours or on manual dispatch. It keeps one node/vX.Y.Z.json
+release assets daily or on manual dispatch. It keeps one node/vX.Y.Z.json
 per stable version and lists them newest first in node/index.json. The original
 node/results.json link remains a snapshot of 0.1.1. Investigation notes are specific
 to that version. A new benchmark case requires updating the importer schema on main.
@@ -47,3 +47,12 @@ the benchmarked release when supported. The collector checks the codes against t
 catalog and adds a `fixable` array to `results/rules.json`. The rules page uses it for the
 Fixable column and the `rules/#fixable` filter. A missing export preserves existing metadata
 only for the same release. Older catalogs without metadata omit the column and filter.
+
+## Language server results
+
+The LSP benchmarks workflow on main publishes stable Linux release measurements
+to lsp/vX.Y.Z.json and refreshes lsp/index.json in descending version order.
+The homepage uses NPSP project-mode medians from the latest report. The LSP tab
+also displays single-file latency, tail latency and RSS snapshots. The initial
+0.10.3 report comes from PR #77, which tested the same released Rust sources
+with the new comparison harness. Each report links to its originating run.
