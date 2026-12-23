@@ -234,6 +234,27 @@ impl Input<'_> {
     }
 }
 
+fn flow_dependencies(files: &[PathBuf], needs_flows: bool) -> Vec<PathBuf> {
+    files
+        .iter()
+        .filter(|p| needs_flows && p.to_str().is_some_and(crate::flow::is_flow_path))
+        .cloned()
+        .collect()
+}
+
+// Only rebuild the semantic indexes touched by misses.
+fn rebuild_targets<'a>(inputs: &[Input<'a>]) -> (bool, HashSet<&'a Path>) {
+    let apex = inputs
+        .iter()
+        .any(|i| !i.hit() && crate::is_apex_path(i.path));
+    let folders = inputs
+        .iter()
+        .filter(|i| !i.hit() && crate::flow::is_flow_path(i.shown))
+        .filter_map(|i| i.path.parent())
+        .collect();
+    (apex, folders)
+}
+
 impl Workspace {
     pub(crate) fn lint_cached(
         &self,
@@ -293,11 +314,7 @@ impl Workspace {
         // Keep the full dependency set, but skip reading unrelated text files
         // outside the requested manifest.
         let needs_flows = linter.needs_all_flows();
-        let flows: Vec<_> = files
-            .iter()
-            .filter(|p| needs_flows && p.to_str().is_some_and(crate::flow::is_flow_path))
-            .cloned()
-            .collect();
+        let flows = flow_dependencies(&files, needs_flows);
         let mut warnings = Vec::new();
         self.scope(&mut files, &mut warnings);
         let mut paths: BTreeSet<_> = files
@@ -335,18 +352,12 @@ impl Workspace {
             });
         }
         let mut parsed = HashMap::new();
+        let (needs_project, changed_folders) = rebuild_targets(&inputs);
         if let Some(index) = apex
-            && inputs
-                .iter()
-                .any(|i| !i.hit() && crate::is_apex_path(i.path))
+            && needs_project
         {
             parsed = prepare_apex(&mut linter, index, |p| Some(sources[p].text.clone()))?;
         }
-        let changed_folders: HashSet<_> = inputs
-            .iter()
-            .filter(|i| !i.hit() && crate::flow::is_flow_path(i.shown))
-            .filter_map(|i| i.path.parent())
-            .collect();
         if !changed_folders.is_empty() {
             linter.set_flows(
                 &flows
@@ -423,4 +434,51 @@ impl Workspace {
 
 fn cross_apex(code: &str) -> bool {
     matches!(code, "AL310" | "AL417")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_cross_flow_rules_need_flow_dependencies() {
+        let files = [PathBuf::from("A.cls"), PathBuf::from("B.flow-meta.xml")];
+        assert!(flow_dependencies(&files, false).is_empty());
+        assert_eq!(flow_dependencies(&files, true), files[1..]);
+    }
+
+    #[test]
+    fn cache_misses_rebuild_only_the_affected_indexes() {
+        let source = Source {
+            text: String::new(),
+            digest: String::new(),
+            binary: false,
+        };
+        let entry = Entry {
+            content: String::new(),
+            context: String::new(),
+            findings: vec![],
+        };
+        let input = |shown: &'static str, hit: bool| Input {
+            path: Path::new(shown),
+            shown,
+            source: &source,
+            context: "",
+            previous: hit.then_some(&entry),
+        };
+        let mixed = [
+            input("classes/A.cls", true),
+            input("stable/B.flow-meta.xml", true),
+            input("changed/C.flow-meta.xml", false),
+            input("other/D.txt", false),
+        ];
+        assert_eq!(
+            rebuild_targets(&mixed),
+            (false, HashSet::from([Path::new("changed")]))
+        );
+        assert_eq!(
+            rebuild_targets(&[input("classes/A.cls", false)]),
+            (true, HashSet::new())
+        );
+    }
 }
