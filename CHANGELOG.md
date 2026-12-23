@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.3](https://github.com/mcarvin8/aplint/compare/v0.10.2...v0.10.3) - 2026-12-23
+
+### ⛰️ Features
+
+
+- *(lsp)* Add opt-in project analysis for Apex and Flow ([#76](https://github.com/mcarvin8/aplint/pull/76)) - ([14ff93f](https://github.com/mcarvin8/aplint/commit/14ff93f1ad5c8593126962f1ef3799c778ebcbc3))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- *(bench)* Measure LSP latency and resident memory ([#74](https://github.com/mcarvin8/aplint/pull/74)) - ([4c81094](https://github.com/mcarvin8/aplint/commit/4c810949e4074b6932826db2bb14cdb4a880f198))
+
+
 ## [0.10.2](https://github.com/mcarvin8/aplint/compare/v0.10.1...v0.10.2) - 2026-12-22
 
 ### 🐛 Bug Fixes
