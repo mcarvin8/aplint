@@ -36,6 +36,8 @@
 
 ## Rule coverage
 
+See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation order.
+
 - [ ] Port the remaining Lightning Flow Scanner rules
 - [ ] Add Salesforce-specific JavaScript and TypeScript checks for Lightning Web Components
 - [ ] Add Salesforce-specific JavaScript checks for Aura components

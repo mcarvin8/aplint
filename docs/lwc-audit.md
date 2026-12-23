@@ -1,0 +1,204 @@
+# Lightning rule audit
+
+Start with **LWC JavaScript imports**. Four rules can share one module visitor and a small
+fixture bundle. Add lexical scope before checking globals, then tackle decorators and wire
+adapters. Aura can reuse scope resolution with a separate script entry point and policy.
+
+This is a proposal. None of these IDs are available in aplint yet.
+
+## Scope and evidence
+
+The four plugin exports contain **76 rules**. Salesforce Code Analyzer 5.17.0 listed **48**
+under these exact namespaces, all tagged Recommended. This excludes generic ESLint,
+TypeScript, accessibility, Jest and design system checks, plus HTML, CSS and Aura markup.
+The [ESLint engine](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/engine-eslint.html)
+catalog and standalone presets answer different questions.
+
+| Package snapshot | Exported | CA | License |
+| --- | ---: | ---: | --- |
+| [@lwc/eslint-plugin-lwc 3.5.0](https://www.npmjs.com/package/@lwc/eslint-plugin-lwc/v/3.5.0) | 31 | 17 | MIT |
+| [@lwc/eslint-plugin-lwc-platform 6.3.0](https://www.npmjs.com/package/@lwc/eslint-plugin-lwc-platform/v/6.3.0) | 33 | 30 | MIT |
+| [@salesforce/eslint-plugin-aura 3.0.0](https://www.npmjs.com/package/@salesforce/eslint-plugin-aura/v/3.0.0) | 8 | 0 | BSD-3-Clause |
+| [@salesforce/eslint-plugin-lightning 2.0.0](https://www.npmjs.com/package/@salesforce/eslint-plugin-lightning/v/2.0.0) | 4 | 1 | MIT |
+
+Use independent Rust checks and original fixtures. Retain required notices if importing
+licensed code or tables. Keep upstream tools in comparison CI only.
+
+### Reproduce the scope probe
+
+Use a clean workspace without ESLint overrides. Put this same function in four files under
+`force-app/main/default/` at `lwc/probe/probe.js`, `lwc/sample/sample.ts`,
+`aura/Probe/ProbeController.js` and `other/control.js`.
+
+```js
+function probe() { document.querySelector("div").innerHTML = process.env.TEST; $A.get("x"); }
+```
+
+```sh
+sf code-analyzer rules --rule-selector eslint:all --output-file rules.json
+sf code-analyzer run -w force-app -r eslint:Recommended -f findings.json
+```
+
+Each JS file triggered LW009, LW012, LP001 and LP028, even the Aura and control files.
+Without a TS project, the parser rejected the TS file. With
+`{"include":["**/*.ts"]}` in `force-app/tsconfig.json`, only
+`@typescript-eslint/no-unused-vars` fired there. This probes four patterns only.
+Filter by engine when counting findings. Local Java engine initialization errors were
+excluded from the ESLint results.
+
+Limit initial discovery to LWC bundle JS and keep test directories out by default.
+Applying LP001 to Aura would flag normal framework usage. Track path exclusions separately
+from rule mismatches. Compare TS against the standalone TS preset with a valid project
+before enabling it. Use the Aura plugin's recommended preset for Aura comparisons.
+
+## Inventory
+
+Join exported rule keys to `rules.json` by the full heading prefix and rule name.
+CA gives the numeric severity. Propose aplint error for 2 and warning for 3.
+A dash means absent in that column. Keep absent CA rules opt-in, including the four Aura
+recommended checks until Aura support ships.
+
+Preset summarizes explicit error settings in the JS
+[Salesforce LWC config 4.1.2](https://www.npmjs.com/package/@salesforce/eslint-config-lwc/v/4.1.2)
+and the platform and Aura plugins. R means recommended, E extended only, S server-side
+rendering, K Locker only. Off means explicitly disabled in recommended. Lightning has no
+bundled preset. LP033 is recommended upstream but absent from this CA inventory.
+
+Cost estimates assume a working parser. L uses local syntax, M needs bindings, context
+or policy tables, H needs multi-node analysis or substantial policy validation.
+**All 76 start diagnostic-only.** Only LW001 and LW002 declare upstream code fixes.
+Review symbol references and module compatibility before offering either edit.
+
+### `@lwc/lwc/`
+
+| ID | Rule | CA | Preset | Cost | Required evidence |
+| --- | --- | --- | --- | --- | --- |
+| LW001 | `consistent-component-name` | - | - | M | File stem and exported class references (review edit) |
+| LW002 | `newer-version-available` | 3 | R | H | Version map and import replacement (review edit) |
+| LW003 | `no-api-reassignments` | 3 | R | H | Public field bindings and writes |
+| LW004 | `no-async-await` | - | E | L | Async functions and await expressions |
+| LW005 | `no-async-operation` | 3 | R | M | Timer calls and global bindings |
+| LW006 | `no-attributes-during-construction` | 3 | R | H | Constructor context and attribute mutations |
+| LW007 | `no-deprecated` | 3 | R | M | Deprecated API list and references |
+| LW008 | `no-disallowed-lwc-imports` | 3 | R | M | Imported names and allowed exports |
+| LW009 | `no-document-query` | 3 | R | M | Document receiver and query methods |
+| LW010 | `no-dupe-class-members` | - | Off | M | Paired accessors and computed keys |
+| LW011 | `no-for-of` | - | E | L | For-of statements |
+| LW012 | `no-inner-html` | 2 | R | M | HTML sinks and assignment targets |
+| LW013 | `no-leading-uppercase-api-name` | 3 | R | M | Decorator aliases and member spelling |
+| LW014 | `no-leaky-event-listeners` | - | - | H | Listener identity and lifecycle cleanup |
+| LW015 | `no-rest-parameter` | - | E | L | Rest parameters in functions |
+| LW016 | `no-template-children` | 3 | R | M | Template receiver and child access |
+| LW017 | `no-unexpected-wire-adapter-usages` | 3 | R | H | Adapter binding and allowed call sites |
+| LW018 | `no-unknown-wire-adapters` | 3 | R | H | Adapter registry and wire references |
+| LW019 | `prefer-custom-event` | 3 | R | M | Event constructor binding |
+| LW020 | `ssr-no-disallowed-lwc-imports` | - | - | M | SSR import policy |
+| LW021 | `ssr-no-form-factor` | - | S | L | Form factor imports |
+| LW022 | `ssr-no-host-mutation-in-connected-callback` | - | S | H | Lifecycle and host writes |
+| LW023 | `ssr-no-node-env` | - | S | M | Environment references |
+| LW024 | `ssr-no-restricted-browser-globals` | - | S | M | Global references and allowlist |
+| LW025 | `ssr-no-static-imports-of-user-specific-scoped-modules` | - | S | L | Static scoped module paths |
+| LW026 | `ssr-no-unsupported-node-api` | - | S | M | Node module and API references |
+| LW027 | `ssr-no-unsupported-properties` | - | S | M | Unsupported property list |
+| LW028 | `valid-api` | 3 | R | H | Decorator arguments and member conflicts |
+| LW029 | `valid-graphql-wire-adapter-callback-parameters` | 3 | R | H | GraphQL adapter and callback destructuring |
+| LW030 | `valid-track` | 3 | R | M | Decorator targets and conflicts |
+| LW031 | `valid-wire` | 3 | R | H | Adapter expressions and reactive parameters |
+
+### `@lwc/lwc-platform/`
+
+| ID | Rule | CA | Preset | Cost | Required evidence |
+| --- | --- | --- | --- | --- | --- |
+| LP001 | `no-aura` | 3 | R | M | Global $A references |
+| LP002 | `no-aura-libs` | 3 | R | L | Aura library specifiers |
+| LP003 | `no-community-import` | 3 | R | L | Community module paths |
+| LP004 | `no-create-context-provider` | 3 | R | M | Named context provider imports |
+| LP005 | `no-deprecated-module-import` | 3 | R | M | Deprecated specifier map |
+| LP006 | `no-dynamic-import` | - | Off | L | Import expressions |
+| LP007 | `no-dynamic-import-identifier` | 3 | R | M | Nonliteral import operands |
+| LP008 | `no-dynamic-import-relative-path-string` | - | Off | L | Relative dynamic import strings |
+| LP009 | `no-inline-disable` | 3 | R | M | ESLint directive comments and options |
+| LP010 | `no-interop` | 3 | R | L | Aura module imports |
+| LP011 | `no-interop-create` | 3 | R | M | Aura export createComponent |
+| LP012 | `no-interop-dispatch` | 3 | R | M | Aura export dispatchGlobalEvent |
+| LP013 | `no-interop-execute` | 3 | R | M | Aura export executeGlobalController |
+| LP014 | `no-interop-execute-controller-with-client-def` | 3 | R | M | Aura export executeControllerWithClientSideActionDef |
+| LP015 | `no-interop-execute-privileged` | 3 | R | M | Aura export unstable_executeGlobalControllerPrivileged |
+| LP016 | `no-interop-execute-raw-response` | 3 | R | M | Aura export executeGlobalControllerRawResponse |
+| LP017 | `no-interop-execute-with-callback` | 3 | R | M | Aura export executeGlobalControllerWithCallback |
+| LP018 | `no-interop-get-event` | 3 | R | M | Aura export getEventDef |
+| LP019 | `no-interop-get-module` | 3 | R | M | Aura export getModule |
+| LP020 | `no-interop-is-external-definition` | 3 | R | M | Aura export isExternalDefinition |
+| LP021 | `no-interop-load-definitions` | 3 | R | M | Aura export unstable_loadComponentDefs |
+| LP022 | `no-interop-module-instrumentation` | 3 | R | L | Module aura-instrumentation |
+| LP023 | `no-interop-module-storage` | 3 | R | L | Module aura-storage |
+| LP024 | `no-interop-register` | 3 | R | M | Aura export registerModule |
+| LP025 | `no-interop-render` | 3 | R | M | Aura export renderComponent |
+| LP026 | `no-interop-sanitize` | 3 | R | M | Aura export sanitizeDOM |
+| LP027 | `no-lds-aura-controller-method` | 3 | R | M | LDS controller import and exported name |
+| LP028 | `no-process-env` | 3 | R | M | Global process references |
+| LP029 | `no-restricted-namespaces` | 3 | R | M | Namespace list on imports and re-exports |
+| LP030 | `no-site-import` | 3 | R | L | Site module paths |
+| LP031 | `no-wire-service` | 3 | R | L | Wire service module paths |
+| LP032 | `valid-dynamic-import-hint` | 3 | R | M | Import expression and attached comments |
+| LP033 | `valid-offline-wire` | - | R | H | Offline adapter policy and wire config |
+
+### `@salesforce/aura/`
+
+| ID | Rule | CA | Preset | Cost | Required evidence |
+| --- | --- | --- | --- | --- | --- |
+| AU001 | `aura-api` | - | R | H | Versioned Aura API member tree |
+| AU002 | `ecma-intrinsics` | - | K | H | Intrinsic allowlist and shadowing |
+| AU003 | `getevt-markup-prefix` | - | R | M | Event lookup and literal prefix |
+| AU004 | `no-deprecated-aura-error` | - | R | M | Global $A error calls |
+| AU005 | `no-deprecated-component-creation` | - | R | M | Deprecated creation call paths |
+| AU006 | `no-deprecated-event-creation` | - | - | M | Deprecated event factories |
+| AU007 | `secure-document` | - | K | H | Locker document allowlist |
+| AU008 | `secure-window` | - | K | H | Locker window allowlist |
+
+### `@salesforce/lightning/`
+
+| ID | Rule | CA | Preset | Cost | Required evidence |
+| --- | --- | --- | --- | --- | --- |
+| LT001 | `no-aura-localization-service` | - | - | M | Aura localization member paths |
+| LT002 | `no-moment` | - | - | M | Moment imports and references |
+| LT003 | `prefer-i18n-service` | - | - | M | Intl constructor bindings |
+| LT004 | `valid-apex-method-invocation` | 3 | - | M | Apex and continuation imports, arity and argument shape |
+
+## Implementation sequence
+
+1. **Parser spike.** Try [Oxc 0.75.0](https://docs.rs/crate/oxc_parser/0.75.0)
+   first. Its declared Rust floor matches aplint's 1.85. Verify the entire dependency
+   graph on 1.85. Parse a decorated JS class, a typed wire field, an Aura object
+   expression, malformed editor buffers and non-ASCII spans. Check alias resolution
+   with [Oxc semantics](https://docs.rs/oxc_semantic/0.75.0/oxc_semantic/).
+   Compare cold build time, stripped binary size and warm lint time before committing.
+   [SWC](https://docs.rs/swc_ecma_parser/latest/swc_ecma_parser/struct.EsSyntax.html)
+   offers explicit decorator options if Oxc rejects Salesforce syntax.
+   [Tree-sitter](https://github.com/tree-sitter/tree-sitter-typescript) fits the Apex
+   traversal model and error recovery but requires separate JS/TS grammars and binding
+   work. These are candidates pending measurement.
+2. **First PR.** Parse each module once. Dispatch import facts to LP002, LP003, LP030
+   and LP031. Test side-effect imports, aliases, similar module names, comments, strings
+   and dynamic imports separately. Verify exact matches with pinned ESLint fixtures.
+   Preserve the original module name, imported symbol, local binding and byte span.
+   Extend this visitor to LP010 through LP026. Check overlap on
+   `import { createComponent as make } from "aura"` before deciding on duplicate reports.
+3. **Integration gate.** Route JS through `Linter::lint` before Apex parsing. Preserve
+   regex checks, suppressions, severity overrides, baselines and SARIF. Test full upstream
+   aliases and prefixes against custom regex names, which may already use these IDs.
+   Resolve collisions before freezing IDs. Scope `LightningComponentBundle` by bundle in
+   manifests. Verify CLI, Node, cache invalidation and LSP UTF-16 ranges on unsaved edits.
+   Check that Apex-only scans incur no JS parsing.
+4. **Bindings and decorators.** Start with LW009, LW012, LP001 and LP028 using the
+   probe above plus shadowed locals. LT004 needs import resolution and argument shape,
+   including continuation imports. Test zero arguments, one object, primitives and
+   multiple arguments before considering Apex signature lookup. Capture effective ESLint
+   options for version maps, namespace restrictions and wire adapters before porting.
+5. **Parity and rollout.** Compare cold and repeated runs on a pinned
+   [LWC Recipes](https://github.com/trailheadapps/lwc-recipes) revision. Record file sets,
+   parser failures, per-rule counts and differences by path and span. Publish only
+   measured coverage. Then add Aura controller, helper and renderer scripts under
+   `AuraDefinitionBundle`. Start with AU003 through AU005 and keep Locker checks opt-in.
+
+[Back to roadmap](roadmap.md)
