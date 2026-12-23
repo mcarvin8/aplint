@@ -79,5 +79,8 @@ The JSON keeps the existing single-file `metrics` and `projects` at the top leve
 milliseconds and resident memory is in KiB.
 
 The [LSP workflow](../.github/workflows/lsp-benchmark.yml) runs on published releases,
-manual dispatch and PRs touching the harness or its workflow. It posts a summary
-and uploads `lsp-results.json`. Timings are informational while we collect baselines.
+manual dispatch and PRs touching the harness, its fixtures, the importer or the
+workflow. Each run validates the comparison, posts a summary and uploads
+`lsp-results.json`. Only stable releases publish to the
+[LSP benchmarks page](https://mcarvin8.github.io/aplint/lsp/). The import checks
+the release tag, corpus, metrics and memory samples before updating the site.
