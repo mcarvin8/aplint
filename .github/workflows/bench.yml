@@ -57,7 +57,7 @@ jobs:
           tool: cargo-codspeed
 
       - name: Build benchmarks
-        run: cargo codspeed build --bench lint
+        run: cargo codspeed build --bench lint --features bench-internals
 
       - name: Run benchmarks
         uses: CodSpeedHQ/action@v5

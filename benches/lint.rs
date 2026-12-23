@@ -205,8 +205,48 @@ fn bench_flow(c: &mut Criterion) {
     }
 }
 
+#[cfg(feature = "bench-internals")]
+fn bench_editor(c: &mut Criterion) {
+    use aplint::{Workspace, config::Config};
+    use lsp_server::{Message, Notification, Request};
+    use serde_json::json;
+    use std::path::Path;
+
+    let root = std::env::current_dir().unwrap();
+    let uri = lsp_types::Url::from_file_path(root.join("Generated.cls")).unwrap();
+    let mut send = aplint::benchmark_session(Workspace::new(Config::new(Path::new("."))).unwrap());
+    let text = generate_class(5).replace("@IsTest", "@istest");
+    let open = Message::Notification(Notification::new(
+        "textDocument/didOpen".into(),
+        json!({"textDocument":{"uri":uri,"languageId":"apex","version":1,"text":text}}),
+    ));
+    let fix = Message::Request(Request::new(
+        1.into(),
+        "textDocument/codeAction".into(),
+        json!({
+            "textDocument":{"uri":uri},
+            "range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},
+            "context":{"diagnostics":[],"only":["source.fixAll.aplint"]}
+        }),
+    ));
+    let Message::Notification(reply) = send(open.clone()) else {
+        panic!()
+    };
+    assert!(!reply.params["diagnostics"].as_array().unwrap().is_empty());
+    let Message::Response(reply) = send(fix.clone()) else {
+        panic!()
+    };
+    assert!(reply.result.unwrap()[0]["edit"].is_object());
+    c.bench_function("editor/open", |b| b.iter(|| send(open.clone())));
+    c.bench_function("editor/fix_all", |b| b.iter(|| send(fix.clone())));
+}
+
+#[cfg(not(feature = "bench-internals"))]
+fn bench_editor(_: &mut Criterion) {}
+
 criterion_group!(
     benches,
+    bench_editor,
     bench_parse,
     bench_lint,
     bench_categories,
