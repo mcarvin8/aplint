@@ -1099,6 +1099,42 @@ fn apex_index_includes_sibling_packages_without_reporting_them() {
     let workspace =
         Workspace::with_selectors(Config::new(&dir), &["AL310".into(), "AL417".into()], &[])
             .unwrap();
+    // A manifest limits reported files while callers outside it still resolve.
+    std::fs::write(
+        dir.join("package.xml"),
+        "<Package><types><members>Service</members><name>ApexClass</name></types></Package>",
+    )
+    .unwrap();
+    let check_manifest = |unused: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_aplint"))
+            .current_dir(&dir)
+            .args([
+                "check",
+                ".",
+                "--manifest",
+                "package.xml",
+                "--select",
+                "AL310,AL417",
+                "--format",
+                "json",
+            ])
+            .output()
+            .unwrap();
+        let findings: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(findings.len(), 2, "{findings:?}");
+        assert!(
+            findings
+                .iter()
+                .all(|d| d["path"].as_str().unwrap().ends_with("Service.cls"))
+        );
+        assert!(findings.iter().any(|d| d["code"] == "AL417"));
+        assert!(
+            findings
+                .iter()
+                .any(|d| d["code"] == "AL310" && d["message"].as_str().unwrap().contains(unused))
+        );
+    };
+    check_manifest("dead");
     let paths = [dir.join("src/Service.cls")];
     let result = workspace.lint(&paths).unwrap();
     assert_eq!(result.files_checked, 1);
@@ -1114,6 +1150,7 @@ fn apex_index_includes_sibling_packages_without_reporting_them() {
         "class Caller { void go(){ Service.dead(); } }",
     )
     .unwrap();
+    check_manifest("run");
     let updated = workspace.lint(&paths).unwrap();
     assert!(
         updated

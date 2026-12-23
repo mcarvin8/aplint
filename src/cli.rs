@@ -56,6 +56,9 @@ enum Command {
     /// Run the Language Server Protocol over stdin and stdout.
     #[command(alias = "lsp")]
     Server {
+        /// Index workspace Apex and Flow files for cross-file diagnostics.
+        #[arg(long)]
+        project: bool,
         #[command(flatten)]
         selection: Selection,
     },
@@ -153,7 +156,13 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
         }
     };
     match cli.command {
-        Command::Server { selection } => crate::lsp::run(|root| selection.workspace_at(root)),
+        Command::Server { selection, project } => crate::lsp::run(|root| {
+            let mut workspace = selection.workspace_at(root)?;
+            if project {
+                workspace.index_editor(root)?;
+            }
+            Ok(workspace)
+        }),
         Command::Migrate { input, output } => {
             crate::migrate::run(&input, output.as_deref())?;
             Ok(0)

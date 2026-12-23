@@ -13,7 +13,7 @@ struct ArgTypes {
     pending: Vec<(usize, String, String, Option<usize>)>,
 }
 
-#[derive(Eq, PartialEq, Hash)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 struct Member {
     owner: String,
     arity: Option<usize>,
@@ -35,6 +35,7 @@ fn unique_return<'a>(
     types.all(|ty| ty == first).then_some(first)
 }
 
+#[derive(Clone, PartialEq)]
 struct Chain {
     test: bool,
     receiver: Option<String>,
@@ -46,7 +47,7 @@ struct Chain {
     args: ArgTypes,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct Project {
     pub standalone: bool,
     pub calls: Calls,

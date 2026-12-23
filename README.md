@@ -53,7 +53,7 @@ Install [aplint - Salesforce Linter](https://marketplace.visualstudio.com/items?
 code --install-extension mcarvin8.aplint-vscode
 ```
 
-Open an Apex class, trigger or Flow metadata file in a trusted workspace for live diagnostics and quick fixes. The [extension](https://github.com/mcarvin8/aplint-vscode) bundles its own server. Run `aplint check .` separately for project-wide Apex and Flow analysis.
+Open an Apex class, trigger or Flow metadata file in a trusted workspace for live diagnostics and quick fixes. The [extension](https://github.com/mcarvin8/aplint-vscode) bundles its own server. For a full project report, run `aplint check .`.
 
 ## Usage
 
@@ -75,7 +75,7 @@ Use `--select` and `--ignore` with a category, rule name, code, code prefix or F
 
 ### Editor integration
 
-Run `aplint server` from an LSP client for live diagnostics, quick fixes and fix all on unsaved files. See [language server setup](https://github.com/mcarvin8/aplint/blob/main/docs/lsp.md) for client settings and analysis scope.
+Run `aplint server` from an LSP client for live diagnostics, quick fixes and fix all on unsaved files. Use `aplint server --project` to include cross-file Apex references and Flow subflows. See [language server setup](https://github.com/mcarvin8/aplint/blob/main/docs/lsp.md) for client settings and analysis scope.
 
 ### Preview safe fixes
 
@@ -195,7 +195,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 
 ## Roadmap
 
-Upcoming work includes broader autofix coverage, cross-file editor analysis and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
+Upcoming work includes broader autofix coverage and additional Salesforce checks. See the [roadmap](https://github.com/mcarvin8/aplint/blob/main/docs/roadmap.md) for completed milestones and planned work.
 
 ## Contributing
 

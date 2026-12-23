@@ -41,12 +41,35 @@ to change it to `@IsTest`. Save the buffer when you are ready.
 
 ## Analysis scope
 
-This version checks local file URIs one document at a time. It uses configured rule
-selection, severity, exclusions, per-file ignores and suppressions. Clients select
-which files to open. The server does not walk directories or apply directory-scan
-ignore files, baselines or manifests.
+By default, `aplint server` checks each open file independently. To include
+other files in a trusted workspace, set your client's server arguments to
+`["server", "--project"]` and restart it. Use the Salesforce project root as
+the workspace folder.
 
-Run `aplint check .` for project-wide checks that need the Apex index or Flow subflow
-graph. The server does not build these indexes or provide completion or navigation.
+```sh
+aplint server --project
+```
+
+Project mode reads files during initialization for the selected rules. Larger
+projects take longer to start and require more memory.
+
+- **Apex** uses the root `sfdx-project.json` package directories, object metadata,
+  Visualforce controllers and `plugins.dependencies` namespaces for UnusedMethod
+  (AL310) and AvoidInterfaceAsMapKey (AL417). Without valid package directories,
+  the server reads classes and triggers under the workspace root.
+- **Flow** uses the workspace subflow graph for AL701 and AL708 through AL710.
+- **Unsaved edits** replace the corresponding disk content. When references change,
+  the server rechecks open documents of the same language and publishes changed
+  diagnostics at each buffer's current version. Closing a file restores the saved
+  content or drops the unsaved file. Fix previews use a temporary index.
+- **External changes** to closed Apex and Flow files are picked up when a client
+  sends `workspace/didChangeWatchedFiles`. Otherwise restart to refresh the disk
+  snapshot. Restart after changing package settings, metadata or controllers.
+
+The initial scan respects directory ignore files and configured exclusions.
+Explicitly opened files use the configured rule selection, severity, exclusions,
+per-file ignores and suppressions. Files outside the indexed scope still get local
+checks. Only open files receive diagnostics. Run `aplint check .` for a full report,
+baselines or manifest filtering. The server does not provide completion or navigation.
 
 [Back to the documentation index](../README.md#documentation)
