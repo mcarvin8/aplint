@@ -4,6 +4,35 @@ The exit code is `1` when any issue is found (`--exit-zero` turns that off), so 
 
 Use a baseline to filter existing findings, a deployment manifest to limit the files reported, or both. Generate the baseline with a full scan before adding a manifest filter.
 
+## Incremental caching
+
+Run the same command twice to see how many results aplint can reuse.
+
+```sh
+aplint check . --cache --stats
+```
+
+Caching is opt-in. Each run still discovers files and hashes their contents. A matching
+file and project context skips parsing and linting. The CLI writes hit counts to stderr
+with `--stats`, leaving JSON and SARIF output unchanged.
+
+- **Hits** reuse all findings, including clean results.
+- **Partial hits** reuse local findings in unchanged Apex files when the project index
+  changes. The CLI rebuilds the index and rechecks the selected
+  cross-file rules, UnusedMethod and AvoidInterfaceAsMapKey.
+- **Misses** run all selected checks for the file. When subflow analysis is enabled,
+  changing, adding or removing a Flow invalidates its folder.
+
+The engine version, configuration contents, working directory, config root and selected
+rules must match. A manifest filters the report after dependency discovery. The current
+baseline applies to cached findings on every run. Fixes, diff previews and baseline
+generation always scan fresh.
+
+The CLI stores a disposable snapshot in `.aplint_cache/` under the working directory.
+It includes paths and diagnostic messages, which can contain project details. Keep it
+out of source control and reuse it only from trusted jobs. A missing or corrupt cache
+is rebuilt. Delete the directory to clear it or omit `--cache` to bypass it.
+
 ## Fail CI only on new findings
 
 Capture existing findings once from a full scan. Commit the resulting `aplint-baseline.json` alongside your config.

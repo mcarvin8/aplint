@@ -67,11 +67,13 @@ aplint check . --select security,AL401
 aplint check . --select flow,regex
 aplint check . --ignore AvoidDebugStatements
 aplint check . --format json
-aplint check . --stats
+aplint check . --cache --stats
 aplint rules
 ```
 
 Use `--select` and `--ignore` with a category, rule name, code, code prefix or Flow alias. Directory scans respect `.gitignore`. See [rule selectors](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md) for examples.
+
+Use [incremental caching](https://github.com/mcarvin8/aplint/blob/main/docs/ci.md#incremental-caching) for repeated checks. Add `--cache` to reuse unchanged findings and `--stats` to see hit counts.
 
 ### Editor integration
 

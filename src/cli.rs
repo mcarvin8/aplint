@@ -70,6 +70,9 @@ enum Command {
         selection: Selection,
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
+        /// Reuse unchanged findings in .aplint_cache under the working directory.
+        #[arg(long)]
+        cache: bool,
         /// Print timing statistics to stderr
         #[arg(long)]
         stats: bool,
@@ -180,6 +183,7 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             selection,
             format,
             stats,
+            cache,
             exit_zero,
             manifest,
             baseline,
@@ -211,10 +215,15 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
                     writeln!(io::stderr(), "Fixed {} file(s).", plans.len())?;
                 }
             }
+            let mut cache_stats = None;
             let result = if let Some(report) = unchanged {
                 report
             } else if let Some(path) = &generate_baseline {
                 workspace.generate_baseline(&paths, path)?
+            } else if cache && !fix {
+                let (report, counts) = workspace.lint_cached(&paths, baseline.as_deref())?;
+                cache_stats = Some(counts);
+                report
             } else if let Some(path) = &baseline {
                 workspace.lint_with_baseline(&paths, path)?
             } else {
@@ -240,6 +249,15 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
                 )?;
             }
             if stats {
+                if let Some(counts) = cache_stats {
+                    writeln!(
+                        io::stderr(),
+                        "Cache: hits={}, partial={}, misses={}",
+                        counts.hits,
+                        counts.partial,
+                        counts.misses
+                    )?;
+                }
                 writeln!(
                     io::stderr(),
                     "Checked {} files with {} rules in {:.1?}",

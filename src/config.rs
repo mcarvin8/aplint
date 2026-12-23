@@ -112,6 +112,7 @@ struct Raw {
 /// Settings from an `aplint.toml`, or the defaults when there is none.
 #[derive(Debug, Clone)]
 pub struct Config {
+    pub(crate) source_hash: [u8; 32],
     /// The config file, if one was loaded.
     pub path: Option<PathBuf>,
     /// The directory patterns are relative to.
@@ -131,6 +132,7 @@ impl Config {
     /// The defaults: every rule, no excludes, PMD's rule options.
     pub fn new(root: &Path) -> Self {
         Config {
+            source_hash: [0; 32],
             path: None,
             root: absolute(root),
             select: vec![],
@@ -225,7 +227,9 @@ impl Config {
                 codes(selectors).with_context(|| format!("per-file-ignores \"{pattern}\""))?;
             per_file_ignores.push((Patterns::new(std::slice::from_ref(pattern))?, codes));
         }
+        use sha2::Digest;
         Ok(Config {
+            source_hash: sha2::Sha256::digest(src).into(),
             path: None,
             root: absolute(root),
             select: raw.select,
