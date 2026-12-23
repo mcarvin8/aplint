@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.4](https://github.com/mcarvin8/aplint/compare/v0.10.3...v0.10.4) - 2026-12-23
+
+### ⛰️ Features
+
+
+- *(cli)* Cache unchanged findings across repeated checks ([#79](https://github.com/mcarvin8/aplint/pull/79)) - ([6a7f354](https://github.com/mcarvin8/aplint/commit/6a7f354f6ddd32b2e1ec405456b2c4eb377e8fac))
+
+### 📚 Documentation
+
+
+- Audit LWC and Aura rules for native analysis ([#80](https://github.com/mcarvin8/aplint/pull/80)) - ([c982db3](https://github.com/mcarvin8/aplint/commit/c982db337764244fe9ecb7ec48d81ee9ebc0bc6e))
+
+
 ## [0.10.3](https://github.com/mcarvin8/aplint/compare/v0.10.2...v0.10.3) - 2026-12-23
 
 ### ⛰️ Features
