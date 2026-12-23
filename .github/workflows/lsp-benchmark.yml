@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - scripts/benchmark-lsp.py
+      - scripts/import_lsp.py
       - tests/fixtures/rules/AL701*.flow-meta.xml
       - .github/workflows/lsp-benchmark.yml
 
@@ -37,8 +38,47 @@ jobs:
         run: |
           python3 scripts/benchmark-lsp.py target/release/aplint \
             --corpus "$RUNNER_TEMP/lsp-corpus" >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate the Pages report without publishing
+        run: |
+          python3 scripts/import_lsp.py lsp-results.json "$RUNNER_TEMP/preview" \
+            "v$(jq -r .version lsp-results.json)" "$GITHUB_RUN_ID"
       - uses: actions/upload-artifact@v7
         with:
           name: lsp-benchmarks
           path: lsp-results.json
           if-no-files-found: error
+
+  publish:
+    name: Publish LSP benchmarks
+    needs: benchmark
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    concurrency: benchmarks-page
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: lsp-benchmarks
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: site
+      - name: Import matching release and rebuild Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 scripts/import_lsp.py lsp-results.json site/lsp "$TAG" "$GITHUB_RUN_ID"
+          cd site
+          git add lsp/index.json "lsp/$TAG.json"
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: publish LSP benchmarks for $TAG"
+          git push origin HEAD:gh-pages
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
