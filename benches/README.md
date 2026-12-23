@@ -58,8 +58,8 @@ client JSON processing and pipe transport. It excludes editor UI and extension s
   sizes, revisions and initial finding counts. Use a dedicated corpus directory.
 - **Linux resident memory** samples server VmRSS after initialization and
   after opening up to 100 classes spread across the size distribution in
-  a new session per project. These are snapshots. The server currently lints
-  individual documents without building a project index.
+  a new session per project. These are snapshots. These measurements use
+  the default single-file mode without `--project`.
 
 The [LSP workflow](../.github/workflows/lsp-benchmark.yml) runs on published releases,
 manual dispatch and PRs touching the harness or its workflow. It posts a summary

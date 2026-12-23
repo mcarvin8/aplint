@@ -21,8 +21,24 @@ fn open(uri: &Url, text: &str) -> Value {
     )
 }
 fn exchange(root: &Path, messages: Vec<Value>, status: i32) -> Vec<Value> {
+    run_server(root, messages, status, &[])
+}
+
+fn project(root: &Path, mut events: Vec<Value>) -> Vec<Value> {
+    let uri = Url::from_directory_path(root).unwrap();
+    events.insert(0, request(0, "initialize", json!({"rootUri":uri})));
+    events.push(request(99, "shutdown", Value::Null));
+    events.push(notify("exit", Value::Null));
+    let mut replies = run_server(root, events, 0, &["--project"]);
+    assert_eq!(replies.remove(0)["result"]["serverInfo"]["name"], "aplint");
+    assert_eq!(replies.pop().unwrap()["id"], 99);
+    replies
+}
+
+fn run_server(root: &Path, messages: Vec<Value>, status: i32, args: &[&str]) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_aplint"))
         .arg("server")
+        .args(args)
         .current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -285,4 +301,190 @@ fn match_only_current_aplint_findings() {
         assert_eq!(response["result"], json!([]));
     }
     assert_eq!(out[5]["result"][0]["kind"], "quickfix");
+}
+
+fn changed(uri: &Url, version: i32, text: &str) -> Value {
+    notify(
+        "textDocument/didChange",
+        json!({
+            "textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]
+        }),
+    )
+}
+
+fn close(uri: &Url) -> Value {
+    notify("textDocument/didClose", json!({"textDocument":{"uri":uri}}))
+}
+
+fn expect_codes(reply: &Value, uri: &Url, version: i32, expected: &[&str]) {
+    let params = &reply["params"];
+    assert_eq!(params["uri"], json!(uri), "{reply}");
+    assert_eq!(params["version"], version);
+    let codes: Vec<_> = params["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, expected, "{reply}");
+}
+
+#[test]
+fn project_callers_use_open_text_and_restore_disk_on_close() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("aplint.toml"), "select=['AL310']").unwrap();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"lib"},{"path":"app"}]}"#,
+    )
+    .unwrap();
+    fs::create_dir(root.join("lib")).unwrap();
+    fs::create_dir(root.join("app")).unwrap();
+    let service = Url::from_file_path(root.join("lib/Service.cls")).unwrap();
+    let caller = Url::from_file_path(root.join("app/Caller.cls")).unwrap();
+    let source = "class Service {\n public static void run() {}\n public static void stale() {}\n}";
+    let one = "class Caller { void useIt() { Service.run(); } }";
+    let both = "class Caller { void useIt() { Service.run(); Service.stale(); } }";
+    fs::write(root.join("app/Caller.cls"), one).unwrap();
+    fs::write(root.join("Outside.cls"), both).unwrap();
+    let out = project(
+        root,
+        vec![
+            open(&service, source),
+            open(&caller, one),
+            changed(&caller, 2, both),
+            changed(&caller, 1, one),
+            close(&caller),
+        ],
+    );
+    assert_eq!(out.len(), 6, "{out:?}");
+    expect_codes(&out[0], &service, 1, &["AL310"]);
+    assert_eq!(
+        out[0]["params"]["diagnostics"][0]["range"]["start"]["line"],
+        2
+    );
+    expect_codes(&out[1], &caller, 1, &[]);
+    expect_codes(&out[2], &caller, 2, &[]);
+    expect_codes(&out[3], &service, 1, &[]);
+    assert_eq!(out[4]["params"]["diagnostics"], json!([]));
+    expect_codes(&out[5], &service, 1, &["AL310"]);
+}
+
+#[test]
+fn project_interface_implementation_can_be_unsaved() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("aplint.toml"), "select=['AL417']").unwrap();
+    fs::write(root.join("Key.cls"), "public interface Key {}").unwrap();
+    let client = Url::from_file_path(root.join("Client.cls")).unwrap();
+    let base = Url::from_file_path(root.join("Base.cls")).unwrap();
+    let out = project(
+        root,
+        vec![
+            open(&client, "class Client { Map<Key,String> values; }"),
+            open(
+                &base,
+                "abstract class Base implements Key { public Integer hashCode(){return 1;} }",
+            ),
+            close(&base),
+        ],
+    );
+    assert_eq!(out.len(), 5, "{out:?}");
+    expect_codes(&out[0], &client, 1, &[]);
+    expect_codes(&out[2], &client, 1, &["AL417"]);
+    expect_codes(&out[4], &client, 1, &[]);
+}
+
+#[test]
+fn project_subflow_cycle_changes_in_both_open_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("aplint.toml"), "select=['AL701']").unwrap();
+    let caller = Url::from_file_path(root.join("AL701.flow-meta.xml")).unwrap();
+    let callee = Url::from_file_path(root.join("AL701_callee.flow-meta.xml")).unwrap();
+    let a = include_str!("fixtures/rules/AL701.flow-meta.xml");
+    let b = include_str!("fixtures/rules/AL701_callee.flow-meta.xml");
+    fs::write(callee.to_file_path().unwrap(), b).unwrap();
+    let out = project(
+        root,
+        vec![
+            open(&caller, a),
+            open(&callee, b),
+            changed(&callee, 2, "<Flow/>"),
+            close(&callee),
+        ],
+    );
+    assert_eq!(out.len(), 6, "{out:?}");
+    expect_codes(&out[0], &caller, 1, &["AL701"]);
+    expect_codes(&out[1], &callee, 1, &["AL701"]);
+    expect_codes(&out[2], &callee, 2, &[]);
+    expect_codes(&out[3], &caller, 1, &[]);
+    expect_codes(&out[5], &caller, 1, &["AL701"]);
+}
+
+#[test]
+fn project_exclusions_and_root_boundaries_apply_to_unsaved_callers() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir(&root).unwrap();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['AL310']\nexclude=['ignored']",
+    )
+    .unwrap();
+    let service = Url::from_file_path(root.join("Service.cls")).unwrap();
+    let excluded = Url::from_file_path(root.join("ignored/Caller.cls")).unwrap();
+    let outside = Url::from_file_path(dir.path().join("Caller.cls")).unwrap();
+    let caller = "class Caller { void go(){ Service.run(); } }";
+    let out = project(
+        &root,
+        vec![
+            open(&excluded, caller),
+            open(&outside, caller),
+            open(
+                &service,
+                "class Service { public static void run(){} public static void stale(){} }",
+            ),
+        ],
+    );
+    assert_eq!(out.len(), 3);
+    expect_codes(&out[0], &excluded, 1, &[]);
+    expect_codes(&out[2], &service, 1, &[]);
+}
+
+#[test]
+fn project_fix_preview_preserves_cross_file_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("aplint.toml"), "select=['AL417','AL901']").unwrap();
+    fs::write(root.join("Key.cls"), "interface Key {}").unwrap();
+    fs::write(
+        root.join("Base.cls"),
+        "abstract class Base implements Key { public Integer hashCode(){return 1;} }",
+    )
+    .unwrap();
+    let client = Url::from_file_path(root.join("Client.cls")).unwrap();
+    let text = "class Client { Map<Key,String> values; }  \n";
+    let out = project(
+        root,
+        vec![
+            open(&client, text),
+            request(
+                1,
+                "textDocument/codeAction",
+                json!({
+                    "textDocument":{"uri":client},"range":range(0,0),
+                    "context":{"diagnostics":[],"only":["source.fixAll.aplint"]}
+                }),
+            ),
+            changed(&client, 2, text),
+        ],
+    );
+    expect_codes(&out[0], &client, 1, &["AL417", "AL901"]);
+    assert_eq!(
+        out[1]["result"][0]["edit"]["changes"][client.as_str()][0]["newText"],
+        text.replace("  \n", "\n")
+    );
+    expect_codes(&out[2], &client, 2, &["AL417", "AL901"]);
 }

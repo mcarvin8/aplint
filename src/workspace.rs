@@ -1,11 +1,13 @@
 //! Filesystem linting shared by the CLI and library callers.
 
+mod editor;
 use crate::baseline::Baseline;
 use crate::fix::FileFix;
 use crate::{
     ApexFile, Linter, config::Config, diagnostic::Diagnostic, manifest::Manifest, rules::Rule,
 };
 use anyhow::Result;
+use editor::EditorIndex;
 use rayon::prelude::*;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
@@ -30,6 +32,7 @@ pub struct Workspace {
     config: Config,
     rules: Vec<&'static dyn Rule>,
     manifest: Option<Manifest>,
+    editor: Option<Box<EditorIndex>>,
 }
 
 /// Findings and nonfatal warnings from a workspace scan.
@@ -61,6 +64,7 @@ impl Workspace {
             config,
             rules,
             manifest: None,
+            editor: None,
         })
     }
 
@@ -89,12 +93,17 @@ impl Workspace {
     }
 
     /// Check the current editor buffer without consulting the on-disk source.
-    pub(crate) fn lint_buffer(&self, path: &Path, text: &str) -> Vec<Diagnostic> {
+    pub(crate) fn lint_buffer(
+        &self,
+        linter: &Linter<'_>,
+        path: &Path,
+        text: &str,
+    ) -> Vec<Diagnostic> {
         if path.ancestors().any(|p| self.config.is_excluded(p)) {
             return Vec::new();
         }
         let ignored = self.config.ignored_codes(path);
-        let mut diagnostics = self.linter().lint(&path.to_string_lossy(), text);
+        let mut diagnostics = linter.lint(&path.to_string_lossy(), text);
         diagnostics.retain(|d| !ignored.contains(&d.code));
         diagnostics
     }
@@ -113,7 +122,8 @@ impl Workspace {
             selected,
             self.config.options.no_mixed_indentation,
         )?;
-        let after = self.lint_buffer(path, plan.updated());
+        let linter = self.editor_linter(path, Some(plan.updated()));
+        let after = self.lint_buffer(&linter, path, plan.updated());
         plan.improves(before, &after).then_some(plan)
     }
 
@@ -246,13 +256,32 @@ fn prepare_apex(
     files: &[PathBuf],
     config: &Config,
 ) -> Result<HashMap<PathBuf, ApexFile>> {
-    let mut controllers = Vec::new();
     let ApexSources {
         mut sources,
         objects,
         dependencies,
-        configured,
+        package_paths,
     } = apex_sources(files, config)?;
+    let controllers = controllers(linter, &sources)?;
+    sources.retain(|p| !is_visualforce(p));
+    let parsed: HashMap<_, _> = sources
+        .into_par_iter()
+        .filter_map(|p| {
+            let file = ApexFile::new(std::fs::read_to_string(&p).ok()?)?;
+            Some((p, file))
+        })
+        .collect();
+    linter.set_parsed_apex(parsed.par_iter().map(|(_, file)| file));
+    linter.set_visualforce_controllers(&controllers);
+    if !package_paths.is_empty() {
+        linter.set_apex_schema(&objects, &dependencies);
+    }
+
+    Ok(parsed)
+}
+
+fn controllers(linter: &Linter<'_>, sources: &BTreeSet<PathBuf>) -> Result<Vec<String>> {
+    let mut controllers = Vec::new();
     if linter.rules().iter().any(|r| r.meta().code == "AL310") {
         let attributes =
             regex::Regex::new(r#"(?i)\b(?:controller|extensions)\s*=\s*["']([^"']+)["']"#)?;
@@ -264,21 +293,7 @@ fn prepare_apex(
             }
         }
     }
-    sources.retain(|p| !is_visualforce(p));
-    let parsed: HashMap<_, _> = sources
-        .into_par_iter()
-        .filter_map(|p| {
-            let file = ApexFile::new(std::fs::read_to_string(&p).ok()?)?;
-            Some((p, file))
-        })
-        .collect();
-    linter.set_parsed_apex(parsed.par_iter().map(|(_, file)| file));
-    linter.set_visualforce_controllers(&controllers);
-    if configured {
-        linter.set_apex_schema(&objects, &dependencies);
-    }
-
-    Ok(parsed)
+    Ok(controllers)
 }
 
 fn prepare_flows(linter: &mut Linter<'_>, files: &[PathBuf]) {
@@ -396,7 +411,7 @@ struct ApexSources {
     sources: BTreeSet<PathBuf>,
     objects: HashSet<String>,
     dependencies: HashSet<String>,
-    configured: bool,
+    package_paths: Vec<PathBuf>,
 }
 
 fn object_name(p: &Path) -> Option<&str> {
@@ -407,10 +422,7 @@ fn object_name(p: &Path) -> Option<&str> {
 
 // Keep diagnostic paths separate from the Salesforce package index.
 fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
-    let mut configured = false;
-    let mut objects = HashSet::new();
-    let mut dependencies = HashSet::new();
-    let mut apex: BTreeSet<_> = files
+    let apex: BTreeSet<_> = files
         .iter()
         .filter(|p| crate::is_apex_path(p))
         .filter_map(|p| std::path::absolute(p).ok())
@@ -424,6 +436,17 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
                 .map(Path::to_owned)
         })
         .collect();
+    packages(apex, roots, config)
+}
+
+fn packages(
+    mut apex: BTreeSet<PathBuf>,
+    roots: BTreeSet<PathBuf>,
+    config: &Config,
+) -> Result<ApexSources> {
+    let mut objects = HashSet::new();
+    let mut dependencies = HashSet::new();
+    let mut package_paths = Vec::new();
     for root in roots {
         let json: serde_json::Value =
             serde_json::from_slice(&std::fs::read(root.join("sfdx-project.json"))?)?;
@@ -452,7 +475,7 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
         if paths.is_empty() {
             continue;
         }
-        configured = true;
+        package_paths.extend(paths.iter().cloned());
         apex.retain(|p| {
             !p.starts_with(&root) || paths.iter().any(|package| p.starts_with(package))
         });
@@ -478,7 +501,7 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
         sources: apex,
         objects,
         dependencies,
-        configured,
+        package_paths,
     })
 }
 

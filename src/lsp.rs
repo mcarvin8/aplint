@@ -21,22 +21,23 @@ pub(crate) fn run(load: impl Fn(&Path) -> Result<Workspace>) -> Result<u8> {
     let mut output = io::stdout().lock();
     let mut server = Server::default();
     while let Some(message) = Message::read(&mut input)? {
-        let reply = match message {
-            Message::Request(req) => Message::Response(server.request(req, &load)),
+        let replies = match message {
+            Message::Request(req) => vec![Message::Response(server.request(req, &load))],
             Message::Notification(note) if note.method == "exit" => {
                 return Ok(u8::from(!server.shutdown));
             }
             Message::Notification(note) if !server.shutdown => match server.notify(note) {
-                Ok(Some(reply)) => Message::Notification(reply),
-                Ok(None) => continue,
-                Err(err) => Message::Notification(Notification::new(
+                Ok(notes) => notes.into_iter().map(Message::Notification).collect(),
+                Err(err) => vec![Message::Notification(Notification::new(
                     "window/logMessage".into(),
                     json!({"type":2,"message":err.to_string()}),
-                )),
+                ))],
             },
             _ => continue,
         };
-        reply.write(&mut output)?;
+        for reply in replies {
+            reply.write(&mut output)?;
+        }
         io::Write::flush(&mut output)?;
     }
     Ok(u8::from(!server.shutdown))
@@ -47,7 +48,9 @@ pub(crate) fn run(load: impl Fn(&Path) -> Result<Workspace>) -> Result<u8> {
 pub fn benchmark_session() -> impl FnMut(Message) -> Message {
     let mut server = Server::default();
     move |message| match message {
-        Message::Notification(note) => Message::Notification(server.notify(note).unwrap().unwrap()),
+        Message::Notification(note) => {
+            Message::Notification(server.notify(note).unwrap().pop().unwrap())
+        }
         Message::Request(req) => Message::Response(
             server.request(req, |root| Workspace::new(crate::config::Config::new(root))),
         ),
@@ -121,9 +124,9 @@ impl Server {
         }
     }
 
-    fn notify(&mut self, note: Notification) -> Result<Option<Notification>> {
-        let Some(workspace) = &self.workspace else {
-            return Ok(None);
+    fn notify(&mut self, note: Notification) -> Result<Vec<Notification>> {
+        let Some(workspace) = &mut self.workspace else {
+            return Ok(Vec::new());
         };
         let (uri, version, text) = match note.method.as_str() {
             "textDocument/didOpen" => {
@@ -135,13 +138,13 @@ impl Server {
                 let change: DidChangeTextDocumentParams = serde_json::from_value(note.params)?;
                 let item = change.text_document;
                 let Some(doc) = self.documents.get(&item.uri) else {
-                    return Ok(None);
+                    return Ok(Vec::new());
                 };
                 if item.version <= doc.version {
-                    return Ok(None);
+                    return Ok(Vec::new());
                 }
                 let Some(last) = change.content_changes.into_iter().last() else {
-                    return Ok(None);
+                    return Ok(Vec::new());
                 };
                 anyhow::ensure!(
                     last.range.is_none(),
@@ -149,32 +152,115 @@ impl Server {
                 );
                 (item.uri, item.version, last.text)
             }
+            "workspace/didChangeWatchedFiles" => {
+                let event: lsp_types::DidChangeWatchedFilesParams =
+                    serde_json::from_value(note.params)?;
+                let mut affected = HashMap::new();
+                for change in event.changes {
+                    let Ok(path) = change.uri.to_file_path() else {
+                        continue;
+                    };
+                    if self.documents.values().any(|doc| doc.path == path) {
+                        continue;
+                    }
+                    if workspace.update_index(&path, None) {
+                        affected.insert(crate::is_apex_path(&path), path);
+                    }
+                }
+                let mut replies = Vec::new();
+                for path in affected.values() {
+                    refresh(
+                        workspace,
+                        &mut self.documents,
+                        path,
+                        None,
+                        true,
+                        &mut replies,
+                    );
+                }
+                return Ok(replies);
+            }
             "textDocument/didClose" => {
                 let item = serde_json::from_value::<DidCloseTextDocumentParams>(note.params)?
                     .text_document;
-                self.documents.remove(&item.uri);
-                return Ok(Some(publish(json!({"uri":item.uri,"diagnostics":[]}))));
+                let mut replies = vec![publish(json!({"uri":item.uri,"diagnostics":[]}))];
+                if let Some(doc) = self.documents.remove(&item.uri) {
+                    if !workspace.update_index(&doc.path, None) {
+                        return Ok(replies);
+                    }
+                    refresh(
+                        workspace,
+                        &mut self.documents,
+                        &doc.path,
+                        None,
+                        true,
+                        &mut replies,
+                    );
+                }
+                return Ok(replies);
             }
-            _ => return Ok(None),
+            _ => return Ok(Vec::new()),
         };
         let Ok(path) = uri.to_file_path() else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
-        let findings = workspace.lint_buffer(&path, &text);
-        let lines: Vec<_> = text.split('\n').collect();
-        let diagnostics: Vec<_> = findings.iter().map(|d| diagnostic(d, &lines)).collect();
-        let notification = publish(json!({"uri":uri,"version":version,"diagnostics":diagnostics}));
+        let invalidate = workspace.update_index(&path, Some(&text));
         self.documents.insert(
-            uri,
+            uri.clone(),
             Document {
-                path,
+                path: path.clone(),
                 text,
                 version,
-                findings,
-                diagnostics,
+                findings: Vec::new(),
+                diagnostics: Vec::new(),
             },
         );
-        Ok(Some(notification))
+        let mut replies = Vec::new();
+        refresh(
+            workspace,
+            &mut self.documents,
+            &path,
+            Some(&uri),
+            invalidate,
+            &mut replies,
+        );
+        Ok(replies)
+    }
+}
+
+// Publish the edited document first. Dependents retain their own version and
+// receive a notification only when their visible diagnostics actually change.
+fn refresh(
+    workspace: &Workspace,
+    documents: &mut HashMap<Url, Document>,
+    path: &Path,
+    changed: Option<&Url>,
+    invalidate: bool,
+    replies: &mut Vec<Notification>,
+) {
+    let linter = workspace.editor_linter(path, None);
+    for (uri, doc) in documents {
+        let direct = Some(uri) == changed;
+        if !(direct
+            || invalidate
+                && workspace.indexed(&doc.path)
+                && crate::is_apex_path(path) == crate::is_apex_path(&doc.path))
+        {
+            continue;
+        }
+        doc.findings = workspace.lint_buffer(&linter, &doc.path, &doc.text);
+        let lines: Vec<_> = doc.text.split('\n').collect();
+        let diagnostics: Vec<_> = doc.findings.iter().map(|d| diagnostic(d, &lines)).collect();
+        if direct || diagnostics != doc.diagnostics {
+            doc.diagnostics = diagnostics;
+            let reply =
+                publish(json!({"uri":uri,"version":doc.version,"diagnostics":doc.diagnostics}));
+            if direct {
+                replies.insert(0, reply);
+            } else {
+                replies.push(reply);
+            }
+        }
     }
 }
 
@@ -282,5 +368,61 @@ impl Document {
             );
         }
         actions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watched_files_refresh_closed_sources_but_never_replace_open_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut workspace =
+            Workspace::new(crate::config::Config::parse("select=['AL417']", root).unwrap())
+                .unwrap();
+        let client = Url::from_file_path(root.join("Client.cls")).unwrap();
+        let base = Url::from_file_path(root.join("Base.cls")).unwrap();
+        std::fs::write(root.join("Key.cls"), "interface Key {}").unwrap();
+        workspace.index_editor(root).unwrap();
+        let mut server = Server {
+            workspace: Some(workspace),
+            ..Server::default()
+        };
+        let open = |uri: &Url, text: &str| {
+            Notification::new(
+                "textDocument/didOpen".into(),
+                json!({"textDocument":{"uri":uri,"version":3,"languageId":"apex","text":text}}),
+            )
+        };
+        let event = |kind| {
+            Notification::new(
+                "workspace/didChangeWatchedFiles".into(),
+                json!({"changes":[{"uri":base,"type":kind}]}),
+            )
+        };
+        let docs = server
+            .notify(open(&client, "class Client { Map<Key,String> values; }"))
+            .unwrap();
+        assert_eq!(docs[0].params["diagnostics"], json!([]));
+        std::fs::write(
+            root.join("Base.cls"),
+            "abstract class Base implements Key { public Integer hashCode(){return 1;} }",
+        )
+        .unwrap();
+        let added = server.notify(event(1)).unwrap();
+        assert_eq!(added[0].params["diagnostics"][0]["code"], "AL417");
+        assert_eq!(added[0].params["version"], 3);
+        std::fs::remove_file(root.join("Base.cls")).unwrap();
+        let removed = server.notify(event(3)).unwrap();
+        assert_eq!(removed[0].params["diagnostics"], json!([]));
+        server
+            .notify(open(
+                &base,
+                "abstract class Base implements Key { public Integer hashCode(){return 1;} }",
+            ))
+            .unwrap();
+        assert!(server.notify(event(2)).unwrap().is_empty());
     }
 }

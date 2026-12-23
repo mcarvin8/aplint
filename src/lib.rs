@@ -82,7 +82,7 @@ pub struct Linter<'r> {
     options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
     dispatch: Vec<Vec<usize>>,
-    project: Option<project::Project>,
+    project: Option<std::borrow::Cow<'r, project::Project>>,
     /// Subflow cycles across the linted flows, for `CyclicSubflow`.
     subflows: Option<flow::subflows::Subflows>,
     /// Dataflow through subflows, for the dataflow rules.
@@ -187,32 +187,40 @@ impl<'r> Linter<'r> {
         files: impl rayon::iter::IntoParallelIterator<Item = F>,
     ) {
         use rayon::prelude::*;
-        let methods = self.rules.iter().any(|r| r.meta().code == "AL310");
-        let maps = self.rules.iter().any(|r| r.meta().code == "AL417");
-        if !methods && !maps {
+        if !self.needs_all_apex() {
             return;
         }
-        let mut project = files
+        let project = files
             .into_par_iter()
             .fold(project::Project::default, |mut index, file| {
-                let file = file.borrow();
-                let ctx = Ctx::new(&file.src, "", &self.options, self.rules[0].meta());
-                let root = file.tree.root_node();
-                if maps && !methods {
-                    index.hierarchy(root, &ctx);
-                }
-                if methods {
-                    let mut refs = project::References::default();
-                    visit(root, &mut |n| refs.record(n, &ctx, &mut index));
-                }
+                self.record_apex(file.borrow(), &mut index);
                 index
             })
             .reduce(project::Project::default, project::Project::merge);
+        self.resolve_apex(project);
+    }
+
+    fn record_apex(&self, file: &ApexFile, index: &mut project::Project) {
+        let methods = self.rules.iter().any(|r| r.meta().code == "AL310");
+        let maps = self.rules.iter().any(|r| r.meta().code == "AL417");
+        let ctx = Ctx::new(&file.src, "", &self.options, self.rules[0].meta());
+        let root = file.tree.root_node();
+        if maps && !methods {
+            index.hierarchy(root, &ctx);
+        }
+        if methods {
+            let mut refs = project::References::default();
+            visit(root, &mut |n| refs.record(n, &ctx, index));
+        }
+    }
+
+    fn resolve_apex(&mut self, mut project: project::Project) {
+        let methods = self.rules.iter().any(|r| r.meta().code == "AL310");
         if methods {
             project.resolve();
         }
         project.finish();
-        self.project = Some(project);
+        self.project = Some(std::borrow::Cow::Owned(project));
     }
 
     /// Resolve namespaced object types against lowercase metadata names from
@@ -224,14 +232,14 @@ impl<'r> Linter<'r> {
         dependencies: &std::collections::HashSet<String>,
     ) {
         if let Some(project) = self.project.as_mut() {
-            project.resolve_schema(objects, dependencies);
+            project.to_mut().resolve_schema(objects, dependencies);
         }
     }
 
     /// Register controllers referenced by Visualforce after indexing Apex.
     pub fn set_visualforce_controllers(&mut self, names: &[String]) {
         if let Some(project) = self.project.as_mut() {
-            project.controllers = names.iter().map(|s| project::simple(s)).collect();
+            project.to_mut().controllers = names.iter().map(|s| project::simple(s)).collect();
         }
     }
 
@@ -285,7 +293,7 @@ impl<'r> Linter<'r> {
     fn lint_tree(&self, path: &str, src: &str, tree: &Tree) -> Vec<Diagnostic> {
         let mut ctx = Ctx::new(src, path, &self.options, self.rules[0].meta());
         let mut hierarchy = project::Project::default();
-        ctx.project = self.project.as_ref();
+        ctx.project = self.project.as_deref();
         let local = self.project.is_none();
         if local && self.rules.iter().any(|r| r.meta().code == "AL417") {
             hierarchy.hierarchy(tree.root_node(), &ctx);

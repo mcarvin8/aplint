@@ -22,7 +22,7 @@
 - [ ] Expand [fix coverage](fixability.md) and require explicit opt-in for unsafe fixes
 - [x] Provide a [language server](lsp.md) with live diagnostics, quick fixes and fix all
 - [x] Publish [aplint for VS Code](https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode) with a bundled language server
-- [ ] Extend editor analysis to cross-file Apex references and Flow subflows
+- [x] Extend editor analysis to cross-file Apex references and Flow subflows with [project mode](lsp.md#analysis-scope)
 
 ## Configuration and CI
 
