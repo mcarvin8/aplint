@@ -37,14 +37,18 @@ cargo build --release --locked
 python3 scripts/benchmark-lsp.py target/release/aplint --corpus target/lsp-corpus --output target/lsp.json
 ```
 
-The Python 3.10+ client launches the optimized server over stdio. Omit
-`--corpus` to run just the local probe without fetching any projects.
+The Python 3.10+ client compares `aplint server` and `aplint server --project`
+over stdio on the same inputs. Omit `--corpus` to run local diagnostics, code
+actions, Apex and Flow probes without downloading any projects.
 Use `--samples 3` for a smoke test. The default is 30 samples per operation.
 The report uses nearest-rank p50 and p95 latency in milliseconds, including
 client JSON processing and pipe transport. It excludes editor UI and extension startup.
 
 - **Initialize** starts before process launch and ends at the initialize response.
-  The OS file cache may already be warm.
+  The OS file cache may already be warm. Each corpus project gets a fresh
+  process per sample. Its initialize time includes any project discovery and
+  indexing at startup. First diagnostics for that project measure opening its
+  median-sized class, including any deferred resolution.
 - **First diagnostics** measures opening an unsaved Apex file through receiving
   its versioned diagnostics. **Restart to diagnostics** includes launch and
   initialization for that same file. The probe alternates AL212 severity between
@@ -55,11 +59,24 @@ client JSON processing and pipe transport. It excludes editor UI and extension s
   pinned checkout. The client alternates adding and removing a trailing comment
   via full-document changes. Each sample ends at diagnostics for the sent version.
   Actions and changes discard one warm-up each. The JSON records file paths,
-  sizes, revisions and initial finding counts. Use a dedicated corpus directory.
+  sizes, revisions and initial finding counts. Use a dedicated clean corpus directory.
+- **Signature and reference edits** use two unsaved Apex classes beside the
+  median-sized file in each project. One workload changes a method parameter.
+  The next switches calls between two methods. Project mode must move AL310
+  to the newly unused method in the other class on every switch.
+- **Flow cycle** uses two local AL701 fixtures. The client breaks and restores
+  a subflow cycle, checking the presence or absence of AL701 on both documents
+  in project mode. Single-file mode checks the edited file independently.
+- **Through dependent** measures elapsed time from the same edit until the
+  second document's versioned diagnostics arrive. Single-file mode has no
+  dependent notification. These rows include the direct round trip.
 - **Linux resident memory** samples server VmRSS after initialization and
   after opening up to 100 classes spread across the size distribution in
-  a new session per project. These are snapshots. These measurements use
-  the default single-file mode without `--project`.
+  a new session per project and mode. The summary shows snapshots in MiB.
+
+The JSON keeps the existing single-file `metrics` and `projects` at the top level.
+`project_mode` contains corresponding metrics and projects. Latencies are in
+milliseconds and resident memory is in KiB.
 
 The [LSP workflow](../.github/workflows/lsp-benchmark.yml) runs on published releases,
 manual dispatch and PRs touching the harness or its workflow. It posts a summary
