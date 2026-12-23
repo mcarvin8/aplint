@@ -17,6 +17,9 @@ pub mod diagnostic;
 pub mod fix;
 pub mod flow;
 mod lsp;
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub use lsp::benchmark_session;
 pub mod manifest;
 mod migrate;
 mod project;

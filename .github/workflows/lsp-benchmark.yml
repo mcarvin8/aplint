@@ -1,0 +1,43 @@
+name: LSP benchmarks
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - scripts/benchmark-lsp.py
+      - .github/workflows/lsp-benchmark.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lsp-benchmark-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+      - run: cargo build --locked --release
+      - name: Measure server latency and resident memory
+        run: |
+          python3 scripts/benchmark-lsp.py target/release/aplint \
+            --corpus "$RUNNER_TEMP/lsp-corpus" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lsp-benchmarks
+          path: lsp-results.json
+          if-no-files-found: error
