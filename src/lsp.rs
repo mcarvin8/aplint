@@ -44,15 +44,13 @@ pub(crate) fn run(load: impl Fn(&Path) -> Result<Workspace>) -> Result<u8> {
 
 /// Exercise the editor handlers in memory without filesystem discovery or stdio.
 #[cfg(feature = "bench-internals")]
-pub fn benchmark_session(workspace: Workspace) -> impl FnMut(Message) -> Message {
-    let mut server = Server {
-        workspace: Some(workspace),
-        versioned_edits: true,
-        ..Server::default()
-    };
+pub fn benchmark_session() -> impl FnMut(Message) -> Message {
+    let mut server = Server::default();
     move |message| match message {
         Message::Notification(note) => Message::Notification(server.notify(note).unwrap().unwrap()),
-        Message::Request(req) => Message::Response(server.request(req, |_| unreachable!())),
+        Message::Request(req) => Message::Response(
+            server.request(req, |root| Workspace::new(crate::config::Config::new(root))),
+        ),
         Message::Response(_) => unreachable!(),
     }
 }

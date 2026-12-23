@@ -207,14 +207,20 @@ fn bench_flow(c: &mut Criterion) {
 
 #[cfg(feature = "bench-internals")]
 fn bench_editor(c: &mut Criterion) {
-    use aplint::{Workspace, config::Config};
     use lsp_server::{Message, Notification, Request};
     use serde_json::json;
-    use std::path::Path;
 
     let root = std::env::current_dir().unwrap();
     let uri = lsp_types::Url::from_file_path(root.join("Generated.cls")).unwrap();
-    let mut send = aplint::benchmark_session(Workspace::new(Config::new(Path::new("."))).unwrap());
+    let mut send = aplint::benchmark_session();
+    send(Message::Request(Request::new(
+        0.into(),
+        "initialize".into(),
+        json!({
+            "rootUri":lsp_types::Url::from_directory_path(&root).unwrap(),
+            "capabilities":{"workspace":{"workspaceEdit":{"documentChanges":true}}}
+        }),
+    )));
     let text = generate_class(5).replace("@IsTest", "@istest");
     let open = Message::Notification(Notification::new(
         "textDocument/didOpen".into(),
@@ -236,7 +242,10 @@ fn bench_editor(c: &mut Criterion) {
     let Message::Response(reply) = send(fix.clone()) else {
         panic!()
     };
-    assert!(reply.result.unwrap()[0]["edit"].is_object());
+    assert_eq!(
+        reply.result.unwrap()[0]["edit"]["documentChanges"][0]["textDocument"]["version"],
+        1
+    );
     c.bench_function("editor/open", |b| b.iter(|| send(open.clone())));
     c.bench_function("editor/fix_all", |b| b.iter(|| send(fix.clone())));
 }
