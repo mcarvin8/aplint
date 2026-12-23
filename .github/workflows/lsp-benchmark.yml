@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - scripts/benchmark-lsp.py
+      - tests/fixtures/rules/AL701*.flow-meta.xml
       - .github/workflows/lsp-benchmark.yml
 
 permissions:
@@ -32,7 +33,7 @@ jobs:
         with:
           cache-bin: false
       - run: cargo build --locked --release
-      - name: Measure server latency and resident memory
+      - name: Compare single-file and project-mode latency and memory
         run: |
           python3 scripts/benchmark-lsp.py target/release/aplint \
             --corpus "$RUNNER_TEMP/lsp-corpus" >> "$GITHUB_STEP_SUMMARY"
