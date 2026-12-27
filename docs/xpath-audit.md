@@ -15,8 +15,8 @@ python scripts/compare_xpath.py --aplint target/release/aplint --pmd pmd
 cargo bench --bench lint -- xpath
 ```
 
-The comparison creates equivalent PMD XML and aplint TOML for one synthetic class.
-It checks the multiset of rule names and starting positions, including nested calls,
+The comparison generates PMD XML and migrates it to TOML for one synthetic class.
+It checks the multiset of rule names, severities and starting positions, including nested calls,
 qualified names, case, Unicode before a call and computed receivers. All 63 findings
 matched across 13 rules on Windows ARM64. The native configuration parser accepted
 six of the 121 distinct sampled expressions and rejected the other 115 explicitly.
@@ -27,12 +27,10 @@ rules on the same class. Parsing is timed, configuration loading is excluded.
 
 ## Current behavior
 
-[Migration](migration.md) resolves built-in references by `ref`. For inline definitions
-without a reference, [the importer](../src/migrate/mod.rs) now reports the name, class,
-declared language and XML location. This replaces the empty reference warning in
-0.10.4. A mixed file can produce valid TOML with those checks omitted. An entirely
-unsupported file fails.
-Custom Regex checks operate on text and cannot preserve XPath tree semantics.
+[Migration](migration.md#custom-pmd-xpath-rules) resolves built-in references by
+`ref` and converts supported inline Apex definitions to `[[xpath]]` tables.
+Skipped definitions produce warnings even when a mixed file yields valid TOML.
+Entirely unsupported rulesets fail without writing a configuration.
 
 [PMD 7 uses XPath 3.1](https://docs.pmd-code.org/pmd-doc-7.23.0/pmd_userdocs_extending_writing_xpath_rules.html)
 over a language-specific tree with typed attributes, rule variables and extension
@@ -175,15 +173,14 @@ backends before committing to a lazy view.
 
 1. **Migration warnings (implemented).** Mixed previews preserve supported built-ins.
    Tests cover XML namespaces, CDATA, attribute values, duplicate names and XPath-only
-   rulesets. Running migration against the 20 pinned files produced individual
+   rulesets. Before XPath conversion, migration produced individual
    warnings for all 152 Apex and 51 XML XPath rules. The importer never loads
    Java classes or fetches external rulesets.
 2. **Method call comparison (implemented).** Run the pinned PMD comparison above.
    Expand the fixture for new predicates and inspect PMD node dumps for disagreements.
-3. **Explicit configuration (implemented for calls).** Users supply `[[xpath]]`
-   tables directly. Future XML migration should translate only validated expressions,
-   literal messages and supported priorities. Keep warnings for unsupported classes,
-   property bindings, dialects and expressions.
+3. **XML migration (implemented for calls).** The importer uses the same compiler
+   as handwritten TOML. Across the 20 pinned rulesets it imported all six supported
+   definitions and warned for the remaining 146 Apex and 51 XML XPath rules.
 4. **Integration and expansion.** The current implementation shares the Apex tree,
    suppression logic, selectors, cache and SARIF reporting. Next, check downstream
    binding metadata and add ancestors, modifiers, annotations, siblings and typed

@@ -37,7 +37,7 @@ fn pmd_inline_rules_are_identified_without_changing_builtin_selection() {
         ("Older", "apex.rule.ApexXPathRule", "unspecified", "7:3"),
     ] {
         let expected = format!(
-            r#"skipped unsupported PMD XPath rule "{name}" ("net.sourceforge.pmd.lang.{class}", language "{language}") at {position}. Keep this check in PMD."#
+            r#"skipped unsupported PMD XPath rule "{name}" ("net.sourceforge.pmd.lang.{class}", language "{language}") at {position}."#
         );
         assert!(warnings.contains(&expected), "{warnings}");
     }
@@ -76,6 +76,174 @@ fn xpath_only_ruleset_reports_every_location_without_creating_output() {
         "{stderr}"
     );
     assert!(stderr.contains("no supported"), "{stderr}");
+}
+
+const XPATH: &str = "net.sourceforge.pmd.lang.rule.xpath.XPathRule";
+
+fn xpath_rule(name: &str, properties: &str) -> String {
+    format!(
+        r#"<rule name="{name}" class="{XPATH}" language="apex" message="Check &amp; review">
+      <properties>{properties}</properties>
+    </rule>"#
+    )
+}
+
+#[test]
+fn xpath_only_ruleset_round_trips_xml_values_priorities_and_findings() {
+    let mut xml = String::from(r#"<ruleset xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">"#);
+    let levels = [
+        Severity::Info,
+        Severity::Error,
+        Severity::Error,
+        Severity::Warning,
+        Severity::Info,
+        Severity::Info,
+    ];
+    for i in 0..levels.len() {
+        let mut rule = xpath_rule(
+            &format!("Call{i}"),
+            r#"<property name="xpath" value="//MethodCallExpression[@MethodName = &quot;debug&quot;]"/>"#,
+        );
+        if i > 0 {
+            rule = rule.replace("</rule>", &format!("<priority> {i} </priority></rule>"));
+        }
+        xml.push_str(&rule);
+    }
+    xml.push_str("</ruleset>");
+    let (cfg, warnings) = convert("calls.xml", &xml);
+    assert!(warnings.is_empty(), "{warnings}");
+    let ws = Workspace::new(cfg).unwrap();
+    assert!(ws.rules().is_empty());
+    let hits = ws.linter().lint(
+        "Test.cls",
+        "class Test { void f(){ System.debug(1); System.schedule(); } }",
+    );
+    assert_eq!(hits.len(), levels.len());
+    for (i, (hit, level)) in hits.iter().zip(levels).enumerate() {
+        assert_eq!(hit.rule, format!("Call{i}"));
+        assert_eq!(hit.severity, level);
+        assert_eq!(hit.message, "Check & review");
+        assert_eq!(hit.category, "xpath");
+    }
+}
+
+#[test]
+fn mixed_xpath_migration_preserves_valid_rules_and_skips_unsafe_conversions() {
+    let prop = r#"<property name="xpath"><value>
+        <![CDATA[//MethodCallExpression]]><!-- split -->[lower-case(@FullMethodName) = 'system.debug']
+    </value></property>"#;
+    let good = xpath_rule("DebugCall", prop);
+    let mut xml =
+        String::from(r#"<ruleset><rule ref="category/apex/errorprone.xml/EmptyCatchBlock"/>"#);
+    xml.push_str(
+        &good
+            .replace(
+                "<rule ",
+                r#"<rule since="1.0" externalInfoUrl="https://example.org/" "#,
+            )
+            .replace(
+                "</rule>",
+                "<description>Test</description><example>Example</example></rule>",
+            ),
+    );
+    let invalid = [
+        (
+            "debugcall",
+            xpath_rule("debugcall", prop),
+            "duplicate rule name",
+        ),
+        (
+            "EmptyCatchBlock",
+            xpath_rule("EmptyCatchBlock", prop),
+            "reserved",
+        ),
+        (
+            "Other",
+            xpath_rule("Other", prop).replace("apex", "xml"),
+            "requires language apex",
+        ),
+        (
+            "Template",
+            xpath_rule("Template", prop).replace("Check", "{0}"),
+            "literal message",
+        ),
+        (
+            "Version",
+            xpath_rule("Version", prop).replace("<rule ", r#"<rule minimumLanguageVersion="56" "#),
+            "unsupported rule attribute",
+        ),
+        (
+            "Invalid",
+            xpath_rule("Invalid", prop).replace("MethodCallExpression", "Method"),
+            "invalid XPath",
+        ),
+        (
+            "NoValue",
+            xpath_rule("NoValue", r#"<property name="xpath"/>"#),
+            "missing xpath value",
+        ),
+        (
+            "Extra",
+            xpath_rule(
+                "Extra",
+                &format!(r#"{prop}<property name="version" value="2.0"/>"#),
+            ),
+            "additional rule properties",
+        ),
+        (
+            "Binding",
+            xpath_rule("Binding", r#"<property name="limit" value="1"/>"#),
+            "unsupported property limit",
+        ),
+        (
+            "Double",
+            xpath_rule(
+                "Double",
+                &prop.replace("name=", r#"value="//MethodCallExpression" name="#),
+            ),
+            "duplicate xpath value",
+        ),
+        (
+            "BadLevel",
+            xpath_rule("BadLevel", prop).replace("</rule>", "<priority>6</priority></rule>"),
+            "invalid PMD priority",
+        ),
+        (
+            "Nested",
+            xpath_rule("Nested", prop).replace("</value>", "<ignored/></value>"),
+            "nested xpath markup",
+        ),
+        (
+            "Typed",
+            xpath_rule("Typed", prop).replace("<property ", r#"<property type="String" "#),
+            "unsupported property attribute",
+        ),
+        ("Empty", xpath_rule("Empty", ""), "missing xpath property"),
+    ];
+    for (_, rule, _) in &invalid {
+        xml.push_str(rule);
+    }
+    xml.push_str("</ruleset>");
+    let (cfg, warnings) = convert("mixed.xml", &xml);
+    assert_eq!(warnings.lines().count(), invalid.len(), "{warnings}");
+    for (name, _, why) in invalid {
+        assert!(
+            warnings
+                .lines()
+                .any(|line| line.contains(&format!("rule {name:?}")) && line.contains(why)),
+            "{name} {warnings}"
+        );
+    }
+    assert_eq!(cfg.select, ["DebugCall", "EmptyCatchBlock"]);
+    let ws = Workspace::new(cfg).unwrap();
+    let hits = ws.linter().lint(
+        "Test.cls",
+        "class Test { void f(){ try { System.DeBuG(1); other.debug(); } catch(Exception e){} } }",
+    );
+    assert_eq!(
+        hits.iter().map(|d| d.rule.as_ref()).collect::<Vec<_>>(),
+        ["DebugCall", "EmptyCatchBlock"]
+    );
 }
 
 #[test]

@@ -59,30 +59,33 @@ def main():
         source.write_text(SOURCE, encoding="utf8")
         rules = ET.Element("ruleset", name="Calls", xmlns="http://pmd.sourceforge.net/ruleset/2.0.0")
         ET.SubElement(rules, "description").text = "Apex calls"
-        config = ['select = ["xpath"]']
-        for name, expr in RULES.items():
+        for index, (name, expr) in enumerate(RULES.items()):
             rule = ET.SubElement(rules, "rule", name=name, language="apex", message="call",
                                  attrib={"class": "net.sourceforge.pmd.lang.rule.xpath.XPathRule"})
             ET.SubElement(rule, "description").text = name
-            ET.SubElement(rule, "priority").text = "3"
+            priority = index % 6
+            if priority:
+                ET.SubElement(rule, "priority").text = str(priority)
             prop = ET.SubElement(ET.SubElement(rule, "properties"), "property", name="xpath")
             ET.SubElement(prop, "value").text = expr
-            config.extend(["[[xpath]]", f'name = "{name}"', 'message = "call"',
-                           f"expression = {json.dumps(expr)}"])
         xml, toml, report = root / "rules.xml", root / "aplint.toml", root / "pmd.json"
         ET.ElementTree(rules).write(xml, encoding="utf8")
-        toml.write_text("\n".join(config), encoding="utf8")
+        migration = subprocess.run([args.aplint, "migrate", xml, "--output", toml],
+                                   check=True, capture_output=True, text=True)
+        if migration.stderr:
+            raise SystemExit(migration.stderr)
         subprocess.run([args.pmd, "check", "-d", source, "-R", xml, "-f", "json", "-r", report,
                         "--no-cache", "--no-progress", "--no-fail-on-violation", "-e", "UTF-8"],
                        check=True)
         data = json.loads(report.read_text(encoding="utf8"))
         if data["processingErrors"] or data["configurationErrors"]:
             raise SystemExit(data)
-        expected = Counter((v["rule"], v["beginline"], v["begincolumn"])
+        levels = {1: "error", 2: "error", 3: "warning", 4: "info", 5: "info"}
+        expected = Counter((v["rule"], v["beginline"], v["begincolumn"], levels[v["priority"]])
                            for file in data["files"] for v in file["violations"])
         rows = json.loads(subprocess.check_output([args.aplint, "check", source, "--config", toml,
                                                    "--format", "json", "--exit-zero"]))
-        actual = Counter((v["rule"], v["line"], v["column"]) for v in rows)
+        actual = Counter((v["rule"], v["line"], v["column"], v["severity"]) for v in rows)
         if {k[0] for k in expected} != set(RULES):
             raise SystemExit("PMD did not exercise every rule")
         if actual != expected:

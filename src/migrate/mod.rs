@@ -1,6 +1,6 @@
 //! One-way config migration. Never resolve external references or load plugins.
 use crate::{
-    config::Config,
+    config::{Config, XPathSpec},
     rules::{self, Category, Meta, options::Options},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -12,6 +12,7 @@ use std::{
 };
 
 mod analyzer;
+mod xpath;
 
 #[derive(Default, Serialize)]
 struct Migration {
@@ -30,6 +31,8 @@ struct Migration {
     rules: BTreeMap<String, toml::Table>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     regex: Vec<toml::Table>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    xpath: Vec<XPathSpec>,
     #[serde(skip)]
     warnings: BTreeSet<String>,
 }
@@ -116,20 +119,7 @@ impl Migration {
                 }
             }
             let Some(reference) = node.attribute("ref") else {
-                // Include the location so duplicate names survive warning deduplication.
-                let position = doc.text_pos_at(node.range().start);
-                let name = node.attribute("name").unwrap_or("<unnamed>");
-                let class = node.attribute("class").unwrap_or("<missing>");
-                let language = node.attribute("language").unwrap_or("unspecified");
-                let kind = match class {
-                    "net.sourceforge.pmd.lang.rule.xpath.XPathRule"
-                    | "net.sourceforge.pmd.lang.rule.XPathRule"
-                    | "net.sourceforge.pmd.lang.apex.rule.ApexXPathRule" => "XPath",
-                    _ => "inline",
-                };
-                self.skip(format!(
-                    "PMD {kind} rule {name:?} ({class:?}, language {language:?}) at {position}. Keep this check in PMD."
-                ));
+                self.inline(node, &all);
                 continue;
             };
             let matches: Vec<_> = all

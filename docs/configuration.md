@@ -178,7 +178,8 @@ aplint check force-app --select NoDebug
 - Use the rule name, `xpath` or `ALL` for selection and per-file ignores.
   Apex suppressions include `@SuppressWarnings('PMD.NoDebug')`, `// NOPMD`
   and `// aplint-disable-next-line NoDebug`. Findings are diagnostic-only.
-- Copy supported expressions manually from PMD. [Migration](migration.md) still
-  warns about inline definitions. Verify matching findings before retiring a check.
+- [Migrate supported PMD XML definitions](migration.md#custom-pmd-xpath-rules)
+  with `aplint migrate ruleset.xml`. Review warnings and compare findings before
+  retiring a check.
 
 [Back to the documentation index](../README.md#documentation)

@@ -37,13 +37,29 @@ struct RegexSpec {
     severity: Option<Severity>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
-struct XPathSpec {
-    name: String,
-    expression: String,
-    message: String,
-    severity: Option<Severity>,
+pub(crate) struct XPathSpec {
+    pub name: String,
+    pub expression: String,
+    pub message: String,
+    pub severity: Option<Severity>,
+}
+
+impl XPathSpec {
+    pub(crate) fn compile(
+        &self,
+        all: &[&dyn rules::Rule],
+        custom: &[CustomRule],
+    ) -> Result<crate::xpath::Query> {
+        let name = &self.name;
+        validate_name(name, "xpath", all, custom)?;
+        if self.message.trim().is_empty() || self.message.chars().any(char::is_control) {
+            bail!("xpath rule '{name}' requires a nonempty single-line message");
+        }
+        crate::xpath::Query::compile(&self.expression)
+            .with_context(|| format!("invalid XPath for {name}"))
+    }
 }
 
 /// Backwards-compatible name for a configured rule.
@@ -214,15 +230,9 @@ impl Config {
         let all = rules::all();
         let mut custom = compile_regex(raw.regex, &all)?;
         for spec in raw.xpath {
-            let name = spec.name;
-            validate_name(&name, "xpath", &all, &custom)?;
-            if spec.message.trim().is_empty() || spec.message.chars().any(char::is_control) {
-                bail!("xpath rule '{name}' requires a nonempty single-line message");
-            }
-            let query = crate::xpath::Query::compile(&spec.expression)
-                .with_context(|| format!("invalid XPath for {name}"))?;
+            let query = spec.compile(&all, &custom)?;
             custom.push(CustomRule {
-                name,
+                name: spec.name,
                 message: spec.message,
                 severity: spec.severity.unwrap_or(Severity::Warning),
                 matcher: Matcher::XPath(query),
