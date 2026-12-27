@@ -291,9 +291,17 @@ fn print_rules(workspace: &Workspace, format: RulesFormat, fixable: bool) -> Res
     let mut out = io::stdout().lock();
     match format {
         RulesFormat::Text => {
-            for cat in rules::Category::ALL {
-                let in_cat: Vec<_> = rules.iter().filter(|r| r.meta().category == cat).collect();
-                if in_cat.is_empty() && (cat != rules::Category::Regex || custom.is_empty()) {
+            for cat in rules::Category::ALL
+                .iter()
+                .map(|c| c.as_str())
+                .chain(["xpath"])
+            {
+                let in_cat: Vec<_> = rules
+                    .iter()
+                    .filter(|r| r.meta().category.as_str() == cat)
+                    .collect();
+                let names = custom.iter().filter(|r| r.category() == cat);
+                if in_cat.is_empty() && names.clone().next().is_none() {
                     continue;
                 }
                 writeln!(out, "{cat}")?;
@@ -308,16 +316,14 @@ fn print_rules(workspace: &Workspace, format: RulesFormat, fixable: bool) -> Res
                         m.description
                     )?;
                 }
-                if cat == rules::Category::Regex {
-                    for rule in custom {
-                        writeln!(
-                            out,
-                            "  {:<45} {:<7}  {}",
-                            rule.name,
-                            rule.severity.as_str(),
-                            rule.message
-                        )?;
-                    }
+                for rule in names {
+                    writeln!(
+                        out,
+                        "  {:<45} {:<7}  {}",
+                        rule.name,
+                        rule.severity.as_str(),
+                        rule.message
+                    )?;
                 }
             }
         }
@@ -339,7 +345,7 @@ fn print_rules(workspace: &Workspace, format: RulesFormat, fixable: bool) -> Res
                 .collect();
             list.extend(custom.iter().map(|r| {
                 serde_json::json!({
-                    "code": r.name, "name": r.name, "category": "regex", "severity": r.severity,
+                    "code": r.name, "name": r.name, "category": r.category(), "severity": r.severity,
                     "description": r.message, "pmd": null, "aliases": [],
                 })
             }));

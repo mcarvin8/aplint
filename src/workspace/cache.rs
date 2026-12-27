@@ -170,9 +170,16 @@ impl Input<'_> {
                     continue;
                 }
                 let (rule, category) = metadata.get(code.as_str()).map_or_else(
-                    || (code.clone().into(), "regex"),
-                    |m| (m.name.into(), m.category.as_str()),
-                );
+                    || {
+                        let rule = config
+                            .custom
+                            .iter()
+                            .find(|r| r.name == *code)
+                            .ok_or_else(|| anyhow::anyhow!("unknown cached rule"))?;
+                        Ok((code.clone().into(), rule.category()))
+                    },
+                    |m| Ok::<_, anyhow::Error>((m.name.into(), m.category.as_str())),
+                )?;
                 findings.push(Diagnostic {
                     path: self.shown.into(),
                     line: *line,

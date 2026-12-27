@@ -60,7 +60,7 @@ impl Workspace {
         ignore: &[String],
     ) -> Result<Self> {
         let rules = config.selected_rules(select, ignore)?;
-        config.select_regex(select, ignore);
+        config.select_custom(select, ignore);
         Ok(Self {
             config,
             rules,
@@ -79,9 +79,9 @@ impl Workspace {
         Ok(self)
     }
 
-    /// Selected custom Regex rules in configuration order.
-    pub fn custom_rules(&self) -> &[crate::config::RegexRule] {
-        &self.config.regex
+    /// Selected custom rules in configuration order.
+    pub fn custom_rules(&self) -> &[crate::config::CustomRule] {
+        &self.config.custom
     }
 
     /// Build a source linter with the selected built-in and custom rules.
@@ -89,6 +89,14 @@ impl Workspace {
         let mut linter = Linter::with_options(self.rules.clone(), self.config.options.clone());
         if !self.custom_rules().is_empty() {
             linter.custom = Some(&self.config);
+            linter.xpath = self
+                .custom_rules()
+                .iter()
+                .filter_map(|rule| match &rule.matcher {
+                    crate::config::Matcher::XPath(query) => Some((rule, query)),
+                    _ => None,
+                })
+                .collect();
         }
         linter
     }

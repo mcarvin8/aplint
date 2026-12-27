@@ -27,6 +27,7 @@ pub mod rules;
 pub mod sarif;
 mod suppress;
 pub mod workspace;
+mod xpath;
 
 pub use cli::run_cli;
 pub use workspace::{Workspace, WorkspaceResult};
@@ -77,6 +78,7 @@ pub fn is_apex_path(p: &std::path::Path) -> bool {
 /// A set of rules, prepared for linting many files. Cheap to share across threads.
 pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
+    xpath: Vec<(&'r config::CustomRule, &'r xpath::Query)>,
     custom: Option<&'r config::Config>,
     text: rules::regex::Scanner,
     options: Options,
@@ -117,6 +119,7 @@ impl<'r> Linter<'r> {
             }
         }
         Linter {
+            xpath: Vec::new(),
             custom: None,
             text: rules::regex::Scanner::new(&rules),
             rules,
@@ -203,7 +206,7 @@ impl<'r> Linter<'r> {
     fn record_apex(&self, file: &ApexFile, index: &mut project::Project) {
         let methods = self.rules.iter().any(|r| r.meta().code == "AL310");
         let maps = self.rules.iter().any(|r| r.meta().code == "AL417");
-        let ctx = Ctx::new(&file.src, "", &self.options, self.rules[0].meta());
+        let ctx = Ctx::new(&file.src, "", &self.options);
         let root = file.tree.root_node();
         if maps && !methods {
             index.hierarchy(root, &ctx);
@@ -245,7 +248,7 @@ impl<'r> Linter<'r> {
 
     /// True if any selected rule checks Apex.
     pub fn has_apex_rules(&self) -> bool {
-        self.rules.iter().any(|r| r.meta().is_apex())
+        !self.xpath.is_empty() || self.rules.iter().any(|r| r.meta().is_apex())
     }
 
     /// Whether a selected Regex rule scans this file.
@@ -291,7 +294,7 @@ impl<'r> Linter<'r> {
     }
 
     fn lint_tree(&self, path: &str, src: &str, tree: &Tree) -> Vec<Diagnostic> {
-        let mut ctx = Ctx::new(src, path, &self.options, self.rules[0].meta());
+        let mut ctx = Ctx::new(src, path, &self.options);
         let mut hierarchy = project::Project::default();
         ctx.project = self.project.as_deref();
         let local = self.project.is_none();
@@ -308,9 +311,13 @@ impl<'r> Linter<'r> {
         };
         let mut calls = project::Project::default();
         let mut pending = Vec::new();
+        let mut matches = Vec::new();
         visit(tree.root_node(), &mut |n| {
             if methods {
                 refs.record(n, &ctx, &mut calls);
+            }
+            if !self.xpath.is_empty() && n.kind() == "method_invocation" {
+                xpath::check(n, &ctx, &self.xpath, &mut matches);
             }
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
                 for &i in idx {
@@ -319,7 +326,7 @@ impl<'r> Linter<'r> {
                         pending.push((rule, n));
                         continue;
                     }
-                    ctx.rule = rule.meta();
+                    ctx.rule = Some(rule.meta());
                     rule.check(n, &mut ctx);
                 }
             }
@@ -330,10 +337,10 @@ impl<'r> Linter<'r> {
         }
         ctx.project = Some(&calls);
         for (rule, n) in pending {
-            ctx.rule = rule.meta();
+            ctx.rule = Some(rule.meta());
             rule.check(n, &mut ctx);
         }
-        if ctx.findings.is_empty() {
+        if ctx.findings.is_empty() && matches.is_empty() {
             return Vec::new();
         }
         let comments = suppress::Comments::new(src);
@@ -353,6 +360,21 @@ impl<'r> Linter<'r> {
                 message: f.message,
             })
             .collect();
+        for (position, rule) in matches {
+            let line = position.row + 1;
+            if !comments.suppresses_rule(line, &rule.name, &rule.name) {
+                out.push(Diagnostic {
+                    path: path.to_owned(),
+                    line,
+                    column: columns.get(position) + 1,
+                    code: rule.name.clone().into(),
+                    rule: rule.name.clone().into(),
+                    category: rule.category(),
+                    severity: rule.severity,
+                    message: rule.message.clone(),
+                });
+            }
+        }
         out.sort_by(|a, b| (a.line, a.column, &a.code).cmp(&(b.line, b.column, &b.code)));
         out
     }
