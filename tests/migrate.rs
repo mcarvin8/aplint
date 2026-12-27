@@ -15,6 +15,70 @@ fn convert(filename: &str, source: &str) -> (Config, String) {
 }
 
 #[test]
+fn pmd_inline_rules_are_identified_without_changing_builtin_selection() {
+    let (config, warnings) = convert(
+        "mixed.xml",
+        r#"<ruleset xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+  <rule ref="category/apex/errorprone.xml/EmptyCatchBlock"/>
+  <rule name="NoDebug" language="apex" class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+    <properties><property name="xpath"><value><![CDATA[//MethodCallExpression]]></value></property></properties>
+  </rule>
+  <rule name="Old" language="xml" class="net.sourceforge.pmd.lang.rule.XPathRule"/>
+  <rule name="Older" class="net.sourceforge.pmd.lang.apex.rule.ApexXPathRule"/>
+  <rule name="Other" class="example.XPathRule"/>
+  <rule/>
+</ruleset>"#,
+    );
+    assert_eq!(config.select, ["EmptyCatchBlock"]);
+    assert_eq!(warnings.lines().count(), 5);
+    for (name, class, language, position) in [
+        ("NoDebug", "rule.xpath.XPathRule", "apex", "3:3"),
+        ("Old", "rule.XPathRule", "xml", "6:3"),
+        ("Older", "apex.rule.ApexXPathRule", "unspecified", "7:3"),
+    ] {
+        let expected = format!(
+            r#"skipped unsupported PMD XPath rule "{name}" ("net.sourceforge.pmd.lang.{class}", language "{language}") at {position}. Keep this check in PMD."#
+        );
+        assert!(warnings.contains(&expected), "{warnings}");
+    }
+    assert!(
+        warnings
+            .contains(r#"PMD inline rule "Other" ("example.XPathRule", language "unspecified")"#)
+    );
+    assert!(
+        warnings.contains(r#"PMD inline rule "<unnamed>" ("<missing>", language "unspecified")"#)
+    );
+    assert!(!warnings.contains("MethodCallExpression"));
+}
+
+#[test]
+fn xpath_only_ruleset_reports_every_location_without_creating_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let rule = r#"<rule name="Same" class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <properties><property name="xpath" value="//Method"/></properties></rule>"#;
+    fs::write(
+        dir.path().join("rules.xml"),
+        format!("<ruleset>{rule}{rule}</ruleset>"),
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
+        .current_dir(dir.path())
+        .args(["migrate", "rules.xml", "--output", "aplint.toml"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    assert!(!dir.path().join("aplint.toml").exists());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(
+        stderr.matches(r#"PMD XPath rule "Same""#).count(),
+        2,
+        "{stderr}"
+    );
+    assert!(stderr.contains("no supported"), "{stderr}");
+}
+
+#[test]
 fn pmd_category_exclusions_properties_and_priority() {
     let (config, warnings) = convert(
         "ruleset.xml",

@@ -24,8 +24,10 @@ The importer groups five input levels into three aplint severities.
 
 ## Custom PMD XPath rules
 
-Inline XPath rules are skipped during migration. A ruleset containing both built-in
-references and XPath definitions can still produce a valid configuration. Review
+For each skipped inline XPath rule, `aplint migrate` reports its name, class, language
+and XML line and column on stderr. An XPath-only ruleset fails without creating an
+output file. A ruleset containing both built-in references and XPath definitions
+can still produce a valid configuration. Review
 warnings and keep running those custom checks separately until you have verified
 equivalent coverage. See the [XPath compatibility audit](xpath-audit.md).
 

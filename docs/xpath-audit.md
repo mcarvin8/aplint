@@ -6,10 +6,11 @@ A parser accepting an expression says nothing about whether it will find the rig
 
 ## Current behavior
 
-As of aplint 0.10.4, [migration](migration.md) resolves built-in references by
-`ref`. An inline XPath definition has a `class` and usually no `ref`. It falls into
-the unsupported reference path in [the importer](../src/migrate/mod.rs). A mixed file
-can produce valid TOML with those checks omitted. An entirely unsupported file fails.
+[Migration](migration.md) resolves built-in references by `ref`. For inline definitions
+without a reference, [the importer](../src/migrate/mod.rs) now reports the name, class,
+declared language and XML location. This replaces the empty reference warning in
+0.10.4. A mixed file can produce valid TOML with those checks omitted. An entirely
+unsupported file fails.
 Custom Regex checks operate on text and cannot preserve XPath tree semantics.
 
 [PMD 7 uses XPath 3.1](https://docs.pmd-code.org/pmd-doc-7.23.0/pmd_userdocs_extending_writing_xpath_rules.html)
@@ -123,21 +124,39 @@ For a static binding check, wrap each affected query with
 All 121 compiled with these placeholders. Actual evaluation requires properly typed
 values. No public rule was run against an Apex tree or compared with PMD in this audit.
 
-**Do not ship this evaluator yet.** Reproduce and minimize the stack failure in
-release builds, test the full dependency graph on Rust 1.85 and enforce input,
-recursion and execution limits before accepting workspace rules. A larger stack only
-helped diagnose the issue. Restrict document and resource access to the current
+### Stack and compilation follow-up
+
+Repeating the unmodified query probe on Windows ARM64 with explicit worker stacks
+isolated a debug overflow to `PreferNullCoalescingOverTernary` in the pinned
+dschach ruleset. That expression alone reproduced it at 1 MiB. Its nested predicates
+and local bindings make it a useful regression case. The exact cause is still open.
+
+| Build | Worker stack | Result across the sample |
+| --- | --- | --- |
+| Debug | 1 MiB | Stack overflow during compilation |
+| Debug | 2 MiB | 113 compiled, eight binding errors |
+| Release | 1 and 2 MiB | 113 compiled, eight binding errors at each size |
+
+Five fresh release processes at 1 MiB took 561 to 1,075 ms each (median 1,062 ms)
+with stdout and stderr captured. This includes startup, the synthetic check, reading
+the JSON corpus, logging and compiling all 121 expressions on a shared machine.
+It measures neither per-file execution nor aplint startup. Reuse compiled queries
+across files and benchmark that path explicitly.
+
+**Do not ship this evaluator yet.** Passing this finite sample in release mode
+does not establish a safe stack bound. Test the full dependency graph on Rust 1.85
+and enforce input, recursion and execution limits before accepting workspace rules. Restrict document and resource access to the current
 in-memory tree and reject unsupported functions. Measure a materialized tree first.
 The high-level API uses its own document store, so verify support for custom node
 backends before committing to a lazy view.
 
 ## Proposed delivery order
 
-1. **Make migration omissions actionable.** In `src/migrate/mod.rs`, detect inline
-   definitions before resolving references. Name each skipped rule, class and reason.
-   Test mixed and XPath-only rulesets, XML namespaces, CDATA, nested `value` and
-   attribute values. Preserve supported built-ins in mixed previews. Never execute a
-   Java class or fetch external rulesets.
+1. **Migration warnings (implemented).** Mixed previews preserve supported built-ins.
+   Tests cover XML namespaces, CDATA, attribute values, duplicate names and XPath-only
+   rulesets. Running migration against the 20 pinned files produced individual
+   warnings for all 152 Apex and 51 XML XPath rules. The importer never loads
+   Java classes or fetches external rulesets.
 2. **Prove one complete rule.** Use a pinned PMD 7 CLI only in a comparison harness.
    Run the example below against the probe, unqualified calls, chained receivers,
    arguments containing calls, mixed casing, comments and non-ASCII text. Compare
