@@ -1,50 +1,131 @@
-//! A bounded XPath subset compiled once per rule. Only the expression grammar
-//! uses a regex. Apex matches come from the same parsed nodes as built-in rules.
-use crate::{config::CustomRule, rules::Ctx, suppress};
-use anyhow::{Result, anyhow};
-use regex::Regex;
-use std::sync::LazyLock;
+//! Compile a bounded XPath subset once per configured rule. Evaluate predicates
+//! on Apex calls during built-in rule traversal without materializing an XML tree.
+use crate::{
+    config::CustomRule,
+    rules::{Ctx, helpers},
+    suppress,
+};
+use std::cell::OnceCell;
 use tree_sitter::{Node, Point};
 
+mod parser;
+
 #[derive(Debug, Clone)]
-pub(crate) enum Query {
-    All,
-    Equals {
-        full: bool,
-        lower: bool,
-        literal: String,
-    },
+pub(crate) struct Query(Vec<Predicate>);
+
+#[derive(Debug, Clone)]
+enum Predicate {
+    And(Vec<Self>),
+    Or(Vec<Self>),
+    Not(Box<Self>),
+    Name(Attribute, TextTest),
+    Size(Size, Comparison, usize),
 }
 
-impl Query {
-    pub(crate) fn compile(expression: &str) -> Result<Self> {
-        static GRAMMAR: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(
-                r#"(?x)\A\s*//MethodCallExpression\s*
-            (?:\[\s*
-              (?: @(?<exact>FullMethodName|MethodName)
-                | lower-case\s*\(\s*@(?<lower>FullMethodName|MethodName)\s*\) )
-              \s*=\s*(?:'(?<single>[^']*)'|"(?<double>[^"]*)")\s*
-            \]\s*)?\z"#,
-            )
-            .unwrap()
+#[derive(Debug, Clone, Copy)]
+enum Attribute {
+    Method,
+    Full,
+    LowerMethod,
+    LowerFull,
+}
+
+#[derive(Debug, Clone)]
+enum TextTest {
+    Equals(Vec<String>),
+    Different(String),
+    Contains(String),
+    Prefix(String),
+    Suffix(String),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Size {
+    Inputs,
+    Children,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Comparison {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+// Compute expensive attributes at most once per call, shared across all rules.
+struct Call<'a, 't, 'c> {
+    node: Node<'t>,
+    ctx: &'c Ctx<'a, 't>,
+    name: &'a str,
+    full: OnceCell<String>,
+    lower_method: OnceCell<String>,
+    lower_full: OnceCell<String>,
+    inputs: OnceCell<usize>,
+}
+
+impl Call<'_, '_, '_> {
+    fn attribute(&self, attr: Attribute) -> &str {
+        match attr {
+            Attribute::Method => self.name,
+            Attribute::Full => self
+                .full
+                .get_or_init(|| qualified(self.node, self.name, self.ctx)),
+            Attribute::LowerMethod => self.lower_method.get_or_init(|| self.name.to_lowercase()),
+            Attribute::LowerFull => self
+                .lower_full
+                .get_or_init(|| self.attribute(Attribute::Full).to_lowercase()),
+        }
+    }
+
+    fn size(&self, size: Size) -> usize {
+        let inputs = *self.inputs.get_or_init(|| {
+            let Some(args) = self.node.child_by_field_name("arguments") else {
+                return 0;
+            };
+            let mut cursor = args.walk();
+            args.named_children(&mut cursor)
+                .filter(|n| !helpers::is_comment(*n))
+                .count()
         });
-        let c = GRAMMAR.captures(expression).ok_or_else(|| anyhow!(
-            "expected //MethodCallExpression with an optional string equality on @FullMethodName or @MethodName (optionally wrapped in lower-case())"
-        ))?;
-        let Some(attr) = c.name("exact").or_else(|| c.name("lower")) else {
-            return Ok(Self::All);
-        };
-        Ok(Self::Equals {
-            full: attr.as_str() == "FullMethodName",
-            lower: c.name("lower").is_some(),
-            literal: c
-                .name("single")
-                .or_else(|| c.name("double"))
-                .unwrap()
-                .as_str()
-                .to_owned(),
-        })
+        match size {
+            Size::Inputs => inputs,
+            // PMD adds a receiver child even for unqualified calls.
+            Size::Children => inputs + 1,
+        }
+    }
+}
+
+impl Predicate {
+    fn matches(&self, call: &Call<'_, '_, '_>) -> bool {
+        match self {
+            Self::And(terms) => terms.iter().all(|p| p.matches(call)),
+            Self::Or(terms) => terms.iter().any(|p| p.matches(call)),
+            Self::Not(term) => !term.matches(call),
+            Self::Name(attr, test) => {
+                let value = call.attribute(*attr);
+                match test {
+                    TextTest::Equals(values) => values.iter().any(|s| s == value),
+                    TextTest::Different(s) => value != s,
+                    TextTest::Contains(s) => value.contains(s),
+                    TextTest::Prefix(s) => value.starts_with(s),
+                    TextTest::Suffix(s) => value.ends_with(s),
+                }
+            }
+            Self::Size(size, op, expected) => {
+                let actual = call.size(*size);
+                match op {
+                    Comparison::Eq => actual == *expected,
+                    Comparison::Ne => actual != *expected,
+                    Comparison::Lt => actual < *expected,
+                    Comparison::Le => actual <= *expected,
+                    Comparison::Gt => actual > *expected,
+                    Comparison::Ge => actual >= *expected,
+                }
+            }
+        }
     }
 }
 
@@ -80,37 +161,18 @@ pub(crate) fn check<'a>(
     let Some(method) = call.child_by_field_name("name") else {
         return;
     };
-    let name = ctx.text(method);
-    let mut qualified_name = None;
-    let mut lower_method = None;
-    let mut lower_full = None;
+    let call_info = Call {
+        node: call,
+        ctx,
+        name: ctx.text(method),
+        full: OnceCell::new(),
+        lower_method: OnceCell::new(),
+        lower_full: OnceCell::new(),
+        inputs: OnceCell::new(),
+    };
     for &(rule, query) in queries {
-        if let Query::Equals {
-            full,
-            lower,
-            literal,
-        } = query
-        {
-            let value = if *full {
-                qualified_name
-                    .get_or_insert_with(|| qualified(call, name, ctx))
-                    .as_str()
-            } else {
-                name
-            };
-            let equal = if *lower {
-                let cached = if *full {
-                    &mut lower_full
-                } else {
-                    &mut lower_method
-                };
-                cached.get_or_insert_with(|| value.to_lowercase()) == literal
-            } else {
-                value == literal
-            };
-            if !equal {
-                continue;
-            }
+        if !query.0.iter().all(|p| p.matches(&call_info)) {
+            continue;
         }
         if ctx.may_suppress && suppress::by_annotation(call, &rule.name, &rule.name, ctx) {
             continue;

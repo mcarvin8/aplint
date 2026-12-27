@@ -161,17 +161,44 @@ aplint rules --select xpath
 aplint check force-app --select NoDebug
 ```
 
-- Use `//MethodCallExpression` alone to report every call, or add one equality
-  predicate on `@MethodName` or `@FullMethodName` with a single or double quoted
-  string. Comparisons are case sensitive. `lower-case()` folds the attribute only.
-- `@MethodName` matches the final identifier. For example,
-  `//MethodCallExpression[@MethodName = 'publish']` matches both `bus.publish()`
-  and `publish()`. The full name includes dotted identifiers. Like PMD, it excludes
-  `this` and stops at computed receivers, so `make().publish()` has full name
-  `publish`. Nested calls are checked independently.
-- The configuration parser rejects expressions outside this grammar, including
-  other node types, axes, variables, escaped quotes, multiple predicates and regex
-  functions. The [audit](xpath-audit.md) describes compatibility limits.
+Use `//MethodCallExpression` alone to report every call. Add predicates to narrow the
+selection. This example reports one-argument debug calls and ignores calls that
+also supply a logging level.
+
+```toml
+[[xpath]]
+name = "DebugNeedsLevel"
+message = "Supply an explicit logging level."
+expression = """
+//MethodCallExpression[
+  lower-case(@FullMethodName) = 'system.debug'
+][@InputParametersSize = 1]
+"""
+```
+
+Choose one of the debug policies above to avoid overlapping findings.
+
+| Predicate | Example |
+| --- | --- |
+| Exact name or inequality | `@MethodName != 'publish'` |
+| Equality with any string in a list | `lower-case(@MethodName) = ('publish', 'schedule')` |
+| String functions | `starts-with(lower-case(@FullMethodName), 'system.assert')` |
+| Negation and grouping | `not(contains(@MethodName, 'Test') or ends-with(@MethodName, 'Mock'))` |
+| Argument count | `@InputParametersSize >= 2` |
+| PMD child count | `count(*) = 2` |
+
+- `@MethodName` matches the final identifier. `@FullMethodName` includes dotted
+  identifiers, excludes `this` and stops at computed receivers. The full name of
+  `make().publish()` is `publish`. Nested calls are checked independently.
+- Name comparisons are case sensitive. `lower-case()` folds the attribute only.
+  Quote literals with single or double quotes. Double the delimiter to escape it.
+- Compare counts with nonnegative integers using `=`, `!=`, `<`, `<=`, `>` or `>=`.
+  PMD includes a receiver child even on bare calls. For `debug(x)`, the input count
+  is one and the child count is two. Comments do not count as arguments.
+- `and` binds more tightly than `or`. Every chained predicate must pass.
+  Parenthesized conditions and `not()` can nest up to 16 levels.
+- Unsupported syntax such as axes, variables, other node types, general `count()`
+  paths or `matches()` rejects the entire rule. See the [audit](xpath-audit.md).
 - Use a unique rule ID following the custom Regex naming conventions. The name
   `xpath` is reserved. Supply a single-line message. Severity defaults to `warning`
   and also accepts `error` or `info`.

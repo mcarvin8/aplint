@@ -26,12 +26,37 @@ SOURCE = """public class Calls {
         System.schedule('job', cron, job);
         Type.forName('Example');
         Account.SObjectType.getDescribe().getRecordTypeInfosByName();
+        System.assertEquals(1, 2);
+        System.assert(true);
+        System.debug(/* level */ LoggingLevel.INFO, 'message');
+        service.bypassSharing();
+        FeatureManagement.checkPermission('test');
+        Schema.getGlobalDescribe();
+        Cache.Org.get('key');
+        Crypto.generateAesKey(128);
         // System.debug('ignore');
     }
 }
 """
 
 RULES = {
+    "LegacyAsserts": "//MethodCallExpression[starts-with(lower-case(@FullMethodName), 'system.assert')]",
+    "Suffix": "//MethodCallExpression[ends-with(lower-case(@MethodName), 'debug')]",
+    "Contains": "//MethodCallExpression[contains(@FullMethodName, 'stem.de')]",
+    "Negated": "//MethodCallExpression[not(contains(@MethodName, 'ebug'))]",
+    "Different": "//MethodCallExpression[@MethodName != 'debug']",
+    "Sequence": "//MethodCallExpression[lower-case(@FullMethodName) = ('system.debug', 'eventbus.publish')]",
+    "Inputs": "//MethodCallExpression[@InputParametersSize = 0]",
+    "OneInput": "//MethodCallExpression[@FullMethodName='System.debug'][count(*)=2]",
+    "Multiple": "//MethodCallExpression[@InputParametersSize >= 2 and count(*) > 2]",
+    "Range": "//MethodCallExpression[count(*) <= 2 and @InputParametersSize < 2 and count(*) != 1]",
+    "Precedence": "//MethodCallExpression[@MethodName='debug' or @MethodName='assert' and count(*)=3]",
+    "Grouped": "//MethodCallExpression[(@MethodName='debug' or @MethodName='assert') and count(*)=3]",
+    "Bypass": "//MethodCallExpression[@MethodName='withSystemMode' or @MethodName='bypassSharing' or @MethodName='bypassRule']",
+    "Permissions": "//MethodCallExpression[lower-case(@FullMethodName)='featuremanagement.checkpermission' or lower-case(@FullMethodName)='featuremanagement.checkpackagebooleanvalue']",
+    "SchemaCall": "//MethodCallExpression[lower-case(@FullMethodName)='schema.getglobaldescribe' or lower-case(@FullMethodName)='schema.describetabs']",
+    "CacheCall": "//MethodCallExpression[starts-with(lower-case(@FullMethodName), 'cache.org.') or starts-with(lower-case(@FullMethodName), 'cache.session.')]",
+    "CryptoCall": "//MethodCallExpression[starts-with(lower-case(@FullMethodName), 'crypto.')]",
     "EveryCall": "//MethodCallExpression",
     "Exact": "//MethodCallExpression[@FullMethodName = 'System.debug']",
     "Bare": "//MethodCallExpression[@FullMethodName = 'debug']",
