@@ -30,6 +30,7 @@
 - [x] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
 - [x] Allow per-rule severity overrides
 - [x] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
+- [ ] Support [custom PMD Apex XPath rules](xpath-audit.md), starting with method calls and explicit migration warnings
 - [x] Baseline existing findings so CI can fail on new violations
 - [x] Add opt-in [incremental CLI caching](ci.md#incremental-caching) for unchanged files and refresh cross-file findings when inputs change
 - [ ] Narrow cross-file invalidation to affected Apex classes and subflows

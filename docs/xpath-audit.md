@@ -1,0 +1,203 @@
+# Custom PMD Apex XPath audit
+
+**Recommendation:** build a PMD-compatible view of Apex calls and test it with a Rust
+XPath 3.1 evaluator before expanding the supported node set. Keep this work opt-in.
+A parser accepting an expression says nothing about whether it will find the right code.
+
+## Current behavior
+
+As of aplint 0.10.4, [migration](migration.md) resolves built-in references by
+`ref`. An inline XPath definition has a `class` and usually no `ref`. It falls into
+the unsupported reference path in [the importer](../src/migrate/mod.rs). A mixed file
+can produce valid TOML with those checks omitted. An entirely unsupported file fails.
+Custom Regex checks operate on text and cannot preserve XPath tree semantics.
+
+[PMD 7 uses XPath 3.1](https://docs.pmd-code.org/pmd-doc-7.23.0/pmd_userdocs_extending_writing_xpath_rules.html)
+over a language-specific tree with typed attributes, rule variables and extension
+functions. Custom Java rules, external ruleset resolution and XPath-based suppression
+properties are separate compatibility problems.
+
+## Public sample
+
+The [source list](#pinned-rulesets) contains **152 inline definitions in 20 files from
+17 repositories**, with **121 distinct expressions**. This is a purposive sample from
+GitHub code search for `XPathRule "apex" extension:xml`. It includes related projects
+and older rules, so percentages would not estimate adoption or PMD 7 compatibility.
+
+| Class after `net.sourceforge.pmd.lang.` | Label | Definitions |
+| --- | --- | ---: |
+| `rule.xpath.XPathRule` | Current | 132 |
+| `apex.rule.ApexXPathRule` | Apex | 15 |
+| `rule.XPathRule` | Generic | 5 |
+
+The current class accounts for 105 distinct expressions. Sixteen definitions across
+the sample set a `version` property. Report legacy classes and version requests for
+review before attempting any conversion. A class name alone cannot establish dialect.
+
+### Expression inventory
+
+Counts below are lexical signals per distinct expression. A query can contribute to
+multiple rows. Comments and strings can contain matches. A dollar sign can even be a
+regex anchor, so it is insufficient evidence for a variable binding.
+
+| Signal | Count | Implication |
+| --- | ---: | --- |
+| `@` | 112 | Attribute values and missing attributes need parity tests |
+| `lower-case(` | 70 | Plain XPath 1.0 lacks this standard function |
+| `not(` | 51 | Test empty sequences and booleans |
+| `::` | 49 | Preserve axes, parents and document order |
+| `@Image` | 45 | Define image per node kind |
+| `//MethodCallExpression` | 38 | Good initial node family |
+| `@FullMethodName` | 34 | Reconstruct qualified calls |
+| `ancestor::` | 29 | Preserve enclosing method and class structure |
+| `@Name` | 26 | Include annotations |
+| `count(` | 22 | Exact child counts matter |
+| `matches(` | 19 | Check XPath regex dialect and flags |
+| `preceding-sibling::` | 7 | Preserve sibling order and synthetic nodes |
+
+Five expressions fit a particularly small first test case, a single
+`//MethodCallExpression` predicate comparing `@FullMethodName` or
+`lower-case(@FullMethodName)` with a single-quoted literal. This is a fixture target,
+not a coverage estimate. Other definitions include local bindings, quantified
+expressions and user properties such as `minConditions` and `controllerPattern`.
+
+## Mapping the Apex tree
+
+Run `cargo run --example dump_ast -- Probe.cls` with this input.
+
+```apex
+public class Probe { @IsTest static void go() { System.debug('x'); } }
+```
+
+The local dump places a `method_invocation` at line 1, column 49. Its object is
+`System`, name is `debug` and its `argument_list` contains a string. PMD's
+[method call implementation](https://github.com/pmd/pmd/blob/pmd_releases/7.23.0/pmd-apex/src/main/java/net/sourceforge/pmd/lang/apex/ast/ASTMethodCallExpression.java)
+joins receiver components and the method name. Renaming tree-sitter nodes alone
+would leave `@FullMethodName` missing.
+
+| PMD target | tree-sitter starting point | Validate against PMD |
+| --- | --- | --- |
+| `MethodCallExpression` | `method_invocation` | MethodName, FullMethodName, argument count, receiver children and span |
+| `UserClass`, `Method` | `class_declaration`, `method_declaration` | SimpleName, Image, nested classes and constructors |
+| `ModifierNode`, `Annotation` | `modifiers`, `annotation` | Implicit modifiers, Test, Name and boolean types |
+| `BlockStatement` | `block` and single-statement bodies | CurlyBrace, child positions and empty blocks |
+| `LiteralExpression`, `VariableExpression` | Literal kinds and identifiers in context | Image, literal type, references and escaping |
+
+Treat each mapping as provisional until PMD yields the same selected nodes and source
+ranges. A string containing `false` can be truthy where a typed boolean is false.
+A fabricated XML attribute for a source offset would also change `@*` queries. Keep
+source spans in a side table keyed by node identity.
+
+## Evaluator experiment
+
+| Candidate | Decision |
+| --- | --- |
+| [xee-xpath 0.1.5](https://docs.rs/xee-xpath/0.1.5/xee_xpath/) (MIT) | Prototype XPath 3.1. Validate stack use, typed attributes, variable binding and node identity first. |
+| [xpath 0.2.1](https://docs.rs/crate/xpath/0.2.1) (MIT or Apache-2.0) | Convenient roxmltree integration but XPath 1.0 and a declared Rust 1.88 minimum conflict with this use case and aplint's 1.85 floor. |
+| Restricted native matcher | Fallback for a documented grammar if general evaluation proves too expensive. Parse expressions and reject everything outside the grammar. |
+
+An isolated debug build on Windows ARM64 with Rust 1.95 used
+`xee-xpath = "=0.1.5"` and `Queries::default()`. The probe loaded this synthetic XML
+into `Documents` and checked that the expression returned the string `1`.
+
+```xml
+<UserClass><Method><MethodCallExpression FullMethodName="System.debug"/></Method></UserClass>
+```
+
+```xpath
+string(count(//MethodCallExpression[
+  matches(lower-case(@FullMethodName), '^system[.]debug$') and ancestor::Method
+]))
+```
+
+Next, compile the sorted distinct strings with `queries.one(expr, |_, _| Ok(()))`
+without executing the public queries. The default main thread overflowed its stack.
+A worker with a 32 MiB stack completed all 121 attempts. **113 compiled** and eight
+returned `XPST0008` with no external variable declarations. The eight reference
+`minConditions`, `allowedSubdomains`, `strictMode`, `reportInTestClasses`,
+`controllerPattern`, `suffixes`, `allowedNames` and `allowedNumbers`.
+
+For a static binding check, wrap each affected query with
+`let $property := () return (EXPRESSION)` for each referenced rule property.
+`NoSingleLetterVariableName` needs both `allowedNames` and `reportInTestClasses`.
+All 121 compiled with these placeholders. Actual evaluation requires properly typed
+values. No public rule was run against an Apex tree or compared with PMD in this audit.
+
+**Do not ship this evaluator yet.** Reproduce and minimize the stack failure in
+release builds, test the full dependency graph on Rust 1.85 and enforce input,
+recursion and execution limits before accepting workspace rules. A larger stack only
+helped diagnose the issue. Restrict document and resource access to the current
+in-memory tree and reject unsupported functions. Measure a materialized tree first.
+The high-level API uses its own document store, so verify support for custom node
+backends before committing to a lazy view.
+
+## Proposed delivery order
+
+1. **Make migration omissions actionable.** In `src/migrate/mod.rs`, detect inline
+   definitions before resolving references. Name each skipped rule, class and reason.
+   Test mixed and XPath-only rulesets, XML namespaces, CDATA, nested `value` and
+   attribute values. Preserve supported built-ins in mixed previews. Never execute a
+   Java class or fetch external rulesets.
+2. **Prove one complete rule.** Use a pinned PMD 7 CLI only in a comparison harness.
+   Run the example below against the probe, unqualified calls, chained receivers,
+   arguments containing calls, mixed casing, comments and non-ASCII text. Compare
+   rule, normalized path, location and finding count. Include an unrelated call as a
+   negative control. Capture the PMD AST when results disagree.
+3. **Expose explicit configuration.** Mirror custom Regex with a proposed
+   `[[xpath]]` table in `aplint.toml`. Migrate name, message, expression, property
+   declarations and priority using the existing severity map. Reject duplicate names,
+   missing property bindings, unsupported dialects and scalar results. Validate the
+   supported node and attribute set before scanning. Unknown names can otherwise
+   return empty results silently. Keep a single configuration source initially.
+4. **Integrate and expand.** Compile once per configuration where thread safety permits.
+   Build one view per selected Apex file only if needed. Route diagnostics through
+   existing selectors, suppressions, overrides, baselines, SARIF, LSP and Node.
+   Test edits to expressions and property values against the cache. Add ancestors,
+   modifiers, annotations, siblings and typed variables in measured batches.
+5. **Set rollout gates.** Compare a build without XPath to a build with the evaluator
+   and zero, one and many enabled rules. Record binary size, peak memory, cold CLI,
+   warm cache and editor latency. Track unsupported definitions, mismatched findings
+   and parse failures separately. Keep unsupported rules visible in migration output
+   and fail explicitly for invalid enabled rules.
+
+Example for the first differential test, independent of the sampled projects.
+
+```xpath
+//MethodCallExpression[lower-case(@FullMethodName) = 'system.debug']
+```
+
+## Pinned rulesets
+
+To reproduce the inventory, parse each linked XML file namespace-aware and ignore
+XML comments. Select `rule` elements with `language="apex"` and one of the three
+classes above. Read the `xpath` property from its value attribute or concatenated
+text including CDATA. Strip outer whitespace, retain internal whitespace and deduplicate
+by exact expression text across files. For token counts, count each expression once per
+signal. Match complete attribute and function names, allowing whitespace before the
+opening parenthesis. The links pin the observed revisions. Keep third-party rules out
+of distributed binaries and use original test fixtures.
+
+| Repository and file | Definitions | Class |
+| --- | ---: | --- |
+| [JVB-Consulting/kerndx / kerndx-framework-ruleset.xml](https://github.com/JVB-Consulting/kerndx/blob/85fd3cd62ec4c57b1e422073b2098aba619551ec/scanner/kerndx-framework-ruleset.xml) | 7 | Current |
+| [JVB-Consulting/kerndx / kerndx-hygiene-ruleset.xml](https://github.com/JVB-Consulting/kerndx/blob/85fd3cd62ec4c57b1e422073b2098aba619551ec/scanner/kerndx-hygiene-ruleset.xml) | 6 | Current |
+| [JVB-Consulting/kerndx / kerndx-pmd-ruleset.xml](https://github.com/JVB-Consulting/kerndx/blob/85fd3cd62ec4c57b1e422073b2098aba619551ec/scanner/kerndx-pmd-ruleset.xml) | 28 | Current |
+| [JVB-Consulting/kerndx / subscriber-naming-pmd-ruleset.xml](https://github.com/JVB-Consulting/kerndx/blob/85fd3cd62ec4c57b1e422073b2098aba619551ec/scanner/subscriber-naming-pmd-ruleset.xml) | 3 | Current |
+| [VeritechConsulting/veritech-trigger-framework / veritech-ruleset.xml](https://github.com/VeritechConsulting/veritech-trigger-framework/blob/cf83d9dc4defd0496f1b1dcd96c4a6196c843104/.pmd/veritech-ruleset.xml) | 4 | Current |
+| [aquivalabs/my-org-butler / pmd-ruleset.xml](https://github.com/aquivalabs/my-org-butler/blob/9824dbf69f4bfe82a89498e6ade1a99e2c9c9061/pmd-ruleset.xml) | 15 | Current |
+| [beyond-the-cloud-dev/async-lib / ruleset.xml](https://github.com/beyond-the-cloud-dev/async-lib/blob/f0964ec95bca920154900c73a0aa453715fbd0a8/dev/pmd/ruleset.xml) | 4 | Current |
+| [dschach/salesforce-trigger-framework / pmd-custom-rules-apex.xml](https://github.com/dschach/salesforce-trigger-framework/blob/0567119ae7140cf32dfb84e3608cee3350ba1411/config/pmd/pmd-custom-rules-apex.xml) | 36 | Current |
+| [geksiong/sf-project-nexus-core / nexus-apex-rules.xml](https://github.com/geksiong/sf-project-nexus-core/blob/010d055ef5695d127e239fd2eaf34bd30f7e01ea/config/pmd/nexus-apex-rules.xml) | 7 | Current |
+| [gscloudsolutions/GS-Apex-Mocking-Framework / pmd-apex-ruleset.xml](https://github.com/gscloudsolutions/GS-Apex-Mocking-Framework/blob/1afaf6294db0b06bb8219540cd449c7d6194205d/config/pmd-apex-ruleset.xml) | 12 | Apex |
+| [hutte-recipes/hutte-project-template / ruleset.xml](https://github.com/hutte-recipes/hutte-project-template/blob/06a78abc19e2b56f0a272d69280717d1fb4d935a/config/pmd/ruleset.xml) | 3 | Current |
+| [navikt/crm-workflows-base / annotationrules.xml](https://github.com/navikt/crm-workflows-base/blob/87f218d5963c367418d94d2c73a619ce5c339f5d/pmd-rules/category/apex/annotationrules.xml) | 1 | Current |
+| [rsoesemann/apex-domainbuilder / ruleset.xml](https://github.com/rsoesemann/apex-domainbuilder/blob/26ca2d52c7c5799d795c9bef089de80096a42159/ruleset.xml) | 1 | Current |
+| [rsoesemann/apex-langchain / custom.xml](https://github.com/rsoesemann/apex-langchain/blob/44275ed2618cff9b1dc1b6e826805d5865b60bc7/pmd/category/apex/custom.xml) | 3 | Generic |
+| [rsoesemann/apex-unified-logging / ruleset.xml](https://github.com/rsoesemann/apex-unified-logging/blob/205df22da3a7dae907403d11180d7628032a2349/ruleset.xml) | 1 | Apex |
+| [rsoesemann/app-setup / ruleset.xml](https://github.com/rsoesemann/app-setup/blob/aae40790f54124d48020c39156bb9bc33368f5be/ruleset.xml) | 9 | Current |
+| [rsoesemann/salesforce-isv-cockpit / ruleset.xml](https://github.com/rsoesemann/salesforce-isv-cockpit/blob/d38f5f1d57a02d3f8ffc5d1144058c75849b4d10/ruleset.xml) | 2 | Generic |
+| [rsoesemann/salesforce-recipes / ruleset.xml](https://github.com/rsoesemann/salesforce-recipes/blob/c94fa13af8053cd8c5a1c4c04fa811f88d0f345c/ruleset.xml) | 1 | Apex |
+| [rsoesemann/sobject-work-queue / ruleset.xml](https://github.com/rsoesemann/sobject-work-queue/blob/9215634878201ecbcef9300193b9e76d456e8732/ruleset.xml) | 1 | Apex |
+| [rsoesemann/unhappy-soup / ruleset.xml](https://github.com/rsoesemann/unhappy-soup/blob/ab0f82ad84a9b15a1a7142a8888443585ca95af1/ruleset.xml) | 8 | Current |
+
+[Back to roadmap](roadmap.md)

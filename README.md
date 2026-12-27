@@ -186,6 +186,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 | --- | --- |
 | [Configuration](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md) | Rule options, severity, custom Regex rules and suppressions |
 | [Migration](https://github.com/mcarvin8/aplint/blob/main/docs/migration.md) | PMD XML and Code Analyzer YAML |
+| [PMD XPath audit](https://github.com/mcarvin8/aplint/blob/main/docs/xpath-audit.md) | Custom Apex rulesets, compatibility gaps and proposed support |
 | [Continuous integration](https://github.com/mcarvin8/aplint/blob/main/docs/ci.md) | Baselines, manifests and GitHub code scanning |
 | [Rules](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md) | Selectors, categories and file scope |
 | [Compatibility](https://github.com/mcarvin8/aplint/blob/main/docs/compatibility.md) | Project setup, semantic resolution and known differences |
