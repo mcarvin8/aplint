@@ -184,29 +184,24 @@ pub struct Ctx<'a, 't> {
     pub path: &'a str,
     pub options: &'a options::Options,
     pub(crate) project: Option<&'a crate::project::Project>,
-    pub(crate) rule: &'static Meta,
+    pub(crate) rule: Option<&'static Meta>,
     pub(crate) findings: Vec<Finding>,
     /// False if the source never mentions `SuppressWarnings`, so reports can
     /// skip the walk up the tree (`Node::parent` is slow in wide classes).
-    may_suppress: bool,
+    pub(crate) may_suppress: bool,
     /// Per-file state of `ApexCRUDViolation`, the one rule that needs state
     /// across nodes (it holds nodes, hence the tree lifetime `'t`).
     pub(crate) crud: Option<Box<security::CrudState<'t>>>,
 }
 
 impl<'a> Ctx<'a, '_> {
-    pub(crate) fn new(
-        src: &'a str,
-        path: &'a str,
-        options: &'a options::Options,
-        rule: &'static Meta,
-    ) -> Self {
+    pub(crate) fn new(src: &'a str, path: &'a str, options: &'a options::Options) -> Self {
         Ctx {
             src,
             path,
             options,
             project: None,
-            rule,
+            rule: None,
             findings: Vec::new(),
             may_suppress: contains_ci(src, "SuppressWarnings"),
             crud: None,
@@ -230,12 +225,13 @@ impl<'a> Ctx<'a, '_> {
     /// Report a finding for the current rule at `n`, unless an enclosing
     /// `@SuppressWarnings` annotation suppresses it.
     pub fn report(&mut self, n: Node, message: impl Into<String>) {
-        if self.may_suppress && crate::suppress::by_annotation(n, self.rule, self) {
+        let rule = self.rule.expect("report during built-in rule dispatch");
+        if self.may_suppress && crate::suppress::by_annotation(n, rule.code, rule.name, self) {
             return;
         }
         self.findings.push(Finding {
             position: n.start_position(),
-            meta: self.rule,
+            meta: rule,
             message: message.into(),
         });
     }

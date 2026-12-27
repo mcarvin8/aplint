@@ -21,7 +21,7 @@ const ANNOTATED: &[&str] = &[
 
 /// True if `n` or an enclosing declaration carries a `@SuppressWarnings`
 /// annotation that covers `rule`.
-pub(crate) fn by_annotation(n: Node, rule: &Meta, ctx: &Ctx) -> bool {
+pub(crate) fn by_annotation(n: Node, code: &str, name: &str, ctx: &Ctx) -> bool {
     std::iter::once(n)
         .chain(helpers::ancestors(n))
         .filter(|a| ANNOTATED.contains(&a.kind()))
@@ -29,21 +29,21 @@ pub(crate) fn by_annotation(n: Node, rule: &Meta, ctx: &Ctx) -> bool {
         .any(|ann| {
             helpers::any_descendant(ann, false, |s| {
                 helpers::string_value(s, ctx)
-                    .is_some_and(|v| v.split(',').any(|item| covers(item.trim(), rule)))
+                    .is_some_and(|v| v.split(',').any(|item| covers(item.trim(), code, name)))
             })
         })
 }
 
-fn covers(item: &str, rule: &Meta) -> bool {
+fn covers(item: &str, code: &str, name: &str) -> bool {
     let ci = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
     ci(item, "PMD")
         || ci(item, "aplint")
         || item
             .split_once('.')
-            .is_some_and(|(p, r)| ci(p, "PMD") && ci(r, rule.name))
+            .is_some_and(|(p, r)| ci(p, "PMD") && ci(r, name))
         || item
             .split_once(':')
-            .is_some_and(|(p, r)| ci(p, "aplint") && (ci(r, rule.code) || ci(r, rule.name)))
+            .is_some_and(|(p, r)| ci(p, "aplint") && (ci(r, code) || ci(r, name)))
 }
 
 /// Line-comment suppressions of one file.

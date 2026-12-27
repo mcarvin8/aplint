@@ -37,39 +37,74 @@ struct RegexSpec {
     severity: Option<Severity>,
 }
 
-/// A compiled workspace text rule. Its name is also its diagnostic ID.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct XPathSpec {
+    name: String,
+    expression: String,
+    message: String,
+    severity: Option<Severity>,
+}
+
+/// Backwards-compatible name for a configured rule.
+pub type RegexRule = CustomRule;
+
 #[derive(Debug, Clone)]
-pub struct RegexRule {
+pub(crate) enum Matcher {
+    Text(regex::Regex, Patterns),
+    XPath(crate::xpath::Query),
+}
+
+/// A configured workspace rule. Its name is also its diagnostic ID.
+#[derive(Debug, Clone)]
+pub struct CustomRule {
     pub name: String,
     pub message: String,
     pub severity: Severity,
-    pub(crate) pattern: regex::Regex,
-    files: Patterns,
+    pub(crate) matcher: Matcher,
 }
 
-impl RegexRule {
+impl CustomRule {
+    pub fn category(&self) -> &'static str {
+        match self.matcher {
+            Matcher::Text(..) => "regex",
+            Matcher::XPath(_) => "xpath",
+        }
+    }
+
     fn matches(&self, selector: &str) -> bool {
-        ["all", "regex", &self.name]
+        ["all", self.category(), &self.name]
             .iter()
             .any(|s| s.eq_ignore_ascii_case(selector.trim()))
     }
 }
 
-fn compile_regex(specs: Vec<RegexSpec>, all: &[&dyn rules::Rule]) -> Result<Vec<RegexRule>> {
-    let mut custom: Vec<RegexRule> = vec![];
+fn validate_name(
+    name: &str,
+    kind: &str,
+    all: &[&dyn rules::Rule],
+    custom: &[CustomRule],
+) -> Result<()> {
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic())
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        || name.to_ascii_uppercase().starts_with("AL")
+            && name.as_bytes().get(2).is_some_and(u8::is_ascii_digit)
+        || name.eq_ignore_ascii_case("xpath")
+        || all.iter().any(|r| rules::matches(r.meta(), name))
+        || custom.iter().any(|r| r.matches(name))
+    {
+        bail!("invalid or reserved {kind} rule name '{name}' (use a unique identifier)");
+    }
+    Ok(())
+}
+
+fn compile_regex(specs: Vec<RegexSpec>, all: &[&dyn rules::Rule]) -> Result<Vec<CustomRule>> {
+    let mut custom: Vec<CustomRule> = vec![];
     for spec in specs {
         let name = spec.name;
-        if !name.starts_with(|c: char| c.is_ascii_alphabetic())
-            || !name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-            || name.to_ascii_uppercase().starts_with("AL")
-                && name.as_bytes().get(2).is_some_and(u8::is_ascii_digit)
-            || all.iter().any(|r| rules::matches(r.meta(), &name))
-            || custom.iter().any(|r| r.matches(&name))
-        {
-            bail!("invalid or reserved regex rule name '{name}' (use a unique identifier)");
-        }
+        validate_name(&name, "regex", all, &custom)?;
         if spec.message.trim().is_empty()
             || spec.message.chars().any(char::is_control)
             || spec.pattern.is_empty()
@@ -84,10 +119,9 @@ fn compile_regex(specs: Vec<RegexSpec>, all: &[&dyn rules::Rule]) -> Result<Vec<
             .with_context(|| format!("invalid regex pattern for {name}"))?;
         let files =
             Patterns::new(&spec.files).with_context(|| format!("invalid files for {name}"))?;
-        custom.push(RegexRule {
+        custom.push(CustomRule {
             name,
-            pattern,
-            files,
+            matcher: Matcher::Text(pattern, files),
             message: spec.message,
             severity: spec.severity.unwrap_or(Severity::Warning),
         });
@@ -102,6 +136,7 @@ pub const FILE_NAMES: &[&str] = &["aplint.toml", ".aplint.toml"];
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 struct Raw {
     regex: Vec<RegexSpec>,
+    xpath: Vec<XPathSpec>,
     select: Vec<String>,
     ignore: Vec<String>,
     exclude: Vec<String>,
@@ -124,7 +159,7 @@ pub struct Config {
     /// Rule options.
     pub options: Options,
     exclude: Patterns,
-    pub(crate) regex: Vec<RegexRule>,
+    pub(crate) custom: Vec<CustomRule>,
     per_file_ignores: Vec<(Patterns, Vec<Cow<'static, str>>)>,
 }
 
@@ -139,7 +174,7 @@ impl Config {
             ignore: vec![],
             options: Options::default(),
             exclude: Patterns::default(),
-            regex: vec![],
+            custom: vec![],
             per_file_ignores: vec![],
         }
     }
@@ -177,17 +212,32 @@ impl Config {
     pub fn parse(src: &str, root: &Path) -> Result<Self> {
         let raw: Raw = toml::from_str(src)?;
         let all = rules::all();
-        let regex = compile_regex(raw.regex, &all)?;
+        let mut custom = compile_regex(raw.regex, &all)?;
+        for spec in raw.xpath {
+            let name = spec.name;
+            validate_name(&name, "xpath", &all, &custom)?;
+            if spec.message.trim().is_empty() || spec.message.chars().any(char::is_control) {
+                bail!("xpath rule '{name}' requires a nonempty single-line message");
+            }
+            let query = crate::xpath::Query::compile(&spec.expression)
+                .with_context(|| format!("invalid XPath for {name}"))?;
+            custom.push(CustomRule {
+                name,
+                message: spec.message,
+                severity: spec.severity.unwrap_or(Severity::Warning),
+                matcher: Matcher::XPath(query),
+            });
+        }
         let codes = |selectors: &[String]| -> Result<Vec<Cow<'static, str>>> {
             for s in selectors {
-                check_selector(s, &all, &regex)?;
+                check_selector(s, &all, &custom)?;
             }
             Ok(all
                 .iter()
                 .filter(|r| selectors.iter().any(|s| rules::matches(r.meta(), s)))
                 .map(|r| Cow::Borrowed(r.meta().code))
                 .chain(
-                    regex
+                    custom
                         .iter()
                         .filter(|r| selectors.iter().any(|s| r.matches(s)))
                         .map(|r| Cow::Owned(r.name.clone())),
@@ -236,7 +286,7 @@ impl Config {
             ignore: raw.ignore,
             options,
             exclude: Patterns::new(&raw.exclude)?,
-            regex,
+            custom,
             per_file_ignores,
         })
     }
@@ -256,7 +306,7 @@ impl Config {
         };
         let ignore: Vec<_> = self.ignore.iter().chain(ignore).collect();
         for selector in select.iter().chain(ignore.iter().copied()) {
-            check_selector(selector, &all, &self.regex)?;
+            check_selector(selector, &all, &self.custom)?;
         }
         Ok(all
             .into_iter()
@@ -270,21 +320,27 @@ impl Config {
         !self.exclude.is_empty() && self.exclude.matches(&self.relative(path))
     }
 
-    pub(crate) fn select_regex(&mut self, select: &[String], ignore: &[String]) {
+    pub(crate) fn select_custom(&mut self, select: &[String], ignore: &[String]) {
         let select = if select.is_empty() {
             &self.select
         } else {
             select
         };
-        self.regex.retain(|r| {
+        self.custom.retain(|r| {
             (select.is_empty() || select.iter().any(|s| r.matches(s)))
                 && !self.ignore.iter().chain(ignore).any(|s| r.matches(s))
         });
     }
 
-    pub(crate) fn matching_regex(&self, path: &Path) -> impl Iterator<Item = &RegexRule> {
+    pub(crate) fn matching_regex(
+        &self,
+        path: &Path,
+    ) -> impl Iterator<Item = (&CustomRule, &regex::Regex)> {
         let rel = self.relative(path);
-        self.regex.iter().filter(move |r| r.files.matches(&rel))
+        self.custom.iter().filter_map(move |r| match &r.matcher {
+            Matcher::Text(pattern, files) if files.matches(&rel) => Some((r, pattern)),
+            _ => None,
+        })
     }
 
     /// Codes of the rules whose findings are ignored in `path`.
@@ -314,7 +370,7 @@ impl Config {
     }
 }
 
-fn check_selector(s: &str, all: &[&dyn rules::Rule], custom: &[RegexRule]) -> Result<()> {
+fn check_selector(s: &str, all: &[&dyn rules::Rule], custom: &[CustomRule]) -> Result<()> {
     if !all.iter().any(|r| rules::matches(r.meta(), s)) && !custom.iter().any(|r| r.matches(s)) {
         bail!("unknown rule selector '{s}' (run `aplint rules` to list rules)");
     }
@@ -327,7 +383,7 @@ fn absolute(p: &Path) -> PathBuf {
 
 /// Globs, split into those matching a name and those matching a path.
 #[derive(Debug, Clone, Default)]
-struct Patterns {
+pub(crate) struct Patterns {
     names: Option<GlobSet>,
     paths: Option<GlobSet>,
 }

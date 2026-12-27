@@ -142,4 +142,43 @@ aplint rules --select regex
 aplint check . --select HardcodedOrgDomain
 ```
 
+## Custom Apex XPath rules
+
+Add one `[[xpath]]` table per rule. This first subset runs directly on Apex syntax
+trees for classes and triggers. It requires no Java installation. For example, flag
+debug calls regardless of capitalization.
+
+```toml
+[[xpath]]
+name = "NoDebug"
+message = "Use the project logger."
+severity = "warning"
+expression = "//MethodCallExpression[lower-case(@FullMethodName) = 'system.debug']"
+```
+
+```sh
+aplint rules --select xpath
+aplint check force-app --select NoDebug
+```
+
+- Use `//MethodCallExpression` alone to report every call, or add one equality
+  predicate on `@MethodName` or `@FullMethodName` with a single or double quoted
+  string. Comparisons are case sensitive. `lower-case()` folds the attribute only.
+- `@MethodName` matches the final identifier. For example,
+  `//MethodCallExpression[@MethodName = 'publish']` matches both `bus.publish()`
+  and `publish()`. The full name includes dotted identifiers. Like PMD, it excludes
+  `this` and stops at computed receivers, so `make().publish()` has full name
+  `publish`. Nested calls are checked independently.
+- The configuration parser rejects expressions outside this grammar, including
+  other node types, axes, variables, escaped quotes, multiple predicates and regex
+  functions. The [audit](xpath-audit.md) describes compatibility limits.
+- Use a unique rule ID following the custom Regex naming conventions. The name
+  `xpath` is reserved. Supply a single-line message. Severity defaults to `warning`
+  and also accepts `error` or `info`.
+- Use the rule name, `xpath` or `ALL` for selection and per-file ignores.
+  Apex suppressions include `@SuppressWarnings('PMD.NoDebug')`, `// NOPMD`
+  and `// aplint-disable-next-line NoDebug`. Findings are diagnostic-only.
+- Copy supported expressions manually from PMD. [Migration](migration.md) still
+  warns about inline definitions. Verify matching findings before retiring a check.
+
 [Back to the documentation index](../README.md#documentation)

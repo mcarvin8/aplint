@@ -120,7 +120,7 @@ fn report_credentials(n: Node, ctx: &mut Ctx) {
         return;
     }
     if literal(value, ctx) {
-        ctx.report(n, ctx.rule.description);
+        ctx.report(n, ctx.rule.unwrap().description);
     }
     for_each_descendant(value, false, |v| {
         if literal(v, ctx)
@@ -129,7 +129,7 @@ fn report_credentials(n: Node, ctx: &mut Ctx) {
                     && p.parent().is_some_and(|m| m.kind() == "method_invocation")
             })
         {
-            ctx.report(n, ctx.rule.description);
+            ctx.report(n, ctx.rule.unwrap().description);
         }
     });
 }

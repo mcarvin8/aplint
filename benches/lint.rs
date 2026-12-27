@@ -141,6 +141,39 @@ fn generate_flow(elements: usize, connected: bool) -> String {
     s
 }
 
+fn bench_xpath(c: &mut Criterion) {
+    let src = generate_class(50);
+    let mut group = c.benchmark_group("xpath");
+    for count in [0, 1, 10] {
+        let mut toml = String::from("select = ['AL401']\n");
+        if count > 0 {
+            toml = String::from("select = ['AL401', 'xpath']\n");
+        }
+        for i in 0..count {
+            let name = if i == 0 {
+                "system.debug".to_owned()
+            } else {
+                format!("service.call{i}")
+            };
+            toml.push_str(&format!(
+                r#"
+[[xpath]]
+name = "Call{i}"
+expression = "//MethodCallExpression[lower-case(@FullMethodName) = '{name}']"
+message = "Check call"
+"#
+            ));
+        }
+        let config = aplint::config::Config::parse(&toml, std::path::Path::new(".")).unwrap();
+        let workspace = aplint::Workspace::new(config).unwrap();
+        let linter = workspace.linter();
+        group.bench_function(BenchmarkId::from_parameter(count), |b| {
+            b.iter(|| linter.lint("Generated.cls", black_box(&src)))
+        });
+    }
+    group.finish();
+}
+
 fn bench_parse(c: &mut Criterion) {
     let mut g = c.benchmark_group("parse");
     for n in SIZES {
@@ -257,6 +290,7 @@ criterion_group!(
     benches,
     bench_editor,
     bench_parse,
+    bench_xpath,
     bench_lint,
     bench_categories,
     bench_flow

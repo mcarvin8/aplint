@@ -82,7 +82,7 @@ impl Scanner {
         let before = out.len();
         enum Source<'a> {
             Builtin(&'static Meta),
-            Custom(&'a crate::config::RegexRule),
+            Custom(&'a crate::config::CustomRule),
         }
         let mut emit = |offsets: &mut Vec<usize>, source: Source<'_>| {
             let (code, name, severity, message) = match source {
@@ -134,8 +134,8 @@ impl Scanner {
             emit(&mut hits, Source::Builtin(builtin.meta));
         }
         if let Some(config) = custom {
-            for rule in config.matching_regex(file) {
-                hits.extend(rule.pattern.find_iter(src).map(|m| m.start()));
+            for (rule, pattern) in config.matching_regex(file) {
+                hits.extend(pattern.find_iter(src).map(|m| m.start()));
                 emit(&mut hits, Source::Custom(rule));
             }
         }

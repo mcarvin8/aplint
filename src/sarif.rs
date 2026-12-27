@@ -19,12 +19,16 @@ pub fn to_sarif(diags: &[Diagnostic], rules: &[&dyn Rule]) -> Value {
     report(diags, rules, &[])
 }
 
-/// Include all selected workspace rules, including custom Regex descriptors.
+/// Include all selected workspace rules, including custom descriptors.
 pub fn workspace_report(diags: &[Diagnostic], workspace: &crate::Workspace) -> Value {
     report(diags, workspace.rules(), workspace.custom_rules())
 }
 
-fn report(diags: &[Diagnostic], rules: &[&dyn Rule], custom: &[crate::config::RegexRule]) -> Value {
+fn report(
+    diags: &[Diagnostic],
+    rules: &[&dyn Rule],
+    custom: &[crate::config::CustomRule],
+) -> Value {
     let mut rule_list: Vec<Value> = rules
         .iter()
         .map(|r| {
@@ -44,7 +48,7 @@ fn report(diags: &[Diagnostic], rules: &[&dyn Rule], custom: &[crate::config::Re
             "id": r.name, "name": r.name,
             "shortDescription": { "text": r.message },
             "defaultConfiguration": { "level": level(r.severity) },
-            "properties": { "tags": ["regex"] },
+            "properties": { "tags": [r.category()] },
         })
     }));
     let results: Vec<Value> = diags

@@ -1,8 +1,29 @@
 # Custom PMD Apex XPath audit
 
-**Recommendation:** build a PMD-compatible view of Apex calls and test it with a Rust
-XPath 3.1 evaluator before expanding the supported node set. Keep this work opt-in.
-A parser accepting an expression says nothing about whether it will find the right code.
+The first [native XPath subset](configuration.md#custom-apex-xpath-rules) supports
+method calls and optional name equality. It compiles directly to call checks and uses
+the existing Apex traversal. The general XPath 3.1 evaluator below remains experimental
+and is absent from the shipped binary.
+
+### Reproduce the method call comparison
+
+Use PMD 7.23.0 with Java and Python 3, then run the following from the repository root.
+
+```sh
+cargo build --release
+python scripts/compare_xpath.py --aplint target/release/aplint --pmd pmd
+cargo bench --bench lint -- xpath
+```
+
+The comparison creates equivalent PMD XML and aplint TOML for one synthetic class.
+It checks the multiset of rule names and starting positions, including nested calls,
+qualified names, case, Unicode before a call and computed receivers. All 63 findings
+matched across 13 rules on Windows ARM64. The native configuration parser accepted
+six of the 121 distinct sampled expressions and rejected the other 115 explicitly.
+The six comprise five full-name checks and a method-name check for
+`getRecordTypeInfosByName`. This narrow fixture does not establish parity for arbitrary input.
+The in-memory benchmark compares a fixed built-in rule with zero, one or ten XPath
+rules on the same class. Parsing is timed, configuration loading is excluded.
 
 ## Current behavior
 
@@ -122,7 +143,7 @@ For a static binding check, wrap each affected query with
 `let $property := () return (EXPRESSION)` for each referenced rule property.
 `NoSingleLetterVariableName` needs both `allowedNames` and `reportInTestClasses`.
 All 121 compiled with these placeholders. Actual evaluation requires properly typed
-values. No public rule was run against an Apex tree or compared with PMD in this audit.
+values. The general evaluator probe performed no PMD finding comparison.
 
 ### Stack and compilation follow-up
 
@@ -157,22 +178,16 @@ backends before committing to a lazy view.
    rulesets. Running migration against the 20 pinned files produced individual
    warnings for all 152 Apex and 51 XML XPath rules. The importer never loads
    Java classes or fetches external rulesets.
-2. **Prove one complete rule.** Use a pinned PMD 7 CLI only in a comparison harness.
-   Run the example below against the probe, unqualified calls, chained receivers,
-   arguments containing calls, mixed casing, comments and non-ASCII text. Compare
-   rule, normalized path, location and finding count. Include an unrelated call as a
-   negative control. Capture the PMD AST when results disagree.
-3. **Expose explicit configuration.** Mirror custom Regex with a proposed
-   `[[xpath]]` table in `aplint.toml`. Migrate name, message, expression, property
-   declarations and priority using the existing severity map. Reject duplicate names,
-   missing property bindings, unsupported dialects and scalar results. Validate the
-   supported node and attribute set before scanning. Unknown names can otherwise
-   return empty results silently. Keep a single configuration source initially.
-4. **Integrate and expand.** Compile once per configuration where thread safety permits.
-   Build one view per selected Apex file only if needed. Route diagnostics through
-   existing selectors, suppressions, overrides, baselines, SARIF, LSP and Node.
-   Test edits to expressions and property values against the cache. Add ancestors,
-   modifiers, annotations, siblings and typed variables in measured batches.
+2. **Method call comparison (implemented).** Run the pinned PMD comparison above.
+   Expand the fixture for new predicates and inspect PMD node dumps for disagreements.
+3. **Explicit configuration (implemented for calls).** Users supply `[[xpath]]`
+   tables directly. Future XML migration should translate only validated expressions,
+   literal messages and supported priorities. Keep warnings for unsupported classes,
+   property bindings, dialects and expressions.
+4. **Integration and expansion.** The current implementation shares the Apex tree,
+   suppression logic, selectors, cache and SARIF reporting. Next, check downstream
+   binding metadata and add ancestors, modifiers, annotations, siblings and typed
+   variables in measured batches.
 5. **Set rollout gates.** Compare a build without XPath to a build with the evaluator
    and zero, one and many enabled rules. Record binary size, peak memory, cold CLI,
    warm cache and editor latency. Track unsupported definitions, mismatched findings
