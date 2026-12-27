@@ -115,7 +115,23 @@ impl Migration {
                     continue;
                 }
             }
-            let reference = node.attribute("ref").unwrap_or("");
+            let Some(reference) = node.attribute("ref") else {
+                // Include the location so duplicate names survive warning deduplication.
+                let position = doc.text_pos_at(node.range().start);
+                let name = node.attribute("name").unwrap_or("<unnamed>");
+                let class = node.attribute("class").unwrap_or("<missing>");
+                let language = node.attribute("language").unwrap_or("unspecified");
+                let kind = match class {
+                    "net.sourceforge.pmd.lang.rule.xpath.XPathRule"
+                    | "net.sourceforge.pmd.lang.rule.XPathRule"
+                    | "net.sourceforge.pmd.lang.apex.rule.ApexXPathRule" => "XPath",
+                    _ => "inline",
+                };
+                self.skip(format!(
+                    "PMD {kind} rule {name:?} ({class:?}, language {language:?}) at {position}. Keep this check in PMD."
+                ));
+                continue;
+            };
             let matches: Vec<_> = all
                 .iter()
                 .map(|r| r.meta())
