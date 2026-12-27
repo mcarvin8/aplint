@@ -217,3 +217,124 @@ fn suppression_targets_require_the_right_prefix_and_rule() {
         );
     }
 }
+
+fn predicate_config(predicate: &str) -> Result<Config, anyhow::Error> {
+    let expression = format!("//MethodCallExpression[{predicate}]");
+    Config::parse(
+        &format!(
+            "select=['Calls']\n[[xpath]]\nname='Calls'\nmessage='Review'\nexpression={expression:?}"
+        ),
+        Path::new("."),
+    )
+}
+
+fn calls(predicate: &str) -> Vec<usize> {
+    let ws = Workspace::new(predicate_config(predicate).unwrap()).unwrap();
+    let source = "class Example { void f() {
+        debug();
+        System.DeBuG(/*not an argument*/ 1);
+        System.assertEquals(1, 2);
+        helper.publish('and or', true, 3);
+    }}";
+    ws.linter()
+        .lint("C.cls", source)
+        .into_iter()
+        .map(|d| d.line)
+        .collect()
+}
+
+#[test]
+fn method_predicates_preserve_case_precedence_and_grouping() {
+    for (predicate, expected) in [
+        (
+            "starts-with(lower-case(@FullMethodName), 'system.')",
+            vec![3, 4],
+        ),
+        ("contains(@MethodName, 'sert')", vec![4]),
+        ("ends-with(@FullMethodName, 'DeBuG')", vec![3]),
+        ("not(ends-with(lower-case(@MethodName), 'bug'))", vec![4, 5]),
+        ("@MethodName != 'debug'", vec![3, 4, 5]),
+        (
+            "lower-case(@MethodName) = ('debug', 'publish')",
+            vec![2, 3, 5],
+        ),
+        (
+            "@MethodName='debug' or @MethodName='DeBuG' and count(*)=1",
+            vec![2],
+        ),
+        (
+            "(@MethodName='debug' or @MethodName='DeBuG') and count(*)=2",
+            vec![3],
+        ),
+        (
+            "@MethodName='debug' or @MethodName='publish' or @MethodName='assertEquals'",
+            vec![2, 4, 5],
+        ),
+        (
+            "count(*)>1 and count(*)<5 and not(@MethodName='assertEquals')",
+            vec![3, 5],
+        ),
+        (
+            "starts-with(@FullMethodName,'System.')][count(*)=2",
+            vec![3],
+        ),
+        (
+            "@MethodName = ('can''t', 'and or []', \"a\"\"b\", 'publish')",
+            vec![5],
+        ),
+    ] {
+        assert_eq!(calls(predicate), expected, "{predicate}");
+    }
+}
+
+#[test]
+fn input_count_excludes_comments_and_child_count_includes_receiver() {
+    for (predicate, expected) in [
+        ("@InputParametersSize = 0", vec![2]),
+        ("@InputParametersSize != 2", vec![2, 3, 5]),
+        ("@InputParametersSize <= 1", vec![2, 3]),
+        ("@InputParametersSize >= 2", vec![4, 5]),
+        ("count(*) < 3", vec![2, 3]),
+        ("count(*) > 3", vec![5]),
+        ("count(*) = 1", vec![2]),
+        ("count(*) = 2", vec![3]),
+    ] {
+        assert_eq!(calls(predicate), expected, "{predicate}");
+    }
+}
+
+#[test]
+fn reject_partial_predicates_and_bound_only_nested_groups() {
+    for predicate in [
+        "",
+        "count(*)",
+        "count(*)=1.5",
+        "count(*) == 2",
+        "count(//Method)>0",
+        "@InputParametersSize='2'",
+        "@InputParametersSize > -1",
+        "not(@MethodName='x'",
+        "@MethodName='x' or",
+        "and @MethodName='x'",
+        "@MethodName='x'][ancestor::UserClass",
+        "@MethodName='unterminated",
+        "@MethodName=debug",
+        "@MethodName='x' !",
+        "@MethodName=()",
+        "@MethodName=('x',)",
+        "lower-case(@Name)='x'",
+        "contains(@MethodName, @FullMethodName)",
+        "ends-with(@MethodName,'x','y')",
+        "matches(@FullMethodName,'x')",
+        "not()",
+        "@MethodName = 'x' and $strict",
+        "@MethodName != ('x','y')",
+    ] {
+        assert!(predicate_config(predicate).is_err(), "{predicate}");
+    }
+    let nest = |n| format!("{}count(*)=1{}", "not(".repeat(n), ")".repeat(n));
+    assert_eq!(calls(&nest(16)), [2]);
+    assert!(predicate_config(&nest(17)).is_err());
+    let flat = vec!["count(*)=1"; 100].join(" or ");
+    assert_eq!(calls(&flat), [2]);
+}

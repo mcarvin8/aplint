@@ -543,3 +543,34 @@ fn output_is_validated_and_never_clobbered() {
     );
     assert_eq!(fs::read(path).unwrap(), original);
 }
+
+#[test]
+fn compound_xpath_migrates_only_when_every_predicate_is_supported() {
+    let property = r#"<property name="xpath"><value>//MethodCallExpression[
+        starts-with(lower-case(@FullMethodName), 'system.assert')
+        and not(@MethodName = 'assertEquals')
+    ][@InputParametersSize &lt; 2]</value></property>"#;
+    let good = xpath_rule("NeedMessage", property);
+    let unsupported = xpath_rule(
+        "Scoped",
+        &property.replace("</value>", "[ancestor::UserClass]</value>"),
+    );
+    let (cfg, warnings) = convert(
+        "policy.xml",
+        &format!("<ruleset>{good}{unsupported}</ruleset>"),
+    );
+    assert_eq!(cfg.select, ["NeedMessage"]);
+    assert_eq!(warnings.lines().count(), 1);
+    assert!(warnings.contains("invalid XPath for Scoped"), "{warnings}");
+    let ws = Workspace::new(cfg).unwrap();
+    let hits = ws.linter().lint(
+        "C.cls",
+        "class C { void f(){
+        System.assert(true);
+        System.assert(true, 'message');
+        System.assertEquals(1, 2);
+    }}",
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].line, 2);
+}
