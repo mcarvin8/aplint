@@ -24,13 +24,49 @@ The importer groups five input levels into three aplint severities.
 
 ## Custom PMD XPath rules
 
-For each skipped inline XPath rule, `aplint migrate` reports its name, class, language
-and XML line and column on stderr. An XPath-only ruleset fails without creating an
-output file. A ruleset containing both built-in references and XPath definitions
-can still produce a valid configuration. Review
-warnings and copy supported [method call expressions](configuration.md#custom-apex-xpath-rules)
-into `[[xpath]]` tables manually. Keep running the original checks until you have
-verified equivalent coverage. See the [XPath compatibility audit](xpath-audit.md).
+The importer converts supported inline Apex XPath definitions to
+[`[[xpath]]` tables](configuration.md#custom-apex-xpath-rules) and selects each by
+name. Rulesets containing only supported XPath rules work without built-in checks.
+For example, this rule inside a PMD ruleset flags calls to `System.debug`.
+
+```xml
+<rule name="NoDebug" language="apex" message="Use the project logger."
+      class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+  <priority>2</priority>
+  <properties>
+    <property name="xpath">
+      <value><![CDATA[//MethodCallExpression[lower-case(@FullMethodName) = 'system.debug']]]></value>
+    </property>
+  </properties>
+</rule>
+```
+
+The resulting configuration includes the following settings.
+
+```toml
+select = ["NoDebug"]
+
+[[xpath]]
+name = "NoDebug"
+expression = "//MethodCallExpression[lower-case(@FullMethodName) = 'system.debug']"
+message = "Use the project logger."
+severity = "error"
+```
+
+- The class and language must match the example. Supply one `xpath` property
+  using a `value` attribute or a nested `<value>` element. CDATA is supported.
+- The name must be a valid custom rule ID. When names collide ignoring case,
+  the first valid definition wins. Use a literal, single-line message without braces.
+- Priorities use the mapping above. An omitted priority becomes `info`, matching
+  PMD 7.23.0's default priority 5. Handwritten TOML still defaults to `warning`.
+- Legacy classes, other languages, additional properties, version restrictions,
+  message templates and unsupported expressions cause the entire rule to be skipped.
+  The warning gives the rule name, class, language, XML location and reason.
+  Review warnings even when migration succeeds. If nothing is supported, migration
+  fails without creating an output file.
+
+Keep checking skipped rules separately. See the [XPath audit](xpath-audit.md)
+for the comparison procedure and coverage limits.
 
 ## Check the result
 

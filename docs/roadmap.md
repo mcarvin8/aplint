@@ -32,6 +32,7 @@
 - [x] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`
 - [x] Identify skipped inline PMD rules by name, class, language and XML location during migration
 - [x] Check [custom Apex XPath method call rules](configuration.md#custom-apex-xpath-rules)
+- [x] [Migrate supported inline XPath rules](migration.md#custom-pmd-xpath-rules) from PMD XML
 - [ ] Expand [PMD XPath coverage](xpath-audit.md) to additional nodes, attributes and predicates
 - [x] Baseline existing findings so CI can fail on new violations
 - [x] Add opt-in [incremental CLI caching](ci.md#incremental-caching) for unchanged files and refresh cross-file findings when inputs change
