@@ -22,6 +22,13 @@ The importer groups five input levels into three aplint severities.
 | 3 | Moderate | `warning` |
 | 4, 5 | Low, Info | `info` |
 
+## Custom PMD XPath rules
+
+Inline XPath rules are skipped during migration. A ruleset containing both built-in
+references and XPath definitions can still produce a valid configuration. Review
+warnings and keep running those custom checks separately until you have verified
+equivalent coverage. See the [XPath compatibility audit](xpath-audit.md).
+
 ## Check the result
 
 Run `aplint rules --config aplint.toml` to inspect the selected rules and `aplint check force-app --config aplint.toml --format json` to check the resulting findings and severities. Review [known differences](compatibility.md) before enabling a CI gate. See [configuration](configuration.md) for manual adjustments.
