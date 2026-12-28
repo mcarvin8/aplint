@@ -15,6 +15,7 @@ A fast Salesforce linter written in Rust. Check Apex, Flow metadata and project 
 - Run without Java, Python, Salesforce CLI or an authenticated org.
 - Keep PMD rule names and existing `@SuppressWarnings('PMD.<Rule>')` and `// NOPMD` suppressions.
 - Follow data through subflows and resolve Apex references across package directories.
+- Run custom Apex XPath rules natively and import supported inline rules from PMD XML.
 - Import existing configuration and use a baseline to fail CI only on new findings.
 
 ## Performance and parity
@@ -146,6 +147,25 @@ aplint migrate code-analyzer.yml --output aplint.toml
 
 The first command previews TOML. The second creates a new file. Review warnings for settings that need manual changes. See [migration coverage](https://github.com/mcarvin8/aplint/blob/main/docs/migration.md).
 
+### Custom Apex XPath rules
+
+Add a `[[xpath]]` rule to `aplint.toml` to check parsed Apex without installing PMD or Java.
+
+```toml
+[[xpath]]
+name = "NoDebug"
+expression = "//MethodCallExpression[lower-case(@FullMethodName) = 'system.debug']"
+message = "Remove debug logging"
+```
+
+Run `aplint check . --select xpath` to check just your XPath rules. To try an existing
+ruleset, preview it with `aplint migrate ruleset.xml`. Review the warnings before
+replacing any PMD checks. Migration skips unsupported rules and invalid handwritten
+expressions fail configuration loading.
+
+See the [supported XPath subset](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md#custom-apex-xpath-rules)
+and [compatibility audit](https://github.com/mcarvin8/aplint/blob/main/docs/xpath-audit.md).
+
 ### Custom Regex rules
 
 Add a `[[regex]]` table to `aplint.toml` with a name, pattern, file globs and message. See the [custom rule example](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md#custom-regex-rules).
@@ -184,7 +204,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 
 | Guide | Topics |
 | --- | --- |
-| [Configuration](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md) | Rule options, severity, custom Regex rules and suppressions |
+| [Configuration](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md) | Rule options, severity, custom Regex and XPath rules, and suppressions |
 | [Migration](https://github.com/mcarvin8/aplint/blob/main/docs/migration.md) | PMD XML and Code Analyzer YAML |
 | [Custom Apex XPath rules](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md#custom-apex-xpath-rules) | Check Apex classes, methods, calls and statements using annotations, modifiers and sibling order |
 | [PMD XPath audit](https://github.com/mcarvin8/aplint/blob/main/docs/xpath-audit.md) | Custom Apex rulesets, compatibility gaps and proposed support |

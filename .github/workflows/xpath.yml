@@ -1,0 +1,55 @@
+name: XPath parity
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/xpath.yml'
+      - 'scripts/compare_xpath.py'
+      - 'src/xpath.rs'
+      - 'src/xpath/**'
+      - 'src/migrate/**'
+      - 'src/config.rs'
+      - 'src/lib.rs'
+      - 'src/workspace.rs'
+      - 'src/rules/helpers.rs'
+      - 'tests/xpath.rs'
+      - 'tests/migrate.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xpath-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned PMD
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o pmd.zip \
+            'https://github.com/pmd/pmd/releases/download/pmd_releases%2F7.23.0/pmd-dist-7.23.0-bin.zip'
+          echo 'd099c3b46e0cc6564d3dfeae02449b8e0f75ea2fb061f072273b39927204e1be  pmd.zip' | sha256sum --check
+          unzip -q pmd.zip
+          chmod +x pmd-bin-7.23.0/bin/pmd
+      - name: Compare migrated XPath diagnostics
+        run: |
+          cargo build --locked
+          python3 scripts/compare_xpath.py --aplint target/debug/aplint \
+            --pmd "$RUNNER_TEMP/pmd-bin-7.23.0/bin/pmd" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

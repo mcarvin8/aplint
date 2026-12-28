@@ -210,3 +210,31 @@ fn unavailable_cache_and_unreadable_sources_preserve_results() {
     assert!(stderr.contains("misses=2"), "{stderr}");
     assert_eq!(out.stdout, check(root, &[]).stdout);
 }
+
+#[test]
+fn xpath_cache_tracks_expression_and_rendered_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("Example.cls"),
+        "class Example { void f(){ System.debug(1); } }",
+    )
+    .unwrap();
+    let config = root.join("aplint.toml");
+    let policy = r#"select=['xpath']
+[[xpath]]
+name='Policy'
+expression="//MethodCallExpression[@MethodName=$method]"
+pmd_message=true
+message='Review {0} for ${team}'
+properties={method='debug',team='Support'}
+"#;
+    fs::write(&config, policy).unwrap();
+    let first = compare(root, &[], "misses=1");
+    assert!(first.contains("Review debug for Support"));
+    assert_eq!(compare(root, &[], "hits=1"), first);
+    fs::write(&config, policy.replace("Support", "Sales")).unwrap();
+    assert!(compare(root, &[], "misses=1").contains("Review debug for Sales"));
+    fs::write(&config, policy.replace("MethodName", "FullMethodName")).unwrap();
+    assert_eq!(compare(root, &[], "misses=1").trim(), "[]");
+}
