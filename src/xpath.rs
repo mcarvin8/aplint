@@ -96,6 +96,19 @@ impl<'a, 't, 'c> Subject<'a, 't, 'c> {
     fn new(node: Node<'t>, ctx: &'c Ctx<'a, 't>) -> Self {
         let raw = helpers::name_of(node, ctx).unwrap_or_default();
         let name = match node.kind() {
+            "query_expression" => Cow::Borrowed(
+                ctx.text(node)
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .unwrap_or_default()
+                    .trim(),
+            ),
+            "string_literal" => Cow::Borrowed(
+                ctx.text(node)
+                    .strip_prefix('\'')
+                    .and_then(|s| s.strip_suffix('\''))
+                    .unwrap_or_default(),
+            ),
             "annotation" => Cow::Borrowed(helpers::annotation_correction(raw).unwrap_or(raw)),
             "trigger_declaration" => Cow::Borrowed("invoke"),
             "static_initializer" => Cow::Borrowed("<clinit>"),
@@ -241,6 +254,24 @@ pub(crate) fn check<'a>(
     out: &mut Vec<(Point, &'a CustomRule, String)>,
 ) {
     let scope = match node.kind() {
+        "query_expression"
+            if node
+                .named_child(0)
+                .is_some_and(|n| n.kind() == "soql_query_body") =>
+        {
+            Scope::Soql
+        }
+        "string_literal" => {
+            // PMD omits annotation arguments and query text, but visits Apex binds.
+            if let Some(parent) = helpers::enclosing(
+                node,
+                &["annotation", "query_expression", "bound_apex_expression"],
+            ) && parent.kind() != "bound_apex_expression"
+            {
+                return;
+            }
+            Scope::StringLiteral
+        }
         "annotation" => Scope::Annotation,
         "class_declaration" => Scope::Class,
         "method_invocation" => Scope::Call,
@@ -278,7 +309,7 @@ pub(crate) fn check<'a>(
             Some(template) => {
                 let image = match query.root {
                     Scope::Trigger => subject.attribute(Attribute::Raw),
-                    Scope::Variables | Scope::Return => "null",
+                    Scope::Variables | Scope::Return | Scope::Soql => "null",
                     _ => subject.attribute(Attribute::Name),
                 };
                 template.render(image)

@@ -865,3 +865,80 @@ fn pmd_messages_are_opt_in_and_checked_before_linting() {
         assert!(Config::parse(&toml, Path::new(".")).is_err(), "{message}");
     }
 }
+
+#[test]
+fn soql_keeps_query_text_and_excludes_sosl_and_subqueries() {
+    let source = "class C { void run() {
+[  select Id, (select Id from Contacts) from Account WHERE Id=:ids[0] ];
+[SELECT Id FROM Account with
+ USER_MODE];
+[FIND 'abc' IN ALL FIELDS RETURNING Account(Id)];
+}}";
+    for (query, expected) in [
+        ("//SoqlExpression", vec![(2, 1), (3, 1)]),
+        (
+            "//SoqlExpression[ancestor::Method[@Image='run']][ancestor::UserClass[@Image='C']][starts-with(@Query,'select')][ends-with(@Query,':ids[0]')]",
+            vec![(2, 1)],
+        ),
+        (
+            r"//SoqlExpression[matches(@Query,'WITH\s+USER_MODE','i')]",
+            vec![(3, 1)],
+        ),
+        (
+            "//SoqlExpression[contains(lower-case(@Query),'user_mode')]",
+            vec![(3, 1)],
+        ),
+    ] {
+        assert_eq!(context_hits(query, source), expected, "{query}");
+    }
+}
+
+#[test]
+fn string_literals_preserve_escapes_and_apex_bind_context() {
+    let src = r"@SuppressWarnings('Other') class C {
+ void f(){
+ Account a=[SELECT Id FROM Account WHERE Name='text' AND Id=:lookup('bind')];
+ log(('wrapped'));
+ log('one' + 'two');
+ log(1, true, null);
+ log('a\nb');
+ log('');
+ }
+}";
+    let strings = "//LiteralExpression[@String=true()]";
+    let lines = |query: &str| {
+        context_hits(query, src)
+            .into_iter()
+            .map(|(l, _)| l)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(strings), [3, 4, 5, 5, 7, 8]);
+    assert_eq!(
+        lines(&format!(
+            r"{strings}[ancestor::Method[@Image='f']][@Image='a\nb']"
+        )),
+        [7]
+    );
+    assert_eq!(
+        lines("//MethodCallExpression[LiteralExpression[@String=true()]]"),
+        [3, 4, 7, 8]
+    );
+    assert_eq!(
+        lines("//MethodCallExpression[LiteralExpression[@String=true()][@Image='wrapped']]"),
+        [4]
+    );
+    assert_eq!(
+        lines("//MethodCallExpression[LiteralExpression[@String=true()][@Image='']]"),
+        [8]
+    );
+    for expr in [
+        "//LiteralExpression",
+        "//LiteralExpression[@String=false()]",
+        "//MethodCallExpression[LiteralExpression]",
+        "//SoqlExpression[@Image='x']",
+        "//SoqlExpression[@CanonicalQuery='x']",
+    ] {
+        let toml = format!("[[xpath]]\nname='Policy'\nmessage='Check'\nexpression={expr:?}");
+        assert!(Config::parse(&toml, Path::new(".")).is_err(), "{expr}");
+    }
+}

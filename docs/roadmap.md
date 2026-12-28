@@ -39,6 +39,7 @@
 - [x] Bind [typed XPath properties](configuration.md#typed-xpath-properties) and migrate inline defaults
 - [x] Check trigger and annotation names with [XPath pattern matching](configuration.md#pattern-matching)
 - [x] Migrate and render [PMD XPath diagnostic messages](configuration.md#xpath-diagnostic-messages)
+- [x] Check [inline SOQL and Apex string literals](configuration.md#soql-and-string-literals) with XPath
 - [ ] Expand [PMD XPath coverage](xpath-audit.md) to additional result nodes and functions
 - [x] Baseline existing findings so CI can fail on new violations
 - [x] Add opt-in [incremental CLI caching](ci.md#incremental-caching) for unchanged files and refresh cross-file findings when inputs change

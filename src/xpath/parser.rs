@@ -38,6 +38,8 @@ impl Query {
         parser.expect("//")?;
         let mut filters = Vec::new();
         parser.scope = match parser.next()? {
+            "SoqlExpression" => Scope::Soql,
+            "LiteralExpression" => parser.string_literal_scope()?,
             "MethodCallExpression" => Scope::Call,
             "UserClass" => Scope::Class,
             "ModifierNode" => {
@@ -143,6 +145,14 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // Consume the mandatory type guard before accepting any other filters.
+    fn string_literal_scope(&mut self) -> Result<Scope> {
+        for token in ["[", "@", "String", "=", "true", "(", ")", "]"] {
+            self.expect(token)?;
+        }
+        Ok(Scope::StringLiteral)
+    }
+
     fn atom(&mut self, depth: usize) -> Result<Predicate> {
         let token = self.next()?;
         if let ("@", Some(&key)) = (token, self.tokens.first())
@@ -185,7 +195,9 @@ impl<'a> Parser<'a> {
                 })
             }
             "preceding-sibling" | "following-sibling" | "descendant" | "ancestor"
-            | "ModifierNode" | "Annotation" | "Method" => self.path(token, depth),
+            | "LiteralExpression" | "ModifierNode" | "Annotation" | "Method" => {
+                self.path(token, depth)
+            }
             "." => {
                 self.expect("/")?;
                 let step = self.next()?;
@@ -322,6 +334,8 @@ impl<'a> Parser<'a> {
             }
             (
                 Scope::Call
+                | Scope::Soql
+                | Scope::StringLiteral
                 | Scope::Return
                 | Scope::Variables
                 | Scope::Method
@@ -346,12 +360,22 @@ impl<'a> Parser<'a> {
                         )
                     }
                     "Method"
-                        if matches!(self.scope, Scope::Call | Scope::Return | Scope::Variables) =>
+                        if matches!(
+                            self.scope,
+                            Scope::Call
+                                | Scope::Soql
+                                | Scope::StringLiteral
+                                | Scope::Return
+                                | Scope::Variables
+                        ) =>
                     {
                         (Step::AncestorMethod, Scope::Method)
                     }
                     _ => bail!("unsupported ancestor"),
                 }
+            }
+            (Scope::Call, "LiteralExpression") => {
+                (Step::StringArgument, self.string_literal_scope()?)
             }
             (Scope::Class, "Method") => (Step::Method, Scope::Method),
             (Scope::Class | Scope::EnclosingClass | Scope::Method, "ModifierNode") => {
@@ -394,7 +418,9 @@ impl<'a> Parser<'a> {
             ensure!(start == "@", "expected a string attribute");
         }
         let attr = match (self.scope, self.next()?) {
-            (Scope::Call, "MethodName")
+            (Scope::Soql, "Query")
+            | (Scope::StringLiteral, "Image")
+            | (Scope::Call, "MethodName")
             | (Scope::Class | Scope::EnclosingClass, "SimpleName" | "Image")
             | (Scope::Method, "Image")
             | (Scope::Annotation, "Name" | "Image") => {
@@ -509,17 +535,27 @@ fn compile_pattern(pattern: &str, flags: &str) -> Result<Regex> {
             "unsupported matches() syntax {extension}"
         );
     }
+    let mut translated = String::new();
     let mut chars = pattern.chars();
     while let Some(c) = chars.next() {
         if c == '\\' {
             let escaped = chars.next().context("incomplete matches() escape")?;
+            if escaped == 's' {
+                // XPath whitespace excludes nonbreaking spaces and other Unicode separators.
+                translated.push_str(r"[ \t\r\n]");
+                continue;
+            }
+            translated.push(c);
+            translated.push(escaped);
             ensure!(
                 r"\.|-^?*+{}()[]$".contains(escaped),
                 "unsupported matches() escape"
             );
+        } else {
+            translated.push(c);
         }
     }
-    regex::RegexBuilder::new(pattern)
+    regex::RegexBuilder::new(&translated)
         .case_insensitive(flags == "i")
         .build()
         .context("invalid matches() pattern")
