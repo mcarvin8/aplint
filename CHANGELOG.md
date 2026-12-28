@@ -6,6 +6,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.5](https://github.com/mcarvin8/aplint/compare/v0.10.4...v0.10.5) - 2026-12-28
+
+### ⛰️ Features
+
+
+- Support XPath checks on inline SOQL and Apex string literals ([#93](https://github.com/mcarvin8/aplint/pull/93)) - ([58c9059](https://github.com/mcarvin8/aplint/commit/58c90594f8d545beed291d6c05da2c0b22686f2d))
+- Migrate and render PMD XPath diagnostic messages ([#92](https://github.com/mcarvin8/aplint/pull/92)) - ([cafef11](https://github.com/mcarvin8/aplint/commit/cafef11b85f8cce01f3d43d1ee181fb1fde411ba))
+- Support XPath pattern matching and Apex trigger and annotation findings ([#91](https://github.com/mcarvin8/aplint/pull/91)) - ([779efa1](https://github.com/mcarvin8/aplint/commit/779efa14d606f62ad500ed332fe0c332e5e8fec0))
+- Bind typed Apex XPath properties and migrate inline PMD defaults ([#90](https://github.com/mcarvin8/aplint/pull/90)) - ([f440a04](https://github.com/mcarvin8/aplint/commit/f440a04ecc88987e4100853e902eb61e9236989a))
+- Support Apex XPath method and statement findings and sibling navigation ([#89](https://github.com/mcarvin8/aplint/pull/89)) - ([b6adf97](https://github.com/mcarvin8/aplint/commit/b6adf9777c323b1e0f4726a00495f10888ed0709))
+- Support Apex class and ancestor predicates in XPath rules ([#88](https://github.com/mcarvin8/aplint/pull/88)) - ([da2af5e](https://github.com/mcarvin8/aplint/commit/da2af5e6fb609c758d407eb63b6a99b6876868fa))
+- Expand XPath method call rules with string, boolean and count predicates ([#87](https://github.com/mcarvin8/aplint/pull/87)) - ([887283a](https://github.com/mcarvin8/aplint/commit/887283a1de1aba6f8bad29bc8218f0ecc8fc9bb7))
+- Migrate supported PMD Apex XPath rules to aplint.toml ([#86](https://github.com/mcarvin8/aplint/pull/86)) - ([2a9f214](https://github.com/mcarvin8/aplint/commit/2a9f214949f6ceca5d9c36b5a656e27e9d57d75d))
+- Support custom XPath method call rules for Apex ([#85](https://github.com/mcarvin8/aplint/pull/85)) - ([c93d110](https://github.com/mcarvin8/aplint/commit/c93d110b672f216c179f3fcdda46d52df39a412b))
+
+### 🐛 Bug Fixes
+
+
+- Identify skipped inline XPath rules during PMD migration ([#84](https://github.com/mcarvin8/aplint/pull/84)) - ([182aca6](https://github.com/mcarvin8/aplint/commit/182aca64cc5e705f05982b97e73797ac0cce5e7c))
+
+### 📚 Documentation
+
+
+- Audit custom PMD Apex XPath rules and migration gaps ([#82](https://github.com/mcarvin8/aplint/pull/82)) - ([dd9903c](https://github.com/mcarvin8/aplint/commit/dd9903c196ba6d9e1a8c439a49474dbf9d6e7871))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Verify XPath parity and release readiness ([#94](https://github.com/mcarvin8/aplint/pull/94)) - ([d50acc9](https://github.com/mcarvin8/aplint/commit/d50acc90670427a96e56139b2fa936a07748767e))
+
+
 ## [0.10.4](https://github.com/mcarvin8/aplint/compare/v0.10.3...v0.10.4) - 2026-12-23
 
 ### ⛰️ Features
