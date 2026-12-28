@@ -59,6 +59,8 @@ public with sharing class Calls {
 """
 
 RULES = {
+    "BoundCalls": "//MethodCallExpression[$enabled and @MethodName=$names and @InputParametersSize>=$minimum]",
+    "BoundClasses": "//UserClass[@Nested!=$enabled and starts-with(@Image,$prefix)]",
     "TriggerMethods": "//UserTrigger/Method[@RealLoc=true()]",
     "BeforeInvoke": "//Method[following-sibling::Method[1][@Image='invoke']]",
     "AfterLocal": "//Method[preceding-sibling::Method[@Image='localMethod']]",
@@ -142,7 +144,14 @@ def main():
             priority = index % 6
             if priority:
                 ET.SubElement(rule, "priority").text = str(priority)
-            prop = ET.SubElement(ET.SubElement(rule, "properties"), "property", name="xpath")
+            properties = ET.SubElement(rule, "properties")
+            if name.startswith("Bound"):
+                for key, kind, value in [("enabled", "Boolean", "true"), ("minimum", "Integer", "1"),
+                                         ("names", "List[String]", "debug, assertEquals"),
+                                         ("prefix", "String", "Ca")]:
+                    ET.SubElement(properties, "property", name=key, type=kind,
+                                  value=value, description=key)
+            prop = ET.SubElement(properties, "property", name="xpath")
             ET.SubElement(prop, "value").text = expr
         (root / "Local.trigger").write_text(
             "trigger Local on Account(before insert){void localMethod(String s){return;} localMethod(null);}",

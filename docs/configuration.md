@@ -197,7 +197,7 @@ Choose one of the debug policies above to avoid overlapping findings.
   is one and the child count is two. Comments do not count as arguments.
 - `and` binds more tightly than `or`. Every chained predicate must pass.
   Parentheses, `not()` and navigation steps share a limit of 16 nested levels.
-- Unsupported syntax such as nested sibling axes, variables, unknown nodes, general `count()`
+- Unsupported syntax such as nested sibling axes, local `let` bindings, unknown nodes, general `count()`
   paths or `matches()` rejects the entire rule. See the [audit](xpath-audit.md).
 - Use a unique rule ID following the custom Regex naming conventions. The name
   `xpath` is reserved. Supply a single-line message. Severity defaults to `warning`
@@ -253,6 +253,31 @@ A modifier node exists even without explicit modifiers. Method ancestry includes
 constructors, static initializers, property accessors and the trigger body (`invoke`).
 Navigation inside a predicate checks existence. An enclosing class can test for an outer
 class with `ancestor::UserClass`, but cannot descend into methods again.
+
+### Typed XPath properties
+
+Declare properties on each rule. Edit the values to tune the policy without
+changing its expression. Names are case sensitive and local to the rule.
+
+```toml
+[[xpath]]
+name = "ReviewCalls"
+message = "Review this call"
+expression = "//MethodCallExpression[$enabled and @MethodName=$names and @InputParametersSize >= $minimum]"
+
+[xpath.properties]
+enabled = true
+names = ["debug", "log"]
+minimum = 1
+```
+
+Use a string where a quoted literal is allowed, a string array on the right
+of `=` for membership, a nonnegative 32-bit signed integer for counts, or
+a Boolean as a predicate or on the right of a Boolean attribute comparison.
+Values are bound at compile time. A quoted `'$name'` stays literal.
+Names start with an ASCII letter or underscore and can also contain digits
+and hyphens. The name `xpath` is reserved. Missing bindings and type mismatches
+reject the rule.
 
 ### Method and statement findings
 

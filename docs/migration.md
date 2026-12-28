@@ -55,11 +55,16 @@ severity = "error"
 
 - The class and language must match the example. Supply one `xpath` property
   using a `value` attribute or a nested `<value>` element. CDATA is supported.
+- Inline `String`, `Integer`, `Boolean` and `List[String]` property declarations
+  become [typed XPath properties](configuration.md#typed-xpath-properties).
+  For example, `<property name="minimum" type="Integer" value="2" description="Minimum"/>`
+  binds `$minimum` to the integer 2. Use comma-separated lists without escapes.
+  External ruleset overrides and local XPath variable declarations are unsupported.
 - The name must be a valid custom rule ID. When names collide ignoring case,
   the first valid definition wins. Use a literal, single-line message without braces.
 - Priorities use the mapping above. An omitted priority becomes `info`, matching
   PMD 7.23.0's default priority 5. Handwritten TOML still defaults to `warning`.
-- Legacy classes, other languages, additional properties, version restrictions,
+- Legacy classes, other languages, unsupported properties, version restrictions,
   message templates and unsupported expressions cause the entire rule to be skipped.
   The warning gives the rule name, class, language, XML location and reason.
   Review warnings even when migration succeeds. If nothing is supported, migration

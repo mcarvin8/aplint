@@ -681,3 +681,51 @@ fn statement_siblings_and_qualified_arguments() {
         [(5, 2)]
     );
 }
+
+#[test]
+fn xpath_properties_are_typed_and_rule_local() {
+    let src = "class C {void f(){foo(1);bar();}}";
+    let spec = |expr: &str, props: &str| {
+        format!(
+            "select=['Policy']\n[[xpath]]\nname='Policy'\nmessage='Warn'\nexpression={expr:?}\nproperties={{ {props} }}"
+        )
+    };
+    for (expr, props, count) in [
+        (
+            "$enabled and @MethodName=$names and @InputParametersSize>=$min",
+            "enabled=true, names=['foo','bar'], min=1",
+            1,
+        ),
+        ("$enabled", "enabled=false", 0),
+        ("@MethodName=$name", "name='foo'", 1),
+        ("@MethodName=$names", "names=[]", 0),
+        ("@MethodName!=$name", "name='bar'", 1),
+        ("starts-with(@MethodName,$prefix)", "prefix='f'", 1),
+        ("@MethodName=$name", r#"name="foo' or @MethodName='bar""#, 0),
+        ("@MethodName='$name'", "name='foo'", 0),
+    ] {
+        let toml = spec(&format!("//MethodCallExpression[{expr}]"), props);
+        assert_eq!(
+            Workspace::new(config(&toml))
+                .unwrap()
+                .linter()
+                .lint("C.cls", src)
+                .len(),
+            count,
+            "{expr}"
+        );
+    }
+    for (expr, props) in [
+        ("$flag", "flag='true'"),
+        ("$flag", "Flag=true"),
+        ("@MethodName=$name", "name=false"),
+        ("contains(@MethodName,$value)", "value=['foo']"),
+        ("@InputParametersSize=$min", "min=-1"),
+        ("@InputParametersSize=$min", "min='1'"),
+        ("$flag", "flag=true,xpath=false"),
+        ("$flag", "flag=true,'bad key'=1"),
+    ] {
+        let toml = spec(&format!("//MethodCallExpression[{expr}]"), props);
+        assert!(Config::parse(&toml, Path::new(".")).is_err(), "{props}");
+    }
+}
