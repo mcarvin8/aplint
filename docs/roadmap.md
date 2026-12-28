@@ -26,7 +26,7 @@
 
 ## Configuration and CI
 
-- [ ] Publish a GitHub Action bundled with esbuild that downloads and verifies the native aplint binary for the runner and runs checks without a manual installation
+- [x] Publish the [aplint GitHub Action](https://github.com/marketplace/actions/aplint-salesforce-linter) with automatic download and checksum verification of the native binary
 - [x] Support custom Regex rules in `aplint.toml` with file patterns, messages and severity
 - [x] Allow per-rule severity overrides
 - [x] Import supported settings from PMD `ruleset.xml` and `code-analyzer.yml`

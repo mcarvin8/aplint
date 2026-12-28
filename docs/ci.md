@@ -69,7 +69,9 @@ Pass the deployment manifest, not `destructiveChanges.xml`: deleted files have n
 
 ## GitHub code scanning
 
-Upload SARIF output to show findings in the repository's Security tab and on pull requests:
+For pull request annotations, use the [GitHub Actions quick start](../README.md#github-actions).
+For code scanning, enable it in your repository and use these job permissions and steps.
+The Action writes SARIF even when findings exist. Installation and scan errors still fail the job.
 
 ```yaml
 permissions:
@@ -77,14 +79,15 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v7
-  - name: Install aplint
-    run: gh release download --repo mcarvin8/aplint --pattern '*-x86_64-unknown-linux-gnu.tar.gz' -O - | sudo tar xz -C /usr/local/bin
-    env:
-      GH_TOKEN: ${{ github.token }}
-  - run: aplint check force-app --format sarif --exit-zero > aplint.sarif
+  - uses: mcarvin8/aplint-action@v1
+    id: lint
+    with:
+      paths: force-app
+      format: sarif
+      fail-on-findings: false
   - uses: github/codeql-action/upload-sarif@v4
     with:
-      sarif_file: aplint.sarif
+      sarif_file: ${{ steps.lint.outputs.report }}
       category: aplint
 ```
 
