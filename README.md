@@ -2,6 +2,7 @@
 
 [![Crates.io](https://img.shields.io/crates/v/aplint.svg)](https://crates.io/crates/aplint)
 [![VS Code Marketplace](https://img.shields.io/github/v/release/mcarvin8/aplint-vscode?label=VS%20Code)](https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode)
+[![GitHub Marketplace](https://img.shields.io/github/v/release/mcarvin8/aplint-action?label=GitHub%20Action)](https://github.com/marketplace/actions/aplint-salesforce-linter)
 [![CI](https://github.com/mcarvin8/aplint/workflows/CI/badge.svg)](https://github.com/mcarvin8/aplint/actions)
 [![codecov](https://codecov.io/gh/mcarvin8/aplint/graph/badge.svg)](https://codecov.io/gh/mcarvin8/aplint)
 [![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/mcarvin8/aplint)
@@ -55,6 +56,27 @@ code --install-extension mcarvin8.aplint-vscode
 ```
 
 Open an Apex class, trigger or Flow metadata file in a trusted workspace for live diagnostics and quick fixes. The [extension](https://github.com/mcarvin8/aplint-vscode) bundles its own server. For a full project report, run `aplint check .`.
+
+### GitHub Actions
+
+Save this workflow as `.github/workflows/aplint.yml` to annotate pull requests. The [aplint Action](https://github.com/marketplace/actions/aplint-salesforce-linter) downloads and verifies the native binary for your runner.
+
+```yaml
+name: Salesforce lint
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mcarvin8/aplint-action@v1
+        with:
+          paths: force-app
+```
+
+The Action reads your project's `aplint.toml` and fails on any finding by default. Set `fail-on-findings: false` under `with` for advisory checks. See [inputs and outputs](https://github.com/mcarvin8/aplint-action#inputs) for version pinning, manifests and baselines.
 
 ## Usage
 
