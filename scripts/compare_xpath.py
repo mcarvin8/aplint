@@ -59,6 +59,13 @@ public with sharing class Calls {
 """
 
 RULES = {
+    "TriggerNames": "//UserTrigger[matches(@SimpleName, '^local$', 'i')]",
+    "RawAnnotations": "//ModifierNode/Annotation[matches(@RawName, '^[a-z]')]",
+    "Annotations": "//Annotation",
+    "ClassAnnotations": "//UserClass[descendant::ModifierNode/Annotation[@Image='IsTest']]",
+    "MethodRegex": r"//MethodCallExpression[matches(@FullMethodName, '^System\.(debug|assert)$')]",
+    "BoundPattern": "//UserClass[matches(@Image,concat('^',$prefix,'lls$'))]",
+    "BoundJoin": "//MethodCallExpression[matches(@MethodName,concat('^(',string-join($names,'|'),')$'))]",
     "BoundCalls": "//MethodCallExpression[$enabled and @MethodName=$names and @InputParametersSize>=$minimum]",
     "BoundClasses": "//UserClass[@Nested!=$enabled and starts-with(@Image,$prefix)]",
     "TriggerMethods": "//UserTrigger/Method[@RealLoc=true()]",
@@ -175,7 +182,7 @@ def main():
                                                    "--format", "json", "--exit-zero"]))
         actual = Counter((v["rule"], Path(v["path"]).name, v["line"], v["column"], v["severity"]) for v in rows)
         if {k[0] for k in expected} != set(RULES):
-            raise SystemExit("PMD did not exercise every rule")
+            raise SystemExit(f"PMD did not exercise {set(RULES) - {k[0] for k in expected}}")
         if actual != expected:
             raise SystemExit(f"PMD only {expected - actual}, aplint only {actual - expected}")
         print(f"Matched {sum(actual.values())} findings across {len(RULES)} rules")

@@ -46,6 +46,7 @@ enum Attribute {
     LowerName,
     LowerFull,
     Raw,
+    LowerRaw,
 }
 
 #[derive(Debug, Clone)]
@@ -55,6 +56,7 @@ enum TextTest {
     Contains(String),
     Prefix(String),
     Suffix(String),
+    Matches(Box<regex::Regex>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -83,6 +85,7 @@ struct Subject<'a, 't, 'c> {
     full: OnceCell<String>,
     lower_name: OnceCell<String>,
     lower_full: OnceCell<String>,
+    lower_raw: OnceCell<String>,
     inputs: OnceCell<usize>,
     returns: OnceCell<usize>,
 }
@@ -110,6 +113,7 @@ impl<'a, 't, 'c> Subject<'a, 't, 'c> {
             full: OnceCell::new(),
             lower_name: OnceCell::new(),
             lower_full: OnceCell::new(),
+            lower_raw: OnceCell::new(),
             inputs: OnceCell::new(),
             returns: OnceCell::new(),
         }
@@ -122,6 +126,9 @@ impl<'a, 't, 'c> Subject<'a, 't, 'c> {
     fn attribute(&self, attr: Attribute) -> &str {
         match attr {
             Attribute::Name => &self.name,
+            Attribute::LowerRaw => self
+                .lower_raw
+                .get_or_init(|| self.attribute(Attribute::Raw).to_lowercase()),
             Attribute::Raw => helpers::name_of(self.node, self.ctx).unwrap_or_default(),
             Attribute::Full => self
                 .full
@@ -183,6 +190,7 @@ impl Predicate {
                     TextTest::Different(s) => value != s,
                     TextTest::Contains(s) => value.contains(s),
                     TextTest::Prefix(s) => value.starts_with(s),
+                    TextTest::Matches(pattern) => pattern.is_match(value),
                     TextTest::Suffix(s) => value.ends_with(s),
                 }
             }
@@ -231,6 +239,7 @@ pub(crate) fn check<'a>(
     out: &mut Vec<(Point, &'a CustomRule)>,
 ) {
     let scope = match node.kind() {
+        "annotation" => Scope::Annotation,
         "class_declaration" => Scope::Class,
         "method_invocation" => Scope::Call,
         "return_statement" => Scope::Return,
@@ -240,7 +249,12 @@ pub(crate) fn check<'a>(
     };
     let subject = Subject::new(node, ctx);
     for &(rule, query) in queries {
-        if query.root != scope || !subject.accepts(&query.filters) {
+        // The trigger declaration also represents PMD's synthetic invoke method.
+        let applies = match query.root {
+            Scope::Trigger => node.kind() == "trigger_declaration",
+            _ => query.root == scope,
+        };
+        if !applies || !subject.accepts(&query.filters) {
             continue;
         }
         if ctx.may_suppress && suppress::by_annotation(node, &rule.name, &rule.name, ctx) {

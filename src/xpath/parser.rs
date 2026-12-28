@@ -36,12 +36,18 @@ impl Query {
         parser.scope = match parser.next()? {
             "MethodCallExpression" => Scope::Call,
             "UserClass" => Scope::Class,
-            "UserTrigger" => {
+            "ModifierNode" => {
                 parser.expect("/")?;
+                parser.expect("Annotation")?;
+                Scope::Annotation
+            }
+            "UserTrigger" if parser.take("/") => {
                 parser.expect("Method")?;
                 filters.push(Predicate::Flag(super::Flag::TriggerMethod, true));
                 Scope::Method
             }
+            "Annotation" => Scope::Annotation,
+            "UserTrigger" => Scope::Trigger,
             "Method" => Scope::Method,
             "ReturnStatement" => Scope::Return,
             "VariableDeclarationStatements" => Scope::Variables,
@@ -211,6 +217,23 @@ impl<'a> Parser<'a> {
             "@" if self.scope == Scope::Call && self.take("InputParametersSize") => {
                 self.size(Size::Inputs)
             }
+            "matches" => {
+                self.expect("(")?;
+                let start = self.next()?;
+                let attr = self.attribute(start)?;
+                self.expect(",")?;
+                let pattern = self.pattern()?;
+                let flags = if self.take(",") {
+                    self.literal()?
+                } else {
+                    String::new()
+                };
+                self.expect(")")?;
+                Ok(Predicate::Name(
+                    attr,
+                    TextTest::Matches(Box::new(compile_pattern(&pattern, &flags)?)),
+                ))
+            }
             "contains" | "starts-with" | "ends-with" => {
                 self.expect("(")?;
                 let start = self.next()?;
@@ -253,11 +276,18 @@ impl<'a> Parser<'a> {
     fn path(&mut self, token: &str, depth: usize) -> Result<Predicate> {
         ensure!(depth < MAX_DEPTH, "XPath nesting exceeds {MAX_DEPTH}");
         let (step, target) = match (self.scope, token) {
-            (Scope::Method, "descendant") => {
+            (Scope::Method | Scope::Class, "descendant") => {
                 for token in ["::", "ModifierNode", "/", "Annotation"] {
                     self.expect(token)?;
                 }
-                (Step::DescendantAnnotation, Scope::Annotation)
+                (
+                    if self.scope == Scope::Class {
+                        Step::ClassAnnotation
+                    } else {
+                        Step::DescendantAnnotation
+                    },
+                    Scope::Annotation,
+                )
             }
             (scope, "preceding-sibling" | "following-sibling") => {
                 ensure!(!self.in_sibling, "nested sibling axes are unsupported");
@@ -374,9 +404,9 @@ impl<'a> Parser<'a> {
                     Attribute::Full
                 }
             }
-            (Scope::Annotation, "RawName") => {
+            (Scope::Annotation, "RawName") | (Scope::Trigger, "SimpleName" | "Image") => {
                 if lower {
-                    Attribute::LowerName
+                    Attribute::LowerRaw
                 } else {
                     Attribute::Raw
                 }
@@ -387,6 +417,38 @@ impl<'a> Parser<'a> {
             self.expect(")")?;
         }
         Ok(attr)
+    }
+
+    // Pattern construction is constant at configuration time. Do not evaluate
+    // arbitrary function trees or reparse a property as XPath.
+    fn pattern(&mut self) -> Result<String> {
+        if !self.take("concat") {
+            return self.literal();
+        }
+        self.expect("(")?;
+        let mut result = self.literal()?;
+        self.expect(",")?;
+        loop {
+            if self.take("string-join") {
+                self.expect("(")?;
+                self.expect("$")?;
+                let Property::Strings(values) = self.property()? else {
+                    bail!("expected string list property")
+                };
+                self.expect(",")?;
+                let separator = self.literal()?;
+                ensure!(separator == "|", "expected | as pattern separator");
+                self.expect(")")?;
+                result.push_str(&values.join(&separator));
+            } else {
+                result.push_str(&self.literal()?);
+            }
+            if !self.take(",") {
+                break;
+            }
+        }
+        self.expect(")")?;
+        Ok(result)
     }
 
     fn literal(&mut self) -> Result<String> {
@@ -428,4 +490,30 @@ impl<'a> Parser<'a> {
         };
         Ok(Predicate::Size(size, op, n))
     }
+}
+
+// XPath's XML Schema regex dialect differs from Rust's for character
+// classes, escapes and group extensions. Accept a common naming subset.
+fn compile_pattern(pattern: &str, flags: &str) -> Result<Regex> {
+    ensure!(matches!(flags, "" | "i"), "unsupported matches() flags");
+    for extension in ["(?", "[[:", "&&", "~~", "--", "-[", "||"] {
+        ensure!(
+            !pattern.contains(extension),
+            "unsupported matches() syntax {extension}"
+        );
+    }
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            let escaped = chars.next().context("incomplete matches() escape")?;
+            ensure!(
+                r"\.|-^?*+{}()[]$".contains(escaped),
+                "unsupported matches() escape"
+            );
+        }
+    }
+    regex::RegexBuilder::new(pattern)
+        .case_insensitive(flags == "i")
+        .build()
+        .context("invalid matches() pattern")
 }

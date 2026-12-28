@@ -6,6 +6,7 @@ use crate::rules::helpers;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scope {
     Call,
+    Trigger,
     Return,
     Variables,
     Class,
@@ -17,6 +18,7 @@ pub(super) enum Scope {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Step {
+    ClassAnnotation,
     DescendantAnnotation,
     Sibling {
         preceding: bool,
@@ -55,6 +57,9 @@ impl Subject<'_, '_, '_> {
     pub(super) fn exists(&self, step: Step, filters: &[Predicate]) -> bool {
         let accepts = |node| Subject::new(node, self.ctx).accepts(filters);
         match step {
+            Step::ClassAnnotation => helpers::any_descendant(self.node, false, |n| {
+                n.kind() == "annotation" && accepts(n)
+            }),
             Step::DescendantAnnotation => helpers::any_descendant(self.node, true, |n| {
                 n.kind() == "annotation"
                     && helpers::enclosing(n, METHODS) == Some(self.node)

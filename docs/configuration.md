@@ -198,7 +198,7 @@ Choose one of the debug policies above to avoid overlapping findings.
 - `and` binds more tightly than `or`. Every chained predicate must pass.
   Parentheses, `not()` and navigation steps share a limit of 16 nested levels.
 - Unsupported syntax such as nested sibling axes, local `let` bindings, unknown nodes, general `count()`
-  paths or `matches()` rejects the entire rule. See the [audit](xpath-audit.md).
+  paths or unsupported regex syntax rejects the entire rule. See the [audit](xpath-audit.md).
 - Use a unique rule ID following the custom Regex naming conventions. The name
   `xpath` is reserved. Supply a single-line message. Severity defaults to `warning`
   and also accepts `error` or `info`.
@@ -253,6 +253,33 @@ A modifier node exists even without explicit modifiers. Method ancestry includes
 constructors, static initializers, property accessors and the trigger body (`invoke`).
 Navigation inside a predicate checks existence. An enclosing class can test for an outer
 class with `ancestor::UserClass`, but cannot descend into methods again.
+
+### Pattern matching
+
+Use `matches()` to search an attribute. Anchor the pattern with `^` and `$`
+to match the whole name. The optional `i` flag ignores case.
+
+```xpath
+//UserTrigger[not(matches(@SimpleName, '^TRG_[A-Z][a-zA-Z0-9]+$'))]
+//ModifierNode/Annotation[matches(@RawName, '^[a-z]')]
+//UserClass[matches(@Image, 'Service$')][not(descendant::ModifierNode/Annotation[@Image='IsTest'])]
+//MethodCallExpression[matches(@FullMethodName, '^System\.debug$', 'i')]
+```
+
+`//Annotation` also reports annotations. Use `@RawName` for the original spelling
+and `@Image` for the normalized name. On `//UserTrigger`, both `@SimpleName` and
+`@Image` refer to the trigger name. Its synthetic method remains `invoke`.
+
+Patterns compile once using Rust regex syntax restricted to common naming
+patterns. Use literal characters, ranges, groups, alternatives, repetitions,
+anchors and escaped punctuation. Other flags, shorthand classes such as
+`\w`, group extensions and XML Schema class subtraction are unsupported.
+Check Unicode case folding and complex patterns against PMD before switching.
+
+A pattern can be a literal, a string property, or a flat `concat()` starting
+with a string and optionally joining list properties with `|`. For example,
+`matches(@Image, concat('(', string-join($suffixes, '|'), ')$'), 'i')`
+treats each suffix as regex syntax.
 
 ### Typed XPath properties
 
