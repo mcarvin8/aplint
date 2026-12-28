@@ -553,7 +553,7 @@ fn compound_xpath_migrates_only_when_every_predicate_is_supported() {
     let good = xpath_rule("NeedMessage", property);
     let unsupported = xpath_rule(
         "Scoped",
-        &property.replace("</value>", "[ancestor::UserClass]</value>"),
+        &property.replace("</value>", "[ancestor::UserTrigger]</value>"),
     );
     let (cfg, warnings) = convert(
         "policy.xml",
@@ -573,4 +573,34 @@ fn compound_xpath_migrates_only_when_every_predicate_is_supported() {
     );
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].line, 2);
+}
+
+#[test]
+fn migration_preserves_enclosing_class_exclusions_and_class_findings() {
+    let class = xpath_rule(
+        "TestVisibility",
+        r#"<property name="xpath"
+        value="//UserClass[ModifierNode/Annotation[@Name='IsTest']][ModifierNode[@Public=true()]]"/>"#,
+    );
+    let calls = xpath_rule(
+        "ProductionOnly",
+        r#"<property name="xpath"><value><![CDATA[
+        //MethodCallExpression[not(ancestor::UserClass[ModifierNode/Annotation[lower-case(@Name)='istest']])]
+    ]]></value></property>"#,
+    );
+    let (cfg, warnings) = convert("policy.xml", &format!("<ruleset>{class}{calls}</ruleset>"));
+    assert!(warnings.is_empty(), "{warnings}");
+    let ws = Workspace::new(cfg).unwrap();
+    let linter = ws.linter();
+    for (src, expected) in [
+        (
+            "@isTest public class A {void f(){log();}}",
+            "TestVisibility",
+        ),
+        ("public class A {void f(){log();}}", "ProductionOnly"),
+    ] {
+        let hits = linter.lint("A.cls", src);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].rule, expected);
+    }
 }

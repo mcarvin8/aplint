@@ -1,17 +1,22 @@
 //! Compile a bounded XPath subset once per configured rule. Evaluate predicates
-//! on Apex calls during built-in rule traversal without materializing an XML tree.
+//! during built-in rule traversal without materializing an XML tree.
 use crate::{
     config::CustomRule,
     rules::{Ctx, helpers},
     suppress,
 };
-use std::cell::OnceCell;
+use std::{borrow::Cow, cell::OnceCell};
 use tree_sitter::{Node, Point};
 
+mod context;
 mod parser;
+use context::{Flag, Scope, Step};
 
 #[derive(Debug, Clone)]
-pub(crate) struct Query(Vec<Predicate>);
+pub(crate) struct Query {
+    root: Scope,
+    filters: Vec<Predicate>,
+}
 
 #[derive(Debug, Clone)]
 enum Predicate {
@@ -20,14 +25,17 @@ enum Predicate {
     Not(Box<Self>),
     Name(Attribute, TextTest),
     Size(Size, Comparison, usize),
+    Exists(Step, Vec<Self>),
+    Flag(Flag, bool),
 }
 
 #[derive(Debug, Clone, Copy)]
 enum Attribute {
-    Method,
+    Name,
     Full,
-    LowerMethod,
+    LowerName,
     LowerFull,
+    Raw,
 }
 
 #[derive(Debug, Clone)]
@@ -56,24 +64,55 @@ enum Comparison {
 }
 
 // Compute expensive attributes at most once per call, shared across all rules.
-struct Call<'a, 't, 'c> {
+struct Subject<'a, 't, 'c> {
     node: Node<'t>,
     ctx: &'c Ctx<'a, 't>,
-    name: &'a str,
+    name: Cow<'a, str>,
     full: OnceCell<String>,
-    lower_method: OnceCell<String>,
+    lower_name: OnceCell<String>,
     lower_full: OnceCell<String>,
     inputs: OnceCell<usize>,
 }
 
-impl Call<'_, '_, '_> {
+impl<'a, 't, 'c> Subject<'a, 't, 'c> {
+    fn new(node: Node<'t>, ctx: &'c Ctx<'a, 't>) -> Self {
+        let raw = helpers::name_of(node, ctx).unwrap_or_default();
+        let name = match node.kind() {
+            "annotation" => Cow::Borrowed(helpers::annotation_correction(raw).unwrap_or(raw)),
+            "trigger_declaration" => Cow::Borrowed("invoke"),
+            "static_initializer" => Cow::Borrowed("<clinit>"),
+            "accessor_declaration" => {
+                let property = helpers::enclosing(node, &["field_declaration"])
+                    .and_then(|field| field.child_by_field_name("declarator"))
+                    .and_then(|decl| helpers::name_of(decl, ctx))
+                    .unwrap_or_default();
+                Cow::Owned(format!("__sfdc_{property}"))
+            }
+            _ => Cow::Borrowed(raw),
+        };
+        Self {
+            node,
+            ctx,
+            name,
+            full: OnceCell::new(),
+            lower_name: OnceCell::new(),
+            lower_full: OnceCell::new(),
+            inputs: OnceCell::new(),
+        }
+    }
+
+    fn accepts(&self, filters: &[Predicate]) -> bool {
+        filters.iter().all(|p| p.matches(self))
+    }
+
     fn attribute(&self, attr: Attribute) -> &str {
         match attr {
-            Attribute::Method => self.name,
+            Attribute::Name => &self.name,
+            Attribute::Raw => helpers::name_of(self.node, self.ctx).unwrap_or_default(),
             Attribute::Full => self
                 .full
-                .get_or_init(|| qualified(self.node, self.name, self.ctx)),
-            Attribute::LowerMethod => self.lower_method.get_or_init(|| self.name.to_lowercase()),
+                .get_or_init(|| qualified(self.node, &self.name, self.ctx)),
+            Attribute::LowerName => self.lower_name.get_or_init(|| self.name.to_lowercase()),
             Attribute::LowerFull => self
                 .lower_full
                 .get_or_init(|| self.attribute(Attribute::Full).to_lowercase()),
@@ -99,8 +138,10 @@ impl Call<'_, '_, '_> {
 }
 
 impl Predicate {
-    fn matches(&self, call: &Call<'_, '_, '_>) -> bool {
+    fn matches(&self, call: &Subject<'_, '_, '_>) -> bool {
         match self {
+            Self::Exists(step, filters) => call.exists(*step, filters),
+            Self::Flag(flag, expected) => call.flag(*flag) == *expected,
             Self::And(terms) => terms.iter().all(|p| p.matches(call)),
             Self::Or(terms) => terms.iter().any(|p| p.matches(call)),
             Self::Not(term) => !term.matches(call),
@@ -153,30 +194,33 @@ fn qualified(call: Node, name: &str, ctx: &Ctx) -> String {
 }
 
 pub(crate) fn check<'a>(
-    call: Node,
+    node: Node,
     ctx: &Ctx,
     queries: &[(&'a CustomRule, &Query)],
     out: &mut Vec<(Point, &'a CustomRule)>,
 ) {
-    let Some(method) = call.child_by_field_name("name") else {
-        return;
+    let scope = if node.kind() == "class_declaration" {
+        Scope::Class
+    } else {
+        Scope::Call
     };
-    let call_info = Call {
-        node: call,
-        ctx,
-        name: ctx.text(method),
-        full: OnceCell::new(),
-        lower_method: OnceCell::new(),
-        lower_full: OnceCell::new(),
-        inputs: OnceCell::new(),
-    };
+    let subject = Subject::new(node, ctx);
     for &(rule, query) in queries {
-        if !query.0.iter().all(|p| p.matches(&call_info)) {
+        if query.root != scope || !subject.accepts(&query.filters) {
             continue;
         }
-        if ctx.may_suppress && suppress::by_annotation(call, &rule.name, &rule.name, ctx) {
+        if ctx.may_suppress && suppress::by_annotation(node, &rule.name, &rule.name, ctx) {
             continue;
         }
-        out.push((call.start_position(), rule));
+        // PMD starts class findings at the keyword, after any annotations.
+        let location = if scope == Scope::Class {
+            let mut cursor = node.walk();
+            node.children(&mut cursor)
+                .find(|n| n.kind() == "class")
+                .unwrap_or(node)
+        } else {
+            node
+        };
+        out.push((location.start_position(), rule));
     }
 }

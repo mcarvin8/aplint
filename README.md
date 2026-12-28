@@ -186,7 +186,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 | --- | --- |
 | [Configuration](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md) | Rule options, severity, custom Regex rules and suppressions |
 | [Migration](https://github.com/mcarvin8/aplint/blob/main/docs/migration.md) | PMD XML and Code Analyzer YAML |
-| [Custom Apex XPath rules](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md#custom-apex-xpath-rules) | Select method calls by name in Apex classes and triggers |
+| [Custom Apex XPath rules](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md#custom-apex-xpath-rules) | Check Apex classes and method calls using annotations, modifiers and enclosing declarations |
 | [PMD XPath audit](https://github.com/mcarvin8/aplint/blob/main/docs/xpath-audit.md) | Custom Apex rulesets, compatibility gaps and proposed support |
 | [Continuous integration](https://github.com/mcarvin8/aplint/blob/main/docs/ci.md) | Baselines, manifests and GitHub code scanning |
 | [Rules](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md) | Selectors, categories and file scope |

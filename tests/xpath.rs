@@ -316,7 +316,7 @@ fn reject_partial_predicates_and_bound_only_nested_groups() {
         "not(@MethodName='x'",
         "@MethodName='x' or",
         "and @MethodName='x'",
-        "@MethodName='x'][ancestor::UserClass",
+        "@MethodName='x'][ancestor::UserTrigger",
         "@MethodName='unterminated",
         "@MethodName=debug",
         "@MethodName='x' !",
@@ -337,4 +337,232 @@ fn reject_partial_predicates_and_bound_only_nested_groups() {
     assert!(predicate_config(&nest(17)).is_err());
     let flat = vec!["count(*)=1"; 100].join(" or ");
     assert_eq!(calls(&flat), [2]);
+}
+
+const DECLARATIONS: &str = "@isTest
+public with sharing class Example {
+    @TESTSETUP static void setup() { seed(); }
+    @isTest static void testRun() { record(); }
+    static testMethod void legacy() { old(); }
+    @AuraEnabled public static void serve() { query(); }
+    private class Inner {
+        void nested() { record(); }
+    }
+    static { init(); }
+    Example() { construct(); }
+    String value = load();
+}";
+
+fn context_hits(expr: &str, source: &str) -> Vec<(usize, usize)> {
+    let cfg = config(&format!(
+        "select=['Policy']\n[[xpath]]\nname='Policy'\nmessage='Check'\nexpression={expr:?}"
+    ));
+    let ws = Workspace::new(cfg).unwrap();
+    ws.linter()
+        .lint("Example.cls", source)
+        .iter()
+        .map(|d| (d.line, d.column))
+        .collect()
+}
+
+#[test]
+fn ancestor_predicates_bind_to_the_same_declaration() {
+    for (predicate, lines) in [
+        (
+            "ancestor::UserClass[@SimpleName='Example']",
+            vec![3, 4, 5, 6, 8, 10, 11, 12],
+        ),
+        ("ancestor::UserClass[1][@Nested=true()]", vec![8]),
+        (
+            "ancestor::UserClass[1][@SimpleName='Example']",
+            vec![3, 4, 5, 6, 10, 11, 12],
+        ),
+        (
+            "ancestor::UserClass[@SimpleName='Example'][@Nested=true()]",
+            vec![],
+        ),
+        (
+            "ancestor::UserClass[not(ancestor::UserClass)][lower-case(@SimpleName)='example']",
+            vec![3, 4, 5, 6, 8, 10, 11, 12],
+        ),
+        (
+            "ancestor::Method[@Image='serve']/ModifierNode/Annotation[@Name='AuraEnabled']",
+            vec![6],
+        ),
+        (
+            "ancestor::Method[ModifierNode[@Static=true() and @Test=true()]]",
+            vec![4, 5],
+        ),
+        (
+            "ancestor::Method/ModifierNode[@TestOrTestSetup=true()]",
+            vec![3, 4, 5],
+        ),
+        (
+            "ancestor::Method/ModifierNode[@DeprecatedTestMethod=true()]",
+            vec![5],
+        ),
+        (
+            "ancestor::Method/ModifierNode/Annotation[@RawName='isTest' and @Image='IsTest']",
+            vec![4],
+        ),
+        (
+            "ancestor::Method[ModifierNode/Annotation[lower-case(@RawName)='testsetup']]",
+            vec![3],
+        ),
+        ("ancestor::Method[@Constructor=true()]", vec![11]),
+        (
+            "ancestor::Method[@StaticInitializer=true() and ModifierNode[@Static=true()]]",
+            vec![10],
+        ),
+        ("not(ancestor::Method)", vec![12]),
+    ] {
+        let expr = format!("//MethodCallExpression[{predicate}]");
+        let rows: Vec<_> = context_hits(&expr, DECLARATIONS)
+            .iter()
+            .map(|p| p.0)
+            .collect();
+        assert_eq!(rows, lines, "{expr}");
+    }
+}
+
+#[test]
+fn class_rules_report_the_class_keyword_and_match_only_direct_children() {
+    assert_eq!(
+        context_hits("//UserClass", DECLARATIONS),
+        [(2, 21), (7, 13)]
+    );
+    for expr in [
+        "//UserClass[./ModifierNode/Annotation[@Name='IsTest']][ModifierNode[@WithSharing=true() and @Public=true()]]",
+        "//UserClass[Method/ModifierNode/Annotation[lower-case(@Name)='auraenabled']]",
+        "//UserClass[Method[ModifierNode[@Test=true()]] and not(ends-with(@Image,'_Test'))]",
+        "//UserClass[ModifierNode[@Private!=true()]]",
+    ] {
+        assert_eq!(context_hits(expr, DECLARATIONS), [(2, 21)], "{expr}");
+    }
+    assert_eq!(
+        context_hits(
+            "//UserClass[ModifierNode[@Private=true()]][ancestor::UserClass]",
+            DECLARATIONS
+        ),
+        [(7, 13)]
+    );
+    assert!(
+        context_hits(
+            "//UserClass[Method[@Image='serve'][ModifierNode[@Test=true()]]]",
+            DECLARATIONS
+        )
+        .is_empty()
+    );
+    assert!(context_hits("//UserClass", "@SuppressWarnings('PMD.Policy') class C {}").is_empty());
+    assert_eq!(
+        context_hits(
+            "//UserClass[ModifierNode[@Global=false()]]",
+            "class A { class B {} }"
+        ),
+        [(1, 1), (1, 11)]
+    );
+    assert_eq!(
+        context_hits("//UserClass[Method]", "class A { class B {void work(){}} }"),
+        [(1, 11)]
+    );
+}
+
+#[test]
+fn attribute_and_path_validation_depends_on_context() {
+    for expr in [
+        "//UserClass[@MethodName='x']",
+        "//UserClass[count(*)=1]",
+        "//UserClass/Method",
+        "//UserClass[ModifierNode[@Missing=true()]]",
+        "//UserClass[@Nested='true']",
+        "//UserClass[ModifierNode[@Public]]",
+        "//UserClass[ModifierNode[@Static=true]]",
+        "//UserClass[ModifierNode[@Test > false()]]",
+        "//UserClass[Annotation]",
+        "//MethodCallExpression[ancestor::UserClass[2]]",
+        "//MethodCallExpression[ancestor::Method[@InputParametersSize=0]]",
+        "//MethodCallExpression[ancestor::Method/ModifierNode/Annotation[@MethodName='x']]",
+        "//MethodCallExpression[ancestor::UserClass[Method]]",
+        "//MethodCallExpression[ancestor::UserClass[ancestor::UserClass[@Nested=true()]]]",
+    ] {
+        let src = format!("[[xpath]]\nname='Policy'\nmessage='Check'\nexpression={expr:?}");
+        assert!(Config::parse(&src, Path::new(".")).is_err(), "{expr}");
+    }
+}
+
+#[test]
+fn accessors_inherit_property_modifiers_only_without_explicit_modifiers() {
+    let source = "class C {
+        public static String Value {
+            get { return load(); }
+            private set { save(); }
+        }
+    }";
+    for (flags, line) in [
+        ("@Static=true() and @Public=true()", 3),
+        ("@Private=true() and @Static=false()", 4),
+    ] {
+        let expr = format!(
+            "//MethodCallExpression[ancestor::Method[@Image='__sfdc_Value']/ModifierNode[{flags}]]"
+        );
+        let hits = context_hits(&expr, source);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0, line);
+    }
+}
+
+#[test]
+fn class_and_method_flags_are_scoped() {
+    for (declaration, flag) in [
+        (
+            "global virtual without sharing",
+            "@Virtual=true() and @Global=true() and @WithoutSharing=true()",
+        ),
+        (
+            "public abstract inherited sharing",
+            "@Abstract=true() and @InheritedSharing=true()",
+        ),
+    ] {
+        let expr = format!("//UserClass[ModifierNode[{flag}]]");
+        assert_eq!(
+            context_hits(&expr, &format!("{declaration} class C {{}}")).len(),
+            1
+        );
+        assert!(context_hits(&expr, "class C {}").is_empty());
+    }
+    let expr = "//MethodCallExpression[ancestor::Method/ModifierNode[@Protected=true() and @Override=true()]]";
+    let src =
+        "class C extends Base { protected override void run(){ log(); } void f(){ skip(); } }";
+    assert_eq!(context_hits(expr, src).len(), 1);
+    let expr = "//MethodCallExpression[ancestor::Method/ModifierNode[@Static=true()]]";
+    assert_eq!(
+        context_hits(expr, DECLARATIONS)
+            .iter()
+            .map(|p| p.0)
+            .collect::<Vec<_>>(),
+        [3, 4, 5, 6, 10]
+    );
+    let trigger = "trigger Run on Account(before insert) { run(); }";
+    assert_eq!(
+        context_hits(
+            "//MethodCallExpression[ancestor::Method[@Image='invoke']]",
+            trigger
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
+fn navigation_and_grouping_share_a_nesting_budget() {
+    for (path, depth) in [
+        ("ancestor::UserClass[@Nested=false()]", 15),
+        ("ancestor::UserClass[not(@Nested=true())]", 14),
+        ("ancestor::Method/ModifierNode/Annotation", 13),
+    ] {
+        let nested = |n| format!("{}{}{}", "(".repeat(n), path, ")".repeat(n));
+        assert!(predicate_config(&nested(depth)).is_ok());
+        assert!(predicate_config(&nested(depth + 1)).is_err());
+    }
+    assert!(predicate_config("ancestor::UserClass[ancestor::Method]").is_err());
 }

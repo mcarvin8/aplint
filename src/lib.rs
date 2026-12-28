@@ -316,7 +316,9 @@ impl<'r> Linter<'r> {
             if methods {
                 refs.record(n, &ctx, &mut calls);
             }
-            if !self.xpath.is_empty() && n.kind() == "method_invocation" {
+            if !self.xpath.is_empty()
+                && matches!(n.kind(), "method_invocation" | "class_declaration")
+            {
                 xpath::check(n, &ctx, &self.xpath, &mut matches);
             }
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
