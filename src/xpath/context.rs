@@ -6,6 +6,8 @@ use crate::rules::helpers;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scope {
     Call,
+    Return,
+    Variables,
     Class,
     EnclosingClass,
     Method,
@@ -15,6 +17,12 @@ pub(super) enum Scope {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Step {
+    DescendantAnnotation,
+    Sibling {
+        preceding: bool,
+        target: Scope,
+        nearest: bool,
+    },
     AncestorClass,
     NearestClass,
     AncestorMethod,
@@ -25,6 +33,8 @@ pub(super) enum Step {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Flag {
+    TriggerMethod,
+    RealLoc,
     Nested,
     Constructor,
     StaticInitializer,
@@ -33,7 +43,7 @@ pub(super) enum Flag {
     Modifier(&'static str),
 }
 
-const METHODS: &[&str] = &[
+pub(super) const METHODS: &[&str] = &[
     "method_declaration",
     "constructor_declaration",
     "static_initializer",
@@ -45,6 +55,61 @@ impl Subject<'_, '_, '_> {
     pub(super) fn exists(&self, step: Step, filters: &[Predicate]) -> bool {
         let accepts = |node| Subject::new(node, self.ctx).accepts(filters);
         match step {
+            Step::DescendantAnnotation => helpers::any_descendant(self.node, true, |n| {
+                n.kind() == "annotation"
+                    && helpers::enclosing(n, METHODS) == Some(self.node)
+                    && accepts(n)
+            }),
+            Step::Sibling {
+                preceding,
+                target,
+                nearest,
+            } => {
+                // PMD places the synthetic invoke method after all local trigger methods.
+                if self.node.kind() == "trigger_declaration" {
+                    if !preceding {
+                        return false;
+                    }
+                    let Some(block) = self
+                        .node
+                        .child_by_field_name("body")
+                        .and_then(|body| body.named_child(0))
+                    else {
+                        return false;
+                    };
+                    let mut cursor = block.walk();
+                    let mut methods = block
+                        .named_children(&mut cursor)
+                        .filter(|n| n.kind() == "method_declaration");
+                    return if nearest {
+                        methods.last().is_some_and(accepts)
+                    } else {
+                        methods.any(accepts)
+                    };
+                }
+                let mut current = self.node;
+                while let Some(node) = if preceding {
+                    current.prev_named_sibling()
+                } else {
+                    current.next_named_sibling()
+                } {
+                    current = node;
+                    let matches = match target {
+                        Scope::Method => METHODS.contains(&node.kind()),
+                        Scope::Return => node.kind() == "return_statement",
+                        _ => node.kind() == "local_variable_declaration",
+                    };
+                    if matches {
+                        let hit = accepts(node);
+                        if nearest || hit {
+                            return hit;
+                        }
+                    }
+                }
+                !preceding
+                    && target == Scope::Method
+                    && helpers::enclosing(self.node, &["trigger_declaration"]).is_some_and(accepts)
+            }
             Step::AncestorClass => helpers::ancestors(self.node)
                 .filter(|n| n.kind() == "class_declaration")
                 .any(accepts),
@@ -86,6 +151,11 @@ impl Subject<'_, '_, '_> {
 
     pub(super) fn flag(&self, flag: Flag) -> bool {
         match flag {
+            Flag::TriggerMethod => {
+                self.node.kind() == "trigger_declaration"
+                    || helpers::enclosing(self.node, &["trigger_declaration"]).is_some()
+            }
+            Flag::RealLoc => self.node.kind() != "trigger_declaration",
             Flag::Nested => helpers::enclosing(self.node, &["class_declaration"]).is_some(),
             Flag::Constructor => self.node.kind() == "constructor_declaration",
             Flag::StaticInitializer => self.node.kind() == "static_initializer",
@@ -105,6 +175,7 @@ impl Scope {
         use Flag::Modifier;
         Some(match (self, name) {
             (Self::Class | Self::EnclosingClass, "Nested") => Flag::Nested,
+            (Self::Method, "RealLoc") => Flag::RealLoc,
             (Self::Method, "Constructor") => Flag::Constructor,
             (Self::Method, "StaticInitializer") => Flag::StaticInitializer,
             (Self::Modifiers, "Test") => Flag::Test,

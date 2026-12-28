@@ -1,4 +1,4 @@
-"""Compare Apex call selectors with PMD 7.23.0 using a temporary ruleset."""
+"""Compare Apex XPath selectors with PMD 7.23.0 using a temporary ruleset."""
 
 import argparse
 from collections import Counter
@@ -22,6 +22,11 @@ public with sharing class Calls {
     @AuraEnabled public static void serve() { doWork(); }
     private class Inner {
         void nested() { System.debug('nested'); }
+    }
+    Integer choose(Boolean condition) {
+        if (condition) return 1;
+        final Integer result = 2;
+        return result;
     }
     void run() {
         System.debug('a');
@@ -54,6 +59,17 @@ public with sharing class Calls {
 """
 
 RULES = {
+    "TriggerMethods": "//UserTrigger/Method[@RealLoc=true()]",
+    "BeforeInvoke": "//Method[following-sibling::Method[1][@Image='invoke']]",
+    "AfterLocal": "//Method[preceding-sibling::Method[@Image='localMethod']]",
+    "Methods": "//Method",
+    "TestNames": "//Method[starts-with(lower-case(@Image), 'test') and descendant::ModifierNode/Annotation[@Image='IsTest']]",
+    "Returns": "//Method[count(.//ReturnStatement)>1]",
+    "AfterSetup": "//Method[preceding-sibling::Method[1][@Image='setup']]",
+    "BeforeRun": "//Method[following-sibling::Method[@Image='run']]",
+    "Variables": "//VariableDeclarationStatements[following-sibling::ReturnStatement]",
+    "Results": "//ReturnStatement[preceding-sibling::VariableDeclarationStatements]",
+    "ReferenceArgs": "//MethodCallExpression[count(./ReferenceExpression/following-sibling::*)>0]",
     "Getter": "//MethodCallExpression[ancestor::Method[@Image='__sfdc_Value'][ModifierNode[@Public=true()]]]",
     "Setter": "//MethodCallExpression[ancestor::Method[@Image='__sfdc_Value'][ModifierNode[@Private=true()]]]",
     "Classes": "//UserClass",
@@ -128,24 +144,27 @@ def main():
                 ET.SubElement(rule, "priority").text = str(priority)
             prop = ET.SubElement(ET.SubElement(rule, "properties"), "property", name="xpath")
             ET.SubElement(prop, "value").text = expr
+        (root / "Local.trigger").write_text(
+            "trigger Local on Account(before insert){void localMethod(String s){return;} localMethod(null);}",
+            encoding="utf8")
         xml, toml, report = root / "rules.xml", root / "aplint.toml", root / "pmd.json"
         ET.ElementTree(rules).write(xml, encoding="utf8")
         migration = subprocess.run([args.aplint, "migrate", xml, "--output", toml],
                                    check=True, capture_output=True, text=True)
         if migration.stderr:
             raise SystemExit(migration.stderr)
-        subprocess.run([args.pmd, "check", "-d", source, "-R", xml, "-f", "json", "-r", report,
+        subprocess.run([args.pmd, "check", "-d", root, "-R", xml, "-f", "json", "-r", report,
                         "--no-cache", "--no-progress", "--no-fail-on-violation", "-e", "UTF-8"],
                        check=True)
         data = json.loads(report.read_text(encoding="utf8"))
         if data["processingErrors"] or data["configurationErrors"]:
             raise SystemExit(data)
         levels = {1: "error", 2: "error", 3: "warning", 4: "info", 5: "info"}
-        expected = Counter((v["rule"], v["beginline"], v["begincolumn"], levels[v["priority"]])
+        expected = Counter((v["rule"], Path(file["filename"]).name, v["beginline"], v["begincolumn"], levels[v["priority"]])
                            for file in data["files"] for v in file["violations"])
-        rows = json.loads(subprocess.check_output([args.aplint, "check", source, "--config", toml,
+        rows = json.loads(subprocess.check_output([args.aplint, "check", root, "--config", toml,
                                                    "--format", "json", "--exit-zero"]))
-        actual = Counter((v["rule"], v["line"], v["column"], v["severity"]) for v in rows)
+        actual = Counter((v["rule"], Path(v["path"]).name, v["line"], v["column"], v["severity"]) for v in rows)
         if {k[0] for k in expected} != set(RULES):
             raise SystemExit("PMD did not exercise every rule")
         if actual != expected:

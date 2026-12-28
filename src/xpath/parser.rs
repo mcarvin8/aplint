@@ -18,14 +18,24 @@ impl Query {
         let mut parser = Parser {
             tokens: &tokens,
             scope: Scope::Call,
+            in_sibling: false,
         };
         parser.expect("//")?;
+        let mut filters = Vec::new();
         parser.scope = match parser.next()? {
             "MethodCallExpression" => Scope::Call,
             "UserClass" => Scope::Class,
-            _ => bail!("expected MethodCallExpression or UserClass"),
+            "UserTrigger" => {
+                parser.expect("/")?;
+                parser.expect("Method")?;
+                filters.push(Predicate::Flag(super::Flag::TriggerMethod, true));
+                Scope::Method
+            }
+            "Method" => Scope::Method,
+            "ReturnStatement" => Scope::Return,
+            "VariableDeclarationStatements" => Scope::Variables,
+            other => bail!("unsupported XPath selector {other}"),
         };
-        let mut filters = Vec::new();
         while parser.take("[") {
             filters.push(parser.or(0)?);
             parser.expect("]")?;
@@ -44,6 +54,7 @@ impl Query {
 struct Parser<'a> {
     tokens: &'a [&'a str],
     scope: Scope,
+    in_sibling: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -128,17 +139,42 @@ impl<'a> Parser<'a> {
                     term
                 })
             }
-            "ancestor" | "ModifierNode" | "Annotation" | "Method" => self.path(token, depth),
+            "preceding-sibling" | "following-sibling" | "descendant" | "ancestor"
+            | "ModifierNode" | "Annotation" | "Method" => self.path(token, depth),
             "." => {
                 self.expect("/")?;
                 let step = self.next()?;
                 self.path(step, depth)
             }
-            "count" if self.scope == Scope::Call => {
+            "count" => {
                 self.expect("(")?;
-                self.expect("*")?;
+                let scope = self.scope;
+                let size = match scope {
+                    Scope::Call if self.take("*") => Size::Children,
+                    Scope::Call => {
+                        for token in [
+                            ".",
+                            "/",
+                            "ReferenceExpression",
+                            "/",
+                            "following-sibling",
+                            "::",
+                            "*",
+                        ] {
+                            self.expect(token)?;
+                        }
+                        Size::ReferenceSiblings
+                    }
+                    Scope::Method => {
+                        for token in [".", "//", "ReturnStatement"] {
+                            self.expect(token)?;
+                        }
+                        Size::Returns
+                    }
+                    _ => bail!("unsupported count context"),
+                };
                 self.expect(")")?;
-                self.size(Size::Children)
+                self.size(size)
             }
             "@" if self.scope == Scope::Call && self.take("InputParametersSize") => {
                 self.size(Size::Inputs)
@@ -180,7 +216,45 @@ impl<'a> Parser<'a> {
     fn path(&mut self, token: &str, depth: usize) -> Result<Predicate> {
         ensure!(depth < MAX_DEPTH, "XPath nesting exceeds {MAX_DEPTH}");
         let (step, target) = match (self.scope, token) {
-            (Scope::Call | Scope::Method | Scope::Class | Scope::EnclosingClass, "ancestor") => {
+            (Scope::Method, "descendant") => {
+                for token in ["::", "ModifierNode", "/", "Annotation"] {
+                    self.expect(token)?;
+                }
+                (Step::DescendantAnnotation, Scope::Annotation)
+            }
+            (scope, "preceding-sibling" | "following-sibling") => {
+                ensure!(!self.in_sibling, "nested sibling axes are unsupported");
+                self.expect("::")?;
+                let target = match (scope, self.next()?) {
+                    (Scope::Method, "Method") => Scope::Method,
+                    (Scope::Return | Scope::Variables, "ReturnStatement") => Scope::Return,
+                    (Scope::Return | Scope::Variables, "VariableDeclarationStatements") => {
+                        Scope::Variables
+                    }
+                    _ => bail!("unsupported sibling"),
+                };
+                let nearest = self.tokens.starts_with(&["[", "1", "]"]);
+                if nearest {
+                    self.tokens = &self.tokens[3..];
+                }
+                (
+                    Step::Sibling {
+                        preceding: token == "preceding-sibling",
+                        target,
+                        nearest,
+                    },
+                    target,
+                )
+            }
+            (
+                Scope::Call
+                | Scope::Return
+                | Scope::Variables
+                | Scope::Method
+                | Scope::Class
+                | Scope::EnclosingClass,
+                "ancestor",
+            ) => {
                 self.expect("::")?;
                 match self.next()? {
                     "UserClass" => {
@@ -197,7 +271,11 @@ impl<'a> Parser<'a> {
                             Scope::EnclosingClass,
                         )
                     }
-                    "Method" if self.scope == Scope::Call => (Step::AncestorMethod, Scope::Method),
+                    "Method"
+                        if matches!(self.scope, Scope::Call | Scope::Return | Scope::Variables) =>
+                    {
+                        (Step::AncestorMethod, Scope::Method)
+                    }
                     _ => bail!("unsupported ancestor"),
                 }
             }
@@ -214,6 +292,10 @@ impl<'a> Parser<'a> {
             return Ok(Predicate::Exists(step, Vec::new()));
         }
         let parent = self.scope;
+        let in_sibling = self.in_sibling;
+        if matches!(step, Step::Sibling { .. }) {
+            self.in_sibling = true;
+        }
         self.scope = target;
         let mut filters = Vec::new();
         while self.take("[") {
@@ -225,6 +307,7 @@ impl<'a> Parser<'a> {
             filters.push(self.path(step, depth + 1)?);
         }
         self.scope = parent;
+        self.in_sibling = in_sibling;
         Ok(Predicate::Exists(step, filters))
     }
 

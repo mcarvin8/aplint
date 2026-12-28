@@ -51,6 +51,8 @@ enum TextTest {
 enum Size {
     Inputs,
     Children,
+    ReferenceSiblings,
+    Returns,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -72,6 +74,7 @@ struct Subject<'a, 't, 'c> {
     lower_name: OnceCell<String>,
     lower_full: OnceCell<String>,
     inputs: OnceCell<usize>,
+    returns: OnceCell<usize>,
 }
 
 impl<'a, 't, 'c> Subject<'a, 't, 'c> {
@@ -98,6 +101,7 @@ impl<'a, 't, 'c> Subject<'a, 't, 'c> {
             lower_name: OnceCell::new(),
             lower_full: OnceCell::new(),
             inputs: OnceCell::new(),
+            returns: OnceCell::new(),
         }
     }
 
@@ -131,6 +135,22 @@ impl<'a, 't, 'c> Subject<'a, 't, 'c> {
         });
         match size {
             Size::Inputs => inputs,
+            Size::ReferenceSiblings => match self.node.child_by_field_name("object") {
+                Some(_) => inputs,
+                None => 0,
+            },
+            Size::Returns => *self.returns.get_or_init(|| {
+                let mut count = 0;
+                helpers::any_descendant(self.node, true, |node| {
+                    if node.kind() == "return_statement"
+                        && helpers::enclosing(node, context::METHODS) == Some(self.node)
+                    {
+                        count += 1;
+                    }
+                    false
+                });
+                count
+            }),
             // PMD adds a receiver child even for unqualified calls.
             Size::Children => inputs + 1,
         }
@@ -199,10 +219,13 @@ pub(crate) fn check<'a>(
     queries: &[(&'a CustomRule, &Query)],
     out: &mut Vec<(Point, &'a CustomRule)>,
 ) {
-    let scope = if node.kind() == "class_declaration" {
-        Scope::Class
-    } else {
-        Scope::Call
+    let scope = match node.kind() {
+        "class_declaration" => Scope::Class,
+        "method_invocation" => Scope::Call,
+        "return_statement" => Scope::Return,
+        "local_variable_declaration" => Scope::Variables,
+        kind if context::METHODS.contains(&kind) => Scope::Method,
+        _ => return,
     };
     let subject = Subject::new(node, ctx);
     for &(rule, query) in queries {
@@ -213,13 +236,16 @@ pub(crate) fn check<'a>(
             continue;
         }
         // PMD starts class findings at the keyword, after any annotations.
-        let location = if scope == Scope::Class {
-            let mut cursor = node.walk();
-            node.children(&mut cursor)
-                .find(|n| n.kind() == "class")
-                .unwrap_or(node)
-        } else {
-            node
+        let location = match node.kind() {
+            "method_declaration" => node.child_by_field_name("type").unwrap_or(node),
+            "constructor_declaration" => node.child_by_field_name("name").unwrap_or(node),
+            "class_declaration" => {
+                let mut cursor = node.walk();
+                node.children(&mut cursor)
+                    .find(|n| n.kind() == "class")
+                    .unwrap_or(node)
+            }
+            _ => node,
         };
         out.push((location.start_position(), rule));
     }
