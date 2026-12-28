@@ -1,11 +1,12 @@
 # Custom PMD Apex XPath audit
 
-The [native XPath subset](configuration.md#custom-apex-xpath-rules) supports Apex
-method call names, string predicates, boolean conditions and argument or child counts.
+The [native XPath subset](configuration.md#custom-apex-xpath-rules) supports
+class and method call findings, enclosing declarations, modifiers, annotations,
+string predicates, boolean conditions and argument or child counts.
 It evaluates compiled predicates during the existing Apex traversal. The general XPath
 3.1 evaluator below remains experimental and is absent from the shipped binary.
 
-### Reproduce the method call comparison
+### Reproduce the comparison
 
 Use PMD 7.23.0 with Java and Python 3, then run the following from the repository root.
 
@@ -15,21 +16,21 @@ python scripts/compare_xpath.py --aplint target/release/aplint --pmd pmd
 cargo bench --bench lint -- xpath
 ```
 
-The comparison generates PMD XML and migrates it to TOML for one synthetic class.
-It checks the multiset of rule names, severities and starting positions, including
-nested calls, grouping, comment handling and the distinction between argument and
-child counts. All 181 findings matched across 30 rules on Windows ARM64.
+The comparison generates PMD XML and migrates it to TOML for a synthetic Apex
+class. It checks rule names, severities and starting positions, including nested
+classes, constructors, property accessors, static initializers and test annotations.
+All 320 findings matched across 51 rules on Windows ARM64.
 
-| Public sample | Initial subset | Expanded predicates |
-| --- | ---: | ---: |
-| Distinct expressions accepted out of 121 | 6 | 16 |
-| Inline Apex definitions imported out of 152 | 6 | 18 |
+| Public sample | Initial subset | Expanded predicates | Declaration context |
+| --- | ---: | ---: | ---: |
+| Distinct expressions accepted out of 121 | 6 | 16 | 23 |
+| Inline Apex definitions imported out of 152 | 6 | 18 | 25 |
 
-The expanded grammar accepts expressions from 23 definitions. Five use legacy
-classes and remain excluded during migration. To cross-check the 18 current
-definitions, combine them in one temporary ruleset, prefix duplicate names with
-their source IDs and run both tools on the comparison class. All 18 fired and
-all 31 findings matched. These fixture results do not establish parity on the
+The grammar accepts expressions from 31 definitions. Six use legacy classes that
+remain excluded during migration. For a separate comparison, the 25 imported
+definitions were combined with source-specific name prefixes and run on three
+controlled fixtures covering test classes, REST endpoints and selector naming.
+All 25 fired and all 42 findings matched. This does not establish parity on the
 original projects.
 
 The in-memory benchmark compares a fixed built-in rule with zero, one or ten XPath
@@ -189,11 +190,11 @@ backends before committing to a lazy view.
 2. **Method call comparison (implemented).** Run the pinned PMD comparison above.
    Expand the fixture for new predicates and inspect PMD node dumps for disagreements.
 3. **XML migration (implemented for calls).** The importer uses the same compiler
-   as handwritten TOML. Across the 20 pinned rulesets it imported 18 supported
-   definitions and warned for the remaining 134 Apex and 51 XML XPath rules.
+   as handwritten TOML. Across the 20 pinned rulesets it imported 25 supported
+   definitions and warned for the remaining 127 Apex and 51 XML XPath rules.
 4. **Integration and expansion.** The current implementation shares the Apex tree,
    suppression logic, selectors, cache and SARIF reporting. Next, check downstream
-   binding metadata and add ancestors, modifiers, annotations, siblings and typed
+   binding metadata and add further result nodes, sibling axes and typed
    variables in measured batches.
 5. **Set rollout gates.** Compare a build without XPath to a build with the evaluator
    and zero, one and many enabled rules. Record binary size, peak memory, cold CLI,

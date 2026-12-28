@@ -196,8 +196,8 @@ Choose one of the debug policies above to avoid overlapping findings.
   PMD includes a receiver child even on bare calls. For `debug(x)`, the input count
   is one and the child count is two. Comments do not count as arguments.
 - `and` binds more tightly than `or`. Every chained predicate must pass.
-  Parenthesized conditions and `not()` can nest up to 16 levels.
-- Unsupported syntax such as axes, variables, other node types, general `count()`
+  Parentheses, `not()` and navigation steps share a limit of 16 nested levels.
+- Unsupported syntax such as sibling axes, variables, unsupported nodes, general `count()`
   paths or `matches()` rejects the entire rule. See the [audit](xpath-audit.md).
 - Use a unique rule ID following the custom Regex naming conventions. The name
   `xpath` is reserved. Supply a single-line message. Severity defaults to `warning`
@@ -208,5 +208,51 @@ Choose one of the debug policies above to avoid overlapping findings.
 - [Migrate supported PMD XML definitions](migration.md#custom-pmd-xpath-rules)
   with `aplint migrate ruleset.xml`. Review warnings and compare findings before
   retiring a check.
+
+### Filter by enclosing declarations
+
+Use `ancestor::UserClass` to test any enclosing class, including the outer class
+of a nested type. Use `ancestor::UserClass[1]` for only the nearest class. Use
+`ancestor::Method` to test the method containing a call. For example, keep debug
+calls out of production code while allowing them in test classes and test methods.
+
+```toml
+[[xpath]]
+name = "ProductionDebug"
+message = "Use the project logger outside tests."
+expression = """
+//MethodCallExpression[lower-case(@FullMethodName) = 'system.debug']
+  [not(ancestor::UserClass/ModifierNode[@Test=true()])]
+  [not(ancestor::Method/ModifierNode[@TestOrTestSetup=true()])]
+"""
+```
+
+Use `//UserClass` to report a class at its `class` keyword. A `Method` step inside
+the class predicate tests direct method declarations. Nested classes are checked
+independently. For example, require classes with test methods to declare `@IsTest`.
+
+```toml
+[[xpath]]
+name = "MarkTestClass"
+message = "Add @IsTest to the class."
+expression = """
+//UserClass[Method/ModifierNode[@Test=true()]]
+  [not(ModifierNode/Annotation[@Name='IsTest'])]
+"""
+```
+
+| Context | Supported attributes |
+| --- | --- |
+| `UserClass` | `@Image` or `@SimpleName` for the class name, `@Nested` |
+| `Method` | `@Image`, `@Constructor`, `@StaticInitializer` |
+| `ModifierNode` | `@Public`, `@Private`, `@Global`, `@Protected`, `@Static`, `@Virtual`, `@Abstract`, `@Override`, `@Test`, `@TestOrTestSetup`, `@DeprecatedTestMethod`, `@WithSharing`, `@WithoutSharing`, `@InheritedSharing` |
+| `ModifierNode/Annotation` | `@Name` and `@Image` use canonical spelling for known annotations. `@RawName` preserves source spelling. |
+
+Compare boolean attributes using `=` or `!=` with `true()` or `false()`.
+A modifier node exists even without explicit modifiers. Method ancestry includes
+constructors, static initializers, property accessors and the trigger body (`invoke`).
+Only `//UserClass` and `//MethodCallExpression` can be result selectors. Navigation
+inside a predicate checks existence. An enclosing class can test for an outer
+class with `ancestor::UserClass`, but cannot descend into methods again.
 
 [Back to the documentation index](../README.md#documentation)

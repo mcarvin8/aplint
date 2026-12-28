@@ -1,6 +1,6 @@
-//! Recursive descent for method call predicates. Flat boolean chains use
-//! vectors so only explicit parentheses and not() consume nesting budget.
-use super::{Attribute, Comparison, Predicate, Query, Size, TextTest};
+//! Flat boolean chains use vectors. Groups, negation and path steps
+//! share a nesting budget, and each step restricts the available attributes.
+use super::{Attribute, Comparison, Predicate, Query, Scope, Size, Step, TextTest};
 use anyhow::{Context, Result, bail, ensure};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -12,40 +12,53 @@ impl Query {
         // Include every non-whitespace character. Unknown tokens must cause
         // an error rather than disappearing from an imported predicate.
         static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r#"'(?:''|[^'])*'|"(?:""|[^"])*"|[\w-]+|//|!=|<=|>=|\S"#).unwrap()
+            Regex::new(r#"'(?:''|[^'])*'|"(?:""|[^"])*"|[\w-]+|::|//|!=|<=|>=|\S"#).unwrap()
         });
         let tokens: Vec<_> = TOKEN.find_iter(expression).map(|m| m.as_str()).collect();
-        let mut parser = Parser(&tokens);
+        let mut parser = Parser {
+            tokens: &tokens,
+            scope: Scope::Call,
+        };
         parser.expect("//")?;
-        parser.expect("MethodCallExpression")?;
+        parser.scope = match parser.next()? {
+            "MethodCallExpression" => Scope::Call,
+            "UserClass" => Scope::Class,
+            _ => bail!("expected MethodCallExpression or UserClass"),
+        };
         let mut filters = Vec::new();
         while parser.take("[") {
             filters.push(parser.or(0)?);
             parser.expect("]")?;
         }
         ensure!(
-            parser.0.is_empty(),
-            "unexpected tokens after method call selector"
+            parser.tokens.is_empty(),
+            "unexpected tokens after XPath selector"
         );
-        Ok(Self(filters))
+        Ok(Self {
+            root: parser.scope,
+            filters,
+        })
     }
 }
 
-struct Parser<'a>(&'a [&'a str]);
+struct Parser<'a> {
+    tokens: &'a [&'a str],
+    scope: Scope,
+}
 
 impl<'a> Parser<'a> {
     fn next(&mut self) -> Result<&'a str> {
         let (token, rest) = self
-            .0
+            .tokens
             .split_first()
             .context("incomplete XPath expression")?;
-        self.0 = rest;
+        self.tokens = rest;
         Ok(token)
     }
 
     fn take(&mut self, token: &str) -> bool {
-        if self.0.first() == Some(&token) {
-            self.0 = &self.0[1..];
+        if self.tokens.first() == Some(&token) {
+            self.tokens = &self.tokens[1..];
             return true;
         }
         false
@@ -82,6 +95,24 @@ impl<'a> Parser<'a> {
 
     fn atom(&mut self, depth: usize) -> Result<Predicate> {
         let token = self.next()?;
+        if let ("@", Some(&key)) = (token, self.tokens.first())
+            && let Some(flag) = self.scope.flag(key)
+        {
+            self.next()?;
+            let equal = match self.next()? {
+                "=" => true,
+                "!=" => false,
+                _ => bail!("expected = or != for boolean attribute"),
+            };
+            let value = match self.next()? {
+                "true" => true,
+                "false" => false,
+                _ => bail!("expected true() or false()"),
+            };
+            self.expect("(")?;
+            self.expect(")")?;
+            return Ok(Predicate::Flag(flag, value == equal));
+        }
         match token {
             "(" | "not" => {
                 ensure!(depth < MAX_DEPTH, "XPath nesting exceeds {MAX_DEPTH}");
@@ -97,13 +128,21 @@ impl<'a> Parser<'a> {
                     term
                 })
             }
-            "count" => {
+            "ancestor" | "ModifierNode" | "Annotation" | "Method" => self.path(token, depth),
+            "." => {
+                self.expect("/")?;
+                let step = self.next()?;
+                self.path(step, depth)
+            }
+            "count" if self.scope == Scope::Call => {
                 self.expect("(")?;
                 self.expect("*")?;
                 self.expect(")")?;
                 self.size(Size::Children)
             }
-            "@" if self.take("InputParametersSize") => self.size(Size::Inputs),
+            "@" if self.scope == Scope::Call && self.take("InputParametersSize") => {
+                self.size(Size::Inputs)
+            }
             "contains" | "starts-with" | "ends-with" => {
                 self.expect("(")?;
                 let start = self.next()?;
@@ -131,11 +170,62 @@ impl<'a> Parser<'a> {
                         TextTest::Equals(values)
                     }
                     "=" => TextTest::Equals(vec![self.literal()?]),
-                    _ => bail!("expected = or != for method name"),
+                    _ => bail!("expected = or != for string attribute"),
                 };
                 Ok(Predicate::Name(attr, test))
             }
         }
+    }
+
+    fn path(&mut self, token: &str, depth: usize) -> Result<Predicate> {
+        ensure!(depth < MAX_DEPTH, "XPath nesting exceeds {MAX_DEPTH}");
+        let (step, target) = match (self.scope, token) {
+            (Scope::Call | Scope::Method | Scope::Class | Scope::EnclosingClass, "ancestor") => {
+                self.expect("::")?;
+                match self.next()? {
+                    "UserClass" => {
+                        let nearest = self.tokens.starts_with(&["[", "1", "]"]);
+                        if nearest {
+                            self.tokens = &self.tokens[3..];
+                        }
+                        (
+                            if nearest {
+                                Step::NearestClass
+                            } else {
+                                Step::AncestorClass
+                            },
+                            Scope::EnclosingClass,
+                        )
+                    }
+                    "Method" if self.scope == Scope::Call => (Step::AncestorMethod, Scope::Method),
+                    _ => bail!("unsupported ancestor"),
+                }
+            }
+            (Scope::Class, "Method") => (Step::Method, Scope::Method),
+            (Scope::Class | Scope::EnclosingClass | Scope::Method, "ModifierNode") => {
+                (Step::Modifiers, Scope::Modifiers)
+            }
+            (Scope::Modifiers, "Annotation") => (Step::Annotation, Scope::Annotation),
+            _ => bail!("unsupported XPath step {token}"),
+        };
+        // Inside an enclosing class, allow only an existence test for
+        // another ancestor. This keeps navigation bounded on deep trees.
+        if self.scope == Scope::EnclosingClass && token == "ancestor" {
+            return Ok(Predicate::Exists(step, Vec::new()));
+        }
+        let parent = self.scope;
+        self.scope = target;
+        let mut filters = Vec::new();
+        while self.take("[") {
+            filters.push(self.or(depth + 1)?);
+            self.expect("]")?;
+        }
+        if self.take("/") {
+            let step = self.next()?;
+            filters.push(self.path(step, depth + 1)?);
+        }
+        self.scope = parent;
+        Ok(Predicate::Exists(step, filters))
     }
 
     fn attribute(&mut self, start: &str) -> Result<Attribute> {
@@ -144,14 +234,34 @@ impl<'a> Parser<'a> {
             self.expect("(")?;
             self.expect("@")?;
         } else {
-            ensure!(start == "@", "expected a method name attribute");
+            ensure!(start == "@", "expected a string attribute");
         }
-        let attr = match (self.next()?, lower) {
-            ("MethodName", false) => Attribute::Method,
-            ("MethodName", true) => Attribute::LowerMethod,
-            ("FullMethodName", false) => Attribute::Full,
-            ("FullMethodName", true) => Attribute::LowerFull,
-            _ => bail!("expected MethodName or FullMethodName"),
+        let attr = match (self.scope, self.next()?) {
+            (Scope::Call, "MethodName")
+            | (Scope::Class | Scope::EnclosingClass, "SimpleName" | "Image")
+            | (Scope::Method, "Image")
+            | (Scope::Annotation, "Name" | "Image") => {
+                if lower {
+                    Attribute::LowerName
+                } else {
+                    Attribute::Name
+                }
+            }
+            (Scope::Call, "FullMethodName") => {
+                if lower {
+                    Attribute::LowerFull
+                } else {
+                    Attribute::Full
+                }
+            }
+            (Scope::Annotation, "RawName") => {
+                if lower {
+                    Attribute::LowerName
+                } else {
+                    Attribute::Raw
+                }
+            }
+            _ => bail!("unsupported attribute for {:?}", self.scope),
         };
         if lower {
             self.expect(")")?;

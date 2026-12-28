@@ -8,7 +8,21 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-SOURCE = """public class Calls {
+SOURCE = """@isTest
+public with sharing class Calls {
+    public static String Value {
+        get { return load(); }
+        private set { save(); }
+    }
+    static { seed(); }
+    Calls() { construct(); }
+    @testSetup static void setup() { prepare(); }
+    @isTest static void testCall() { System.debug('test'); }
+    static testMethod void legacy() { oldCall(); }
+    @AuraEnabled public static void serve() { doWork(); }
+    private class Inner {
+        void nested() { System.debug('nested'); }
+    }
     void run() {
         System.debug('a');
         SYSTEM . DeBuG('b');
@@ -17,7 +31,7 @@ SOURCE = """public class Calls {
         obj?.debug('x');
         make().debug('x');
         System.debug(System.debug('y'));
-        /* caf? */ System.debug('z');
+        /* caf\u00e9 */ System.debug('z');
         this.debug('d');
         this.obj.debug('t');
         items[0].debug('a');
@@ -40,6 +54,27 @@ SOURCE = """public class Calls {
 """
 
 RULES = {
+    "Getter": "//MethodCallExpression[ancestor::Method[@Image='__sfdc_Value'][ModifierNode[@Public=true()]]]",
+    "Setter": "//MethodCallExpression[ancestor::Method[@Image='__sfdc_Value'][ModifierNode[@Private=true()]]]",
+    "Classes": "//UserClass",
+    "InnerClass": "//UserClass[@Nested=true()][ancestor::UserClass[@Image='Calls']]",
+    "TestClass": "//UserClass[ModifierNode/Annotation[@Image='IsTest']][not(ends-with(@Image,'_Test'))]",
+    "HasTests": "//UserClass[Method[ModifierNode[@Test=true()]]]",
+    "HasEndpoint": "//UserClass[Method/ModifierNode/Annotation[lower-case(@Name)='auraenabled']]",
+    "Sharing": "//UserClass[ModifierNode[@WithSharing=true() and @Public=true()]]",
+    "ImplicitSharing": "//UserClass[ModifierNode[@WithoutSharing=false() and @WithSharing=false()]]",
+    "MethodImage": "//MethodCallExpression[ancestor::Method[@Image='run']]",
+    "Endpoint": "//MethodCallExpression[ancestor::Method/ModifierNode/Annotation[@Name='AuraEnabled']]",
+    "AnnoSpelling": "//MethodCallExpression[ancestor::Method[ModifierNode/Annotation[@RawName='isTest']]]",
+    "TestMethods": "//MethodCallExpression[ancestor::Method[ModifierNode[@Test=true()]]]",
+    "Setup": "//MethodCallExpression[ancestor::Method/ModifierNode[@TestOrTestSetup=true() and @Test=false()]]",
+    "OldStyle": "//MethodCallExpression[ancestor::Method/ModifierNode[@DeprecatedTestMethod=true()]]",
+    "StaticMethods": "//MethodCallExpression[ancestor::Method[ModifierNode[@Static=true()]]]",
+    "Constructors": "//MethodCallExpression[ancestor::Method[@Constructor=true()]]",
+    "Initializer": "//MethodCallExpression[ancestor::Method[@StaticInitializer=true()]]",
+    "Outer": "//MethodCallExpression[ancestor::UserClass[@SimpleName='Calls']]",
+    "Nearest": "//MethodCallExpression[ancestor::UserClass[1][@SimpleName='Inner']]",
+    "NestedCall": "//MethodCallExpression[ancestor::UserClass[@Nested=true()]]",
     "LegacyAsserts": "//MethodCallExpression[starts-with(lower-case(@FullMethodName), 'system.assert')]",
     "Suffix": "//MethodCallExpression[ends-with(lower-case(@MethodName), 'debug')]",
     "Contains": "//MethodCallExpression[contains(@FullMethodName, 'stem.de')]",
