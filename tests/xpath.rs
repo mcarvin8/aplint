@@ -823,3 +823,45 @@ properties={prefix='my', names=['Job','Task']}
         assert!(Config::parse(&invalid, Path::new(".")).is_err());
     }
 }
+
+#[test]
+fn pmd_messages_are_opt_in_and_checked_before_linting() {
+    let rule = |expression: &str, message: &str| {
+        format!(
+            "select=['Label']\n[[xpath]]\nname='Label'\nexpression={expression:?}\nmessage={message:?}\n"
+        )
+    };
+    let literal = rule("//UserClass", "Don't replace {0} or ${x}");
+    let ws = Workspace::new(config(&literal)).unwrap();
+    assert_eq!(
+        ws.linter().lint("A.cls", "class A {}")[0].message,
+        "Don't replace {0} or ${x}"
+    );
+    for (expr, expected) in [
+        ("//UserTrigger", "Local"),
+        ("//Method", "invoke"),
+        ("//VariableDeclarationStatements", "null"),
+        ("//MethodCallExpression", "debug"),
+    ] {
+        let toml = rule(expr, "{0}") + "pmd_message=true";
+        let ws = Workspace::new(config(&toml)).unwrap();
+        let hits = ws.linter().lint(
+            "Local.trigger",
+            "trigger Local on Account(before insert){ Integer i=1; System.debug(i); }",
+        );
+        assert_eq!(hits[0].message, expected);
+    }
+    for message in [
+        "{1}",
+        "{0,number}",
+        "}",
+        "${missing}",
+        "${name",
+        "${blank}",
+        "${bad}",
+    ] {
+        let toml =
+            rule("//Method", message) + "pmd_message=true\nproperties={ blank='', bad=\"a\\nb\" }";
+        assert!(Config::parse(&toml, Path::new(".")).is_err(), "{message}");
+    }
+}

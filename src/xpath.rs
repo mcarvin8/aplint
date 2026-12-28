@@ -9,6 +9,7 @@ use std::{borrow::Cow, cell::OnceCell};
 use tree_sitter::{Node, Point};
 
 mod context;
+mod message;
 mod parser;
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -24,6 +25,7 @@ use context::{Flag, Scope, Step};
 #[derive(Debug, Clone)]
 pub(crate) struct Query {
     root: Scope,
+    message: Option<message::Message>,
     filters: Vec<Predicate>,
 }
 
@@ -236,7 +238,7 @@ pub(crate) fn check<'a>(
     node: Node,
     ctx: &Ctx,
     queries: &[(&'a CustomRule, &Query)],
-    out: &mut Vec<(Point, &'a CustomRule)>,
+    out: &mut Vec<(Point, &'a CustomRule, String)>,
 ) {
     let scope = match node.kind() {
         "annotation" => Scope::Annotation,
@@ -272,6 +274,17 @@ pub(crate) fn check<'a>(
             }
             _ => node,
         };
-        out.push((location.start_position(), rule));
+        let message = match &query.message {
+            Some(template) => {
+                let image = match query.root {
+                    Scope::Trigger => subject.attribute(Attribute::Raw),
+                    Scope::Variables | Scope::Return => "null",
+                    _ => subject.attribute(Attribute::Name),
+                };
+                template.render(image)
+            }
+            None => rule.message.clone(),
+        };
+        out.push((location.start_position(), rule, message));
     }
 }

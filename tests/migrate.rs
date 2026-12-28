@@ -164,8 +164,8 @@ fn mixed_xpath_migration_preserves_valid_rules_and_skips_unsafe_conversions() {
         ),
         (
             "Template",
-            xpath_rule("Template", prop).replace("Check", "{0}"),
-            "literal message",
+            xpath_rule("Template", prop).replace("Check", "{1}"),
+            "unsupported PMD message placeholder",
         ),
         (
             "Version",
@@ -672,4 +672,30 @@ fn binds_inline_properties_without_rewriting_xpath() {
         hits.iter().map(|d| &*d.rule).collect::<Vec<_>>(),
         ["Include", "Calls"]
     );
+}
+
+#[test]
+fn xpath_templates_follow_pmd_node_and_property_formatting() {
+    let template = "Check ''{0}'' {0} '{0}' ${prefix} ${names} ${min} ${enabled}";
+    let rule = xpath_rule(
+        "Naming",
+        r#"
+        <property name="prefix" type="String" value="A{0}"/>
+        <property name="names" type="List[String]" value="One,Two"/>
+        <property name="min" type="Integer" value="2"/>
+        <property name="enabled" type="Boolean" value="false"/>
+        <property name="xpath" value="//UserClass"/>"#,
+    )
+    .replace("Check &amp; review", template);
+    let (cfg, warnings) = convert("rules.xml", &format!("<ruleset>{rule}</ruleset>"));
+    assert!(warnings.is_empty(), "{warnings}");
+    let ws = Workspace::new(cfg).unwrap();
+    let hits = ws.linter().lint("A.cls", "class A {class B {}}");
+    assert_eq!(hits.len(), 2);
+    for (hit, name) in hits.iter().zip(["A", "B"]) {
+        assert_eq!(
+            hit.message,
+            format!("Check '{name}' {name} {{0}} A{{0}} [One, Two] 2 false")
+        );
+    }
 }

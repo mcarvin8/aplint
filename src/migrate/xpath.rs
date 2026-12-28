@@ -52,7 +52,6 @@ fn parse_rule(node: Node, all: &[&dyn Rule]) -> Result<XPathSpec> {
     }
     let name = node.attribute("name").context("missing rule name")?;
     let message = node.attribute("message").context("missing message")?;
-    ensure!(!message.contains(['{', '}']), "requires a literal message");
     let mut priority = None;
     let mut expression = None;
     let mut properties = BTreeMap::new();
@@ -110,6 +109,7 @@ fn parse_rule(node: Node, all: &[&dyn Rule]) -> Result<XPathSpec> {
         name: name.into(),
         expression: expression.context("missing xpath property")?,
         message: message.into(),
+        pmd_message: message.contains(['{', '}', '\'']),
         // PMD 7.23.0 uses priority 5 for an omitted XML priority.
         severity: Some(priority.unwrap_or(Severity::Info)),
     };

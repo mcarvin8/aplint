@@ -17,19 +17,19 @@ cargo bench --bench lint -- xpath
 ```
 
 The comparison generates PMD XML and migrates it to TOML for a synthetic Apex
-class and trigger. It checks file names, rule names, severities and starting positions, including nested
+class and trigger. It checks file names, rule names, rendered messages, severities and starting positions, including nested
 classes, constructors, property accessors, static initializers and test annotations.
 All 424 findings matched across 71 rules on Windows ARM64.
 
-| Public sample | Initial subset | Expanded predicates | Declaration context | Methods and siblings | Typed properties | Patterns |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Distinct expressions accepted out of 121 | 6 | 16 | 23 | 28 | 29 | 35 |
-| Inline Apex definitions imported out of 152 | 6 | 18 | 25 | 34 | 35 | 36 |
+| Public sample | Initial subset | Expanded predicates | Declaration context | Methods and siblings | Typed properties | Patterns | Messages |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Distinct expressions accepted out of 121 | 6 | 16 | 23 | 28 | 29 | 35 | 35 |
+| Inline Apex definitions imported out of 152 | 6 | 18 | 25 | 34 | 35 | 36 | 40 |
 
 The grammar accepts expressions from 47 definitions, including
 `RequireExplicitSharing` with its Boolean `reportInTestClasses` property. Of these,
-six use legacy classes, four require message templates and one has an invalid
-rule ID. Migration skips those eleven definitions. In the earlier declaration-context comparison, the 25 imported
+six use legacy classes and one has an invalid rule ID. Migration skips those
+seven definitions. In the earlier declaration-context comparison, the 25 imported
 definitions were combined with source-specific name prefixes and run on three
 controlled fixtures covering test classes, REST endpoints and selector naming.
 All 25 fired and all 42 findings matched. This does not establish parity on the
@@ -192,8 +192,8 @@ backends before committing to a lazy view.
 2. **Method call comparison (implemented).** Run the pinned PMD comparison above.
    Expand the fixture for new predicates and inspect PMD node dumps for disagreements.
 3. **XML migration (implemented for supported selectors).** The importer uses the same compiler
-   as handwritten TOML. Across the 20 pinned rulesets it imported 36 supported
-   definitions and warned for the remaining 116 Apex and 51 XML XPath rules.
+   as handwritten TOML. Across the 20 pinned rulesets it imported 40 supported
+   definitions and warned for the remaining 112 Apex and 51 XML XPath rules.
 4. **Integration and expansion.** The current implementation shares the Apex tree,
    suppression logic, selectors, cache and SARIF reporting. Next, check downstream
    binding metadata and add further result nodes and functions in measured batches.

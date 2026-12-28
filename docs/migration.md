@@ -61,11 +61,13 @@ severity = "error"
   binds `$minimum` to the integer 2. Use comma-separated lists without escapes.
   External ruleset overrides and local XPath variable declarations are unsupported.
 - The name must be a valid custom rule ID. When names collide ignoring case,
-  the first valid definition wins. Use a literal, single-line message without braces.
+  the first valid definition wins. Supply a single-line message.
+  Migration enables [PMD message formatting](configuration.md#xpath-diagnostic-messages)
+  for apostrophes, `{0}` and `${property}`, preserving the template in TOML.
 - Priorities use the mapping above. An omitted priority becomes `info`, matching
   PMD 7.23.0's default priority 5. Handwritten TOML still defaults to `warning`.
 - Legacy classes, other languages, unsupported properties, version restrictions,
-  message templates and unsupported expressions cause the entire rule to be skipped.
+  unsupported message templates and expressions cause the entire rule to be skipped.
   The warning gives the rule name, class, language, XML location and reason.
   Review warnings even when migration succeeds. If nothing is supported, migration
   fails without creating an output file.

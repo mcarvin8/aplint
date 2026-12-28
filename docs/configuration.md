@@ -254,6 +254,29 @@ constructors, static initializers, property accessors and the trigger body (`inv
 Navigation inside a predicate checks existence. An enclosing class can test for an outer
 class with `ancestor::UserClass`, but cannot descend into methods again.
 
+### XPath diagnostic messages
+
+Messages are literal by default. Set `pmd_message = true` to use PMD formatting.
+
+```toml
+[[xpath]]
+name = "TriggerNaming"
+expression = "//UserTrigger[not(ends-with(@Image, $suffix))]"
+pmd_message = true
+message = "Rename ''{0}'' to end with ${suffix}"
+properties = { suffix = "Trigger" }
+```
+
+For a trigger named `Accounts`, this reports `Rename 'Accounts' to end with Trigger`.
+The matched node supplies `{0}`. Calls use the unqualified method name, annotations
+use the normalized name, and returns and local declarations supply `null`.
+Use double apostrophes for a literal apostrophe and `'{0}'` for literal braces
+around zero. A single apostrophe starts or ends quoted text.
+
+`${property}` inserts a declared property value. Lists render as `[One, Two]`.
+Property values stay literal even when they contain braces. Unknown properties,
+other argument indices and formatting directives such as `{0,number}` are unsupported.
+
 ### Pattern matching
 
 Use `matches()` to search an attribute. Anchor the pattern with `^` and `$`
