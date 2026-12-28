@@ -331,7 +331,7 @@ fn reject_partial_predicates_and_bound_only_nested_groups() {
         "lower-case(@Name)='x'",
         "contains(@MethodName, @FullMethodName)",
         "ends-with(@MethodName,'x','y')",
-        "matches(@FullMethodName,'x')",
+        "matches(@FullMethodName,'x','m')",
         "not()",
         "@MethodName = 'x' and $strict",
         "@MethodName != ('x','y')",
@@ -727,5 +727,99 @@ fn xpath_properties_are_typed_and_rule_local() {
     ] {
         let toml = spec(&format!("//MethodCallExpression[{expr}]"), props);
         assert!(Config::parse(&toml, Path::new(".")).is_err(), "{props}");
+    }
+}
+
+#[test]
+fn regex_selectors_use_original_names_and_xpath_search_semantics() {
+    let src = "@isTest class Outer {
+ @AuraEnabled void run(){System.debug(1);}
+ class Nested {}
+}";
+    for (expr, hits) in [
+        ("//Annotation[matches(@RawName,'^[a-z]')]", vec![(1, 1)]),
+        (
+            "//ModifierNode/Annotation[matches(@Image,'^IsTest$')]",
+            vec![(1, 1)],
+        ),
+        (
+            "//Annotation[matches(lower-case(@RawName),'aura')]",
+            vec![(2, 2)],
+        ),
+        (
+            "//UserClass[descendant::ModifierNode/Annotation[matches(@Image,'Enabled$')]]",
+            vec![(1, 9)],
+        ),
+        (
+            "//UserClass[descendant::ModifierNode/Annotation[@Image='TestSetup']]",
+            vec![],
+        ),
+        ("//UserClass[matches(@Image,'est')]", vec![(3, 2)]),
+        ("//UserClass[matches(@Image,'^outer$')]", vec![]),
+        ("//UserClass[matches(@Image,'^outer$','i')]", vec![(1, 9)]),
+        (
+            "//MethodCallExpression[matches(@FullMethodName,'^System\\.debug$')]",
+            vec![(2, 26)],
+        ),
+    ] {
+        assert_eq!(context_hits(expr, src), hits, "{expr}");
+    }
+    let trigger = "trigger Local on Account(before insert){}";
+    for expr in [
+        "//UserTrigger[@Image='Local']",
+        "//UserTrigger[matches(lower-case(@SimpleName),'^local$')]",
+        "//Method[@Image='invoke']",
+    ] {
+        assert_eq!(context_hits(expr, trigger), [(1, 1)]);
+    }
+    assert!(context_hits("//UserTrigger", src).is_empty());
+    assert!(context_hits("//UserTrigger[@Image='invoke']", trigger).is_empty());
+}
+
+#[test]
+fn regex_rejects_nonportable_syntax_and_invalid_pattern_bindings() {
+    for pattern in [
+        r"'\w+'",
+        "'(?i)abc'",
+        "'[a-z-[x]]'",
+        "'['",
+        "'abc','s'",
+        "concat('a')",
+        "concat('a', string-join($names,','))",
+    ] {
+        assert!(
+            predicate_config(&format!("matches(@MethodName,{pattern})")).is_err(),
+            "{pattern}"
+        );
+    }
+    let policy = r#"select=['Naming']
+[[xpath]]
+name='Naming'
+message='Check'
+expression=" //UserTrigger[matches(@Image,concat('^', $prefix, '(',string-join($names,'|'),')$'),'i')]"
+properties={prefix='my', names=['Job','Task']}
+"#;
+    let ws = Workspace::new(config(policy)).unwrap();
+    for (name, count) in [
+        ("MyJob", 1),
+        ("MyTask", 1),
+        ("OtherTask", 0),
+        ("MyTaskX", 0),
+    ] {
+        assert_eq!(
+            ws.linter()
+                .lint(
+                    "T.trigger",
+                    &format!("trigger {name} on Account(before insert){{}}")
+                )
+                .len(),
+            count
+        );
+    }
+    for invalid in [
+        policy.replace("'|'", "','"),
+        policy.replace("['Job','Task']", "'Job'"),
+    ] {
+        assert!(Config::parse(&invalid, Path::new(".")).is_err());
     }
 }
