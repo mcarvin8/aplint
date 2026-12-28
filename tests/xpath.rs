@@ -750,6 +750,10 @@ fn regex_selectors_use_original_names_and_xpath_search_semantics() {
             "//UserClass[descendant::ModifierNode/Annotation[matches(@Image,'Enabled$')]]",
             vec![(1, 9)],
         ),
+        (
+            "//UserClass[descendant::ModifierNode/Annotation[@Image='TestSetup']]",
+            vec![],
+        ),
         ("//UserClass[matches(@Image,'est')]", vec![(3, 2)]),
         ("//UserClass[matches(@Image,'^outer$')]", vec![]),
         ("//UserClass[matches(@Image,'^outer$','i')]", vec![(1, 9)]),
