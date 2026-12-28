@@ -247,19 +247,72 @@ fn qualified(call: Node, name: &str, ctx: &Ctx) -> String {
     parts.join(".")
 }
 
+type Binding<'a> = (&'a CustomRule, &'a Query);
+
+/// Build only for selected XPath rules. As with built-in rules, cover all
+/// tree-sitter IDs that share the same named kind.
+#[derive(Default)]
+pub(crate) struct Dispatch<'a>(Vec<Vec<Binding<'a>>>);
+
+impl<'a> FromIterator<Binding<'a>> for Dispatch<'a> {
+    fn from_iter<T: IntoIterator<Item = Binding<'a>>>(iter: T) -> Self {
+        let mut rules = iter.into_iter().peekable();
+        if rules.peek().is_none() {
+            return Self::default();
+        }
+        let lang = crate::language();
+        let mut slots = vec![Vec::new(); lang.node_kind_count()];
+        for binding in rules {
+            let kinds: &[&str] = match binding.1.root {
+                Scope::Call => &["method_invocation"],
+                Scope::Class => &["class_declaration"],
+                Scope::Annotation => &["annotation"],
+                Scope::Method => context::METHODS,
+                Scope::Trigger => &["trigger_declaration"],
+                Scope::Return => &["return_statement"],
+                Scope::Variables => &["local_variable_declaration"],
+                Scope::Soql => &["query_expression"],
+                Scope::StringLiteral => &["string_literal"],
+                Scope::EnclosingClass | Scope::Modifiers => unreachable!("predicate-only scope"),
+            };
+            for (id, slot) in slots.iter_mut().enumerate() {
+                if lang
+                    .node_kind_for_id(id as u16)
+                    .is_some_and(|kind| kinds.contains(&kind))
+                {
+                    slot.push(binding);
+                }
+            }
+        }
+        Self(slots)
+    }
+}
+
+impl<'a> Dispatch<'a> {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub(crate) fn get(&self, id: usize) -> Option<&[Binding<'a>]> {
+        match self.0.get(id)?.as_slice() {
+            [] => None,
+            queries => Some(queries),
+        }
+    }
+}
+
 pub(crate) fn check<'a>(
     node: Node,
     ctx: &Ctx,
     queries: &[(&'a CustomRule, &Query)],
     out: &mut Vec<(Point, &'a CustomRule, String)>,
 ) {
-    let scope = match node.kind() {
+    match node.kind() {
         "query_expression"
             if node
                 .named_child(0)
-                .is_some_and(|n| n.kind() == "soql_query_body") =>
+                .is_none_or(|n| n.kind() != "soql_query_body") =>
         {
-            Scope::Soql
+            return;
         }
         "string_literal" => {
             // PMD omits annotation arguments and query text, but visits Apex binds.
@@ -270,24 +323,12 @@ pub(crate) fn check<'a>(
             {
                 return;
             }
-            Scope::StringLiteral
         }
-        "annotation" => Scope::Annotation,
-        "class_declaration" => Scope::Class,
-        "method_invocation" => Scope::Call,
-        "return_statement" => Scope::Return,
-        "local_variable_declaration" => Scope::Variables,
-        kind if context::METHODS.contains(&kind) => Scope::Method,
-        _ => return,
-    };
+        _ => {}
+    }
     let subject = Subject::new(node, ctx);
     for &(rule, query) in queries {
-        // The trigger declaration also represents PMD's synthetic invoke method.
-        let applies = match query.root {
-            Scope::Trigger => node.kind() == "trigger_declaration",
-            _ => query.root == scope,
-        };
-        if !applies || !subject.accepts(&query.filters) {
+        if !subject.accepts(&query.filters) {
             continue;
         }
         if ctx.may_suppress && suppress::by_annotation(node, &rule.name, &rule.name, ctx) {
@@ -317,5 +358,32 @@ pub(crate) fn check<'a>(
             None => rule.message.clone(),
         };
         out.push((location.start_position(), rule, message));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Workspace, config::Config, language};
+    use std::path::Path;
+
+    #[test]
+    fn call_rules_skip_unselected_node_kinds() {
+        let config = Config::parse(
+            r#"
+            [[xpath]]
+            name = "LogCalls"
+            expression = "//MethodCallExpression[LiteralExpression[@String=true()]]"
+            message = "Check arguments"
+        "#,
+            Path::new("."),
+        )
+        .unwrap();
+        let workspace = Workspace::new(config).unwrap();
+        let linter = workspace.linter();
+        let lang = language();
+        let lookup = |kind| linter.xpath.get(lang.id_for_node_kind(kind, true) as usize);
+        assert_eq!(lookup("method_invocation").unwrap().len(), 1);
+        assert!(lookup("string_literal").is_none());
+        assert!(lookup("query_expression").is_none());
     }
 }

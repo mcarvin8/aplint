@@ -78,7 +78,7 @@ pub fn is_apex_path(p: &std::path::Path) -> bool {
 /// A set of rules, prepared for linting many files. Cheap to share across threads.
 pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
-    xpath: Vec<(&'r config::CustomRule, &'r xpath::Query)>,
+    xpath: xpath::Dispatch<'r>,
     custom: Option<&'r config::Config>,
     text: rules::regex::Scanner,
     options: Options,
@@ -119,7 +119,7 @@ impl<'r> Linter<'r> {
             }
         }
         Linter {
-            xpath: Vec::new(),
+            xpath: xpath::Dispatch::default(),
             custom: None,
             text: rules::regex::Scanner::new(&rules),
             rules,
@@ -316,8 +316,8 @@ impl<'r> Linter<'r> {
             if methods {
                 refs.record(n, &ctx, &mut calls);
             }
-            if !self.xpath.is_empty() {
-                xpath::check(n, &ctx, &self.xpath, &mut matches);
+            if let Some(queries) = self.xpath.get(n.kind_id() as usize) {
+                xpath::check(n, &ctx, queries, &mut matches);
             }
             if let Some(idx) = self.dispatch.get(n.kind_id() as usize) {
                 for &i in idx {
