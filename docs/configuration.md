@@ -197,7 +197,7 @@ Choose one of the debug policies above to avoid overlapping findings.
   is one and the child count is two. Comments do not count as arguments.
 - `and` binds more tightly than `or`. Every chained predicate must pass.
   Parentheses, `not()` and navigation steps share a limit of 16 nested levels.
-- Unsupported syntax such as sibling axes, variables, unsupported nodes, general `count()`
+- Unsupported syntax such as nested sibling axes, variables, unknown nodes, general `count()`
   paths or `matches()` rejects the entire rule. See the [audit](xpath-audit.md).
 - Use a unique rule ID following the custom Regex naming conventions. The name
   `xpath` is reserved. Supply a single-line message. Severity defaults to `warning`
@@ -251,8 +251,29 @@ expression = """
 Compare boolean attributes using `=` or `!=` with `true()` or `false()`.
 A modifier node exists even without explicit modifiers. Method ancestry includes
 constructors, static initializers, property accessors and the trigger body (`invoke`).
-Only `//UserClass` and `//MethodCallExpression` can be result selectors. Navigation
-inside a predicate checks existence. An enclosing class can test for an outer
+Navigation inside a predicate checks existence. An enclosing class can test for an outer
 class with `ancestor::UserClass`, but cannot descend into methods again.
+
+### Method and statement findings
+
+Use `//Method` for methods, constructors, static initializers, property accessors
+and trigger bodies. Ordinary method findings start at the return type.
+Use `//UserTrigger/Method[@RealLoc=true()]` to select only declared trigger methods.
+
+```xpath
+//Method[count(.//ReturnStatement) > 1]
+//Method[descendant::ModifierNode/Annotation[@Image='IsTest']]
+//Method[preceding-sibling::Method[1][@Constructor=true()]]
+//ReturnStatement[preceding-sibling::VariableDeclarationStatements]
+//VariableDeclarationStatements[following-sibling::ReturnStatement]
+```
+
+Both sibling axes apply to methods within the same parent, or to returns and
+local variable declarations within a block. Add `[1]` directly after the node
+type to test the nearest sibling of that type. Other positions and nested sibling
+axes are unsupported. Property accessors share a parent separate from class methods.
+
+On calls, `count(./ReferenceExpression/following-sibling::*)` counts arguments
+for qualified calls and yields zero for bare calls.
 
 [Back to the documentation index](../README.md#documentation)

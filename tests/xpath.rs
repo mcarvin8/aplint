@@ -121,7 +121,13 @@ files = ["*.cls"]
 fn rejects_unknown_syntax_and_collisions() {
     for expr in [
         "",
-        "//Method",
+        "//UnknownNode",
+        "//Method[following-sibling::Method[preceding-sibling::Method]]",
+        "//Method[following-sibling::Method[2]]",
+        "//Method[following-sibling::ReturnStatement]",
+        "//UserClass[count(*)=0]",
+        "//Method[count(*)=1]",
+        "//UserTrigger/Other",
         "//MethodCallExpression[@Name='x']",
         "//MethodCallExpression[@MethodName='a'] or true()",
         "//MethodCallExpression[@MethodName=$name]",
@@ -565,4 +571,113 @@ fn navigation_and_grouping_share_a_nesting_budget() {
         assert!(predicate_config(&nested(depth + 1)).is_err());
     }
     assert!(predicate_config("ancestor::UserClass[ancestor::Method]").is_err());
+}
+
+#[test]
+fn method_locations_and_sibling_order() {
+    let source = "class C {
+ public C(){}
+ @isTest static void testOne(){}
+ // gap
+ Integer x;
+ void middle(){}
+ class Inner {void nested(){}}
+ Integer last(){if(x==0)return 1;return 2;}
+}";
+    for (filter, hits) in [
+        ("@Constructor=true()", vec![(2, 9)]),
+        (
+            "descendant::ModifierNode/Annotation[@Image='IsTest']",
+            vec![(3, 17)],
+        ),
+        (
+            "preceding-sibling::Method[1][@Image='testOne']",
+            vec![(6, 2)],
+        ),
+        (
+            "preceding-sibling::Method[@Image='testOne']",
+            vec![(6, 2), (8, 2)],
+        ),
+        ("following-sibling::Method[1][@Image='last']", vec![(6, 2)]),
+        (
+            "following-sibling::Method[@Image='last']",
+            vec![(2, 9), (3, 17), (6, 2)],
+        ),
+        ("count(.//ReturnStatement)>1", vec![(8, 2)]),
+    ] {
+        assert_eq!(
+            context_hits(&format!("//Method[{filter}]"), source),
+            hits,
+            "{filter}"
+        );
+    }
+    assert!(context_hits("//UserTrigger/Method", source).is_empty());
+}
+
+#[test]
+fn trigger_local_methods_precede_invoke() {
+    let source = "trigger T on Account(before insert){
+ void first(){return;}
+ void last(){}
+ Integer x=1;
+}";
+    for (filter, hits) in [
+        ("@RealLoc=true()", vec![(2, 2), (3, 2)]),
+        ("@RealLoc=false()", vec![(1, 1)]),
+        (
+            "following-sibling::Method[1][@Image='invoke']",
+            vec![(3, 2)],
+        ),
+        (
+            "preceding-sibling::Method[@Image='first']",
+            vec![(1, 1), (3, 2)],
+        ),
+        ("preceding-sibling::Method[1][@Image='first']", vec![(3, 2)]),
+        ("count(.//ReturnStatement)=1", vec![(2, 2)]),
+    ] {
+        assert_eq!(
+            context_hits(&format!("//UserTrigger/Method[{filter}]"), source),
+            hits,
+            "{filter}"
+        );
+    }
+    assert!(
+        context_hits(
+            "//VariableDeclarationStatements[following-sibling::ReturnStatement]",
+            source
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn statement_siblings_and_qualified_arguments() {
+    let source = "class C { Integer f(){
+ Integer x=1;
+ if(x==0){return 0;}
+ debug(x);
+ System.debug(x);
+ return x;
+}}";
+    assert_eq!(
+        context_hits(
+            "//VariableDeclarationStatements[following-sibling::ReturnStatement]",
+            source
+        ),
+        [(2, 2)]
+    );
+    assert_eq!(
+        context_hits(
+            "//ReturnStatement[ancestor::Method[@Image='f']][preceding-sibling::VariableDeclarationStatements]",
+            source
+        ),
+        [(6, 2)]
+    );
+    assert_eq!(
+        context_hits(
+            "//MethodCallExpression[count(./ReferenceExpression/following-sibling::*)=1]",
+            source
+        ),
+        [(5, 2)]
+    );
 }

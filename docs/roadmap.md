@@ -35,7 +35,8 @@
 - [x] [Migrate supported inline XPath rules](migration.md#custom-pmd-xpath-rules) from PMD XML
 - [x] Support boolean, string and count predicates on Apex method calls
 - [x] Check class declarations and filter calls by enclosing classes, methods, annotations and modifiers
-- [ ] Expand [PMD XPath coverage](xpath-audit.md) to additional result nodes, sibling axes and typed variables
+- [x] Report methods, returns and local declarations with bounded XPath sibling navigation
+- [ ] Expand [PMD XPath coverage](xpath-audit.md) to typed variables and additional result nodes
 - [x] Baseline existing findings so CI can fail on new violations
 - [x] Add opt-in [incremental CLI caching](ci.md#incremental-caching) for unchanged files and refresh cross-file findings when inputs change
 - [ ] Narrow cross-file invalidation to affected Apex classes and subflows
