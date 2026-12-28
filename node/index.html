@@ -25,6 +25,9 @@ td:nth-child(3) .track div {background:var(--s1)}
 <p id="highlight"></p>
 <pre><code>npm install --save-dev @mcarvin/aplint
 npx aplint check force-app</code></pre>
+<p>Starting with <code>@mcarvin/aplint</code> 0.6.0, the Node CLI and both lint APIs
+support <a href="../#xpath">custom Apex XPath rules</a>. Preview a PMD ruleset with
+<code>npx aplint migrate ruleset.xml</code>. The benchmarks below cover built-in rules.</p>
 <h2>Why a standalone Node CLI?</h2>
 <p>When a pre-commit hook checks one file, even a short delay before scanning matters.
 The Node CLI loads the Rust engine directly. You can run it alongside Salesforce CLI

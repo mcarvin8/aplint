@@ -121,9 +121,10 @@ npx aplint check force-app</code></pre>
     <div class="feature"><h3>Fast</h3>
       <p>Parses with tree-sitter, shares one syntax tree walk across Apex rules, and lints files in parallel, so it fits in
         a pre-commit hook and doesn't hold up a pipeline. <a href="benchmarks/">See the benchmarks</a>.</p></div>
-    <div class="feature"><h3>PMD-compatible</h3>
+    <div class="feature"><h3>PMD rules and custom XPath</h3>
       <p>Keep PMD rule names, <code>@SuppressWarnings</code> and <code>// NOPMD</code>.
-        <a href="#migrate">Import supported settings</a> from a PMD ruleset or Salesforce Code Analyzer configuration.</p></div>
+        <a href="#migrate">Import your ruleset</a> and run supported
+        <a href="#xpath">custom Apex XPath rules</a> without Java or PMD.</p></div>
     <div class="feature"><h3>Flows too</h3>
       <p>Code Analyzer's Flow Scanner rules by the same names, including its dataflow rules for user data and
         record updates, followed across subflows. Lightning Flow Scanner rule names select the matching
@@ -174,13 +175,34 @@ aplint check force-app --fix</code></pre>
     for safety checks and exit codes.</p>
 
   <h3 id="migrate">Bring your configuration to aplint</h3>
-  <p>Starting with aplint 0.9.0, choose the command for your existing configuration.
-    Review warnings for settings that need manual changes.</p>
-  <pre><code>aplint migrate ruleset.xml --output aplint.toml
+  <p>Preview a PMD ruleset or Salesforce Code Analyzer configuration in the terminal.
+    Use <code>--output</code> to create a new file. If you already have an
+    <code>aplint.toml</code>, merge the settings you want from the preview.</p>
+  <pre><code>aplint migrate ruleset.xml              # preview supported rules and settings
+aplint migrate ruleset.xml --output aplint.toml
 aplint migrate code-analyzer.yml        # preview TOML in the terminal</code></pre>
   <p>Set <code>severity</code> to <code>error</code>, <code>warning</code> or <code>info</code>
     in a rule's <a href="https://github.com/mcarvin8/aplint#configuration">aplint.toml settings</a>.
     All three levels count toward the exit code.</p>
+
+  <h3 id="xpath">Custom Apex XPath rules</h3>
+  <p>Starting with aplint 0.10.5 and <a href="node/">@mcarvin/aplint 0.6.0</a>,
+    you can import supported inline XPath rules from PMD XML or write them in
+    <code>aplint.toml</code>. This example flags calls to <code>System.debug</code>
+    and ignores the same text in comments and strings.</p>
+  <pre><code>[[xpath]]
+name = "NoDebug"
+expression = "//MethodCallExpression[lower-case(@FullMethodName) = 'system.debug']"
+message = "Remove debug logging"</code></pre>
+  <p>Run just the configured XPath rules with either CLI.</p>
+  <pre><code>aplint check force-app --select xpath
+npx aplint check force-app --select xpath</code></pre>
+  <p class="muted">aplint supports a
+    <a href="https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md#custom-apex-xpath-rules">subset of XPath</a>
+    for Apex. Migration warns about skipped rules. Review those warnings and keep
+    unsupported checks in PMD. See the
+    <a href="https://github.com/mcarvin8/aplint/blob/main/docs/xpath-audit.md">compatibility audit</a>
+    for coverage and comparison results.</p>
 
   <h3 id="baseline">Adopt a baseline in CI</h3>
   <p>Run the first command once on the full project. Commit <code>aplint-baseline.json</code>,
