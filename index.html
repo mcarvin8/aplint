@@ -53,6 +53,16 @@
         <a href="https://github.com/mcarvin8/aplint-node">GitHub</a>
       </div>
     </section>
+    <section class="feature" id="github-action">
+      <h2>GitHub Actions</h2>
+      <p>Annotate pull requests and publish SARIF to GitHub code scanning.
+        The Action downloads and verifies aplint for Linux, Windows and macOS.</p>
+      <div class="actions">
+        <a href="#github-actions">Quick start</a>
+        <a href="https://github.com/marketplace/actions/aplint-salesforce-linter">Marketplace</a>
+        <a href="https://github.com/mcarvin8/aplint-action">GitHub</a>
+      </div>
+    </section>
   </div>
 
   <section id="lsp">
@@ -216,20 +226,40 @@ aplint check . --baseline aplint-baseline.json</code></pre>
   <pre><code>sf sgd source delta --from origin/main --to HEAD --output-dir changes
 aplint check force-app --manifest changes/package/package.xml</code></pre>
 
+  <h3 id="github-actions">GitHub Actions</h3>
+  <p>Save this as <code>.github/workflows/aplint.yml</code> to annotate pull requests.
+    The Action reads your project's <code>aplint.toml</code> and fails on any finding by default.</p>
+  <pre><code>name: Salesforce lint
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mcarvin8/aplint-action@v1
+        with:
+          paths: force-app</code></pre>
+  <p>See the <a href="https://github.com/mcarvin8/aplint-action#inputs">Action inputs</a> to
+    pin the engine version, select rules or apply a baseline.</p>
+
   <h3>GitHub code scanning</h3>
+  <p>For an advisory scan, use these permissions and steps inside the <code>lint</code> job.</p>
   <pre><code>permissions:
   contents: read
   security-events: write
 steps:
   - uses: actions/checkout@v7
-  - name: Install aplint
-    run: gh release download --repo mcarvin8/aplint --pattern '*-x86_64-unknown-linux-gnu.tar.gz' -O - | sudo tar xz -C /usr/local/bin
-    env:
-      GH_TOKEN: ${{ github.token }}
-  - run: aplint check force-app --format sarif --exit-zero &gt; aplint.sarif
+  - uses: mcarvin8/aplint-action@v1
+    id: lint
+    with:
+      paths: force-app
+      format: sarif
+      fail-on-findings: false
   - uses: github/codeql-action/upload-sarif@v4
     with:
-      sarif_file: aplint.sarif
+      sarif_file: ${{ steps.lint.outputs.report }}
       category: aplint</code></pre>
 
   <p>Configuration, suppressions and every option are in the
