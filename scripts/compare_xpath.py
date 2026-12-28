@@ -145,7 +145,10 @@ def main():
         rules = ET.Element("ruleset", name="Calls", xmlns="http://pmd.sourceforge.net/ruleset/2.0.0")
         ET.SubElement(rules, "description").text = "Apex calls"
         for index, (name, expr) in enumerate(RULES.items()):
-            rule = ET.SubElement(rules, "rule", name=name, language="apex", message="call",
+            message = "Check ''{0}''"
+            if name.startswith("Bound"):
+                message += " ${prefix} ${names} ${minimum} ${enabled}"
+            rule = ET.SubElement(rules, "rule", name=name, language="apex", message=message,
                                  attrib={"class": "net.sourceforge.pmd.lang.rule.xpath.XPathRule"})
             ET.SubElement(rule, "description").text = name
             priority = index % 6
@@ -176,11 +179,11 @@ def main():
         if data["processingErrors"] or data["configurationErrors"]:
             raise SystemExit(data)
         levels = {1: "error", 2: "error", 3: "warning", 4: "info", 5: "info"}
-        expected = Counter((v["rule"], Path(file["filename"]).name, v["beginline"], v["begincolumn"], levels[v["priority"]])
+        expected = Counter((v["rule"], Path(file["filename"]).name, v["beginline"], v["begincolumn"], levels[v["priority"]], v["description"])
                            for file in data["files"] for v in file["violations"])
         rows = json.loads(subprocess.check_output([args.aplint, "check", root, "--config", toml,
                                                    "--format", "json", "--exit-zero"]))
-        actual = Counter((v["rule"], Path(v["path"]).name, v["line"], v["column"], v["severity"]) for v in rows)
+        actual = Counter((v["rule"], Path(v["path"]).name, v["line"], v["column"], v["severity"], v["message"]) for v in rows)
         if {k[0] for k in expected} != set(RULES):
             raise SystemExit(f"PMD did not exercise {set(RULES) - {k[0] for k in expected}}")
         if actual != expected:

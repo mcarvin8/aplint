@@ -10,7 +10,11 @@ type Properties = BTreeMap<String, Property>;
 const MAX_DEPTH: usize = 16;
 
 impl Query {
-    pub(crate) fn compile(expression: &str, properties: &Properties) -> Result<Self> {
+    pub(crate) fn compile(
+        expression: &str,
+        properties: &Properties,
+        message: Option<&str>,
+    ) -> Result<Self> {
         static NAME: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_-]*$").unwrap());
         for key in properties.keys() {
@@ -62,6 +66,9 @@ impl Query {
             "unexpected tokens after XPath selector"
         );
         Ok(Self {
+            message: message
+                .map(|s| super::message::Message::compile(s, properties))
+                .transpose()?,
             root: parser.scope,
             filters,
         })

@@ -360,7 +360,7 @@ impl<'r> Linter<'r> {
                 message: f.message,
             })
             .collect();
-        for (position, rule) in matches {
+        for (position, rule, message) in matches {
             let line = position.row + 1;
             if !comments.suppresses_rule(line, &rule.name, &rule.name) {
                 out.push(Diagnostic {
@@ -371,7 +371,7 @@ impl<'r> Linter<'r> {
                     rule: rule.name.clone().into(),
                     category: rule.category(),
                     severity: rule.severity,
-                    message: rule.message.clone(),
+                    message,
                 });
             }
         }

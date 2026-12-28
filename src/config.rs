@@ -45,6 +45,8 @@ pub(crate) struct XPathSpec {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, crate::xpath::Property>,
     pub message: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pmd_message: bool,
     pub severity: Option<Severity>,
 }
 
@@ -59,8 +61,12 @@ impl XPathSpec {
         if self.message.trim().is_empty() || self.message.chars().any(char::is_control) {
             bail!("xpath rule '{name}' requires a nonempty single-line message");
         }
-        crate::xpath::Query::compile(&self.expression, &self.properties)
-            .with_context(|| format!("invalid XPath for {name}"))
+        crate::xpath::Query::compile(
+            &self.expression,
+            &self.properties,
+            self.pmd_message.then_some(self.message.as_str()),
+        )
+        .with_context(|| format!("invalid XPath for {name}"))
     }
 }
 
