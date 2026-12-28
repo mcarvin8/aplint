@@ -28,6 +28,16 @@ public with sharing class Calls {
         final Integer result = 2;
         return result;
     }
+    @SuppressWarnings('OtherRule')
+    void queries() {
+        List<Account> rows = [select Id, (select Id from Contacts) from Account
+            where Name = 'query text' AND Id = :lookup('bound') WITH USER_MODE];
+        List<Account> checked = [SELECT Id FROM Account WITH SECURITY_ENFORCED];
+        System.debug(('wrapped'));
+        System.debug('abc' + 'def');
+        System.debug('a\\\\nb');
+        System.debug('');
+    }
     void run() {
         System.debug('a');
         SYSTEM . DeBuG('b');
@@ -59,6 +69,14 @@ public with sharing class Calls {
 """
 
 RULES = {
+    "Queries": "//SoqlExpression[ancestor::Method[@Image='queries']]",
+    "QueryText": "//SoqlExpression[starts-with(@Query,'select')][contains(@Query,':lookup')]",
+    "SecurityMode": r"//SoqlExpression[matches(@Query,'WITH\s+SECURITY_ENFORCED','i')]",
+    "Strings": "//LiteralExpression[@String=true()]",
+    "MethodStrings": "//LiteralExpression[@String=true()][ancestor::Method[@Image='queries']]",
+    "StringArgs": "//MethodCallExpression[LiteralExpression[@String=true()]]",
+    "Wrapped": "//MethodCallExpression[LiteralExpression[@String=true()][@Image='wrapped']]",
+
     "TriggerNames": "//UserTrigger[matches(@SimpleName, '^local$', 'i')]",
     "RawAnnotations": "//ModifierNode/Annotation[matches(@RawName, '^[a-z]')]",
     "Annotations": "//Annotation",

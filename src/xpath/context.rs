@@ -6,6 +6,8 @@ use crate::rules::helpers;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scope {
     Call,
+    Soql,
+    StringLiteral,
     Trigger,
     Return,
     Variables,
@@ -18,6 +20,7 @@ pub(super) enum Scope {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Step {
+    StringArgument,
     ClassAnnotation,
     DescendantAnnotation,
     Sibling {
@@ -57,6 +60,25 @@ impl Subject<'_, '_, '_> {
     pub(super) fn exists(&self, step: Step, filters: &[Predicate]) -> bool {
         let accepts = |node| Subject::new(node, self.ctx).accepts(filters);
         match step {
+            Step::StringArgument => {
+                let Some(args) = self.node.child_by_field_name("arguments") else {
+                    return false;
+                };
+                let mut cursor = args.walk();
+                args.named_children(&mut cursor).any(|mut arg| {
+                    while arg.kind() == "parenthesized_expression" {
+                        let mut cursor = arg.walk();
+                        let Some(inner) = arg
+                            .named_children(&mut cursor)
+                            .find(|n| !helpers::is_comment(*n))
+                        else {
+                            return false;
+                        };
+                        arg = inner;
+                    }
+                    arg.kind() == "string_literal" && accepts(arg)
+                })
+            }
             Step::ClassAnnotation => helpers::any_descendant(self.node, false, |n| {
                 n.kind() == "annotation" && accepts(n)
             }),

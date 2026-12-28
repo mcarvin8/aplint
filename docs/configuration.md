@@ -277,6 +277,26 @@ around zero. A single apostrophe starts or ends quoted text.
 Property values stay literal even when they contain braces. Unknown properties,
 other argument indices and formatting directives such as `{0,number}` are unsupported.
 
+### SOQL and string literals
+
+```xpath
+//SoqlExpression[not(matches(@Query, 'WITH\s+USER_MODE', 'i'))]
+//LiteralExpression[@String=true()][starts-with(@Image, 'https://')]
+//MethodCallExpression[@MethodName='log'][LiteralExpression[@String=true()][@Image='debug']]
+```
+
+`@Query` contains the inline SOQL text without the surrounding brackets or
+outer whitespace. It retains casing, internal whitespace, subqueries and bind
+expressions. A nested SELECT belongs to its outer query. SOSL and dynamic query
+strings are outside this selector. PMD's `{0}` renders as `null` for SOQL.
+
+Start every `LiteralExpression` step with `[@String=true()]`. The matcher
+rejects broader literal selectors. `@Image` omits the quotes and preserves Apex
+escape sequences. Annotation arguments and quoted query text are excluded.
+Apex strings inside bind expressions are included. Within a method call,
+the step checks direct string arguments, including parenthesized literals.
+It skips concatenations and strings passed to nested calls.
+
 ### Pattern matching
 
 Use `matches()` to search an attribute. Anchor the pattern with `^` and `$`
@@ -295,7 +315,8 @@ and `@Image` for the normalized name. On `//UserTrigger`, both `@SimpleName` and
 
 Patterns compile once using Rust regex syntax restricted to common naming
 patterns. Use literal characters, ranges, groups, alternatives, repetitions,
-anchors and escaped punctuation. Other flags, shorthand classes such as
+anchors and escaped punctuation. `\s` matches XPath whitespace (space, tab,
+carriage return and newline). Other flags, shorthand classes such as
 `\w`, group extensions and XML Schema class subtraction are unsupported.
 Check Unicode case folding and complex patterns against PMD before switching.
 
