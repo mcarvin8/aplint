@@ -113,6 +113,11 @@ files = ["*.cls"]
     let text = Workspace::with_selectors(cfg.clone(), &["regex".into()], &[]).unwrap();
     assert!(!text.linter().has_apex_rules());
     assert_eq!(text.custom_rules()[0].name, "Text");
+    assert_eq!(text.custom_rules()[0].category(), "regex");
+    let xpath = Workspace::with_selectors(cfg.clone(), &["xpath".into()], &[]).unwrap();
+    assert_eq!(xpath.custom_rules().len(), 1);
+    assert_eq!(xpath.custom_rules()[0].name, "NoDebug");
+    assert_eq!(xpath.custom_rules()[0].category(), "xpath");
     let ignored = Workspace::with_selectors(cfg, &[], &["xpath".into()]).unwrap();
     assert!(ignored.custom_rules().is_empty());
 }

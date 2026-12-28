@@ -1,10 +1,24 @@
 # Custom PMD Apex XPath audit
 
 The [native XPath subset](configuration.md#custom-apex-xpath-rules) supports
-class, method, call, return and local declaration findings, enclosing declarations, modifiers, annotations,
+class, method, call, trigger, annotation, SOQL, string, return and local declaration findings,
+enclosing declarations, modifiers,
 string predicates, boolean conditions and argument or child counts.
 It evaluates compiled predicates during the existing Apex traversal. The general XPath
 3.1 evaluator below remains experimental and is absent from the shipped binary.
+
+### Release checks
+
+The [XPath parity workflow](../.github/workflows/xpath.yml) runs on relevant pull
+requests and by manual dispatch. It compares migrated rules against a pinned
+PMD distribution and fails if a rule never fires or any diagnostic differs.
+This synthetic check is separate from the public ruleset import counts below.
+
+Cache tests compare fresh and cached diagnostics after changing a property or
+expression. LSP tests check unsaved edits in both default and project modes.
+Bindings can read `Workspace::custom_rules()` and use `CustomRule::category()`
+to distinguish `xpath` from `regex`. The Node binding pinned to aplint 0.10.4
+needs to use this category and the corresponding documentation link when updated.
 
 ### Reproduce the comparison
 
@@ -15,6 +29,26 @@ cargo build --release
 python scripts/compare_xpath.py --aplint target/release/aplint --pmd pmd
 cargo bench --bench lint -- xpath
 ```
+
+### Pre-release measurements
+
+Local Windows ARM64 builds of v0.10.4 and commit `58c9059` used Rust 1.95.0 and
+`cargo build --locked --release`. Times are medians of 31 fresh processes per
+case after three warmups, alternating execution order. The check used one
+small class with one debug call, AL401, JSON output and no result cache.
+
+| Measurement | v0.10.4 | XPath candidate |
+| --- | ---: | ---: |
+| Executable size | 7,388,672 bytes | 7,552,512 bytes |
+| `--version` | 77.15 ms | 77.67 ms |
+| Check without XPath | 79.33 ms | 76.29 ms |
+| Check with one XPath rule | N/A | 78.60 ms |
+| Check with ten XPath rules | N/A | 80.63 ms |
+
+These are local startup observations. The small timing differences may reflect
+machine noise. Use the in-memory benchmark for traversal costs.
+
+### Parity and migration coverage
 
 The comparison generates PMD XML and migrates it to TOML for a synthetic Apex
 class and trigger. It checks file names, rule names, rendered messages, severities and starting positions, including nested
@@ -195,11 +229,10 @@ backends before committing to a lazy view.
    as handwritten TOML. Across the 20 pinned rulesets it imported 46 supported
    definitions and warned for the remaining 106 Apex and 51 XML XPath rules.
 4. **Integration and expansion.** The current implementation shares the Apex tree,
-   suppression logic, selectors, cache and SARIF reporting. Next, check downstream
-   binding metadata and add further result nodes and functions in measured batches.
-5. **Set rollout gates.** Compare a build without XPath to a build with the evaluator
-   and zero, one and many enabled rules. Record binary size, peak memory, cold CLI,
-   warm cache and editor latency. Track unsupported definitions, mismatched findings
+   suppression logic, selectors, cache and SARIF reporting. Expand result nodes and functions
+   in measured batches.
+5. **Follow-up measurements.** Measure peak memory, warm cache and editor latency
+   on larger projects. Track unsupported definitions, mismatched findings
    and parse failures separately. Keep unsupported rules visible in migration output
    and fail explicitly for invalid enabled rules.
 

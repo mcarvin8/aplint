@@ -488,3 +488,49 @@ fn project_fix_preview_preserves_cross_file_findings() {
     );
     expect_codes(&out[2], &client, 2, &["AL417", "AL901"]);
 }
+
+#[test]
+fn xpath_diagnostics_follow_unsaved_apex_in_both_modes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("aplint.toml"),
+        r#"select=['xpath']
+[[xpath]]
+name='Policy'
+expression="//MethodCallExpression[@MethodName='debug']"
+pmd_message=true
+message='Review {0}'
+severity='error'
+"#,
+    )
+    .unwrap();
+    let uri = Url::from_file_path(root.join("Example.cls")).unwrap();
+    for args in [&[][..], &["--project"][..]] {
+        let out = run_server(
+            root,
+            vec![
+                request(
+                    0,
+                    "initialize",
+                    json!({"rootUri":Url::from_directory_path(root).unwrap()}),
+                ),
+                open(&uri, "class Example { void f(){ System.debug(1); } }"),
+                notify(
+                    "textDocument/didChange",
+                    json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":"class Example {}"}]}),
+                ),
+                request(1, "shutdown", Value::Null),
+                notify("exit", Value::Null),
+            ],
+            0,
+            args,
+        );
+        let hit = &out[1]["params"]["diagnostics"][0];
+        assert_eq!(hit["code"], "Policy");
+        assert_eq!(hit["severity"], 1);
+        assert_eq!(hit["message"], "Review debug");
+        assert_eq!(hit["range"], range(0, 26));
+        assert_eq!(out[2]["params"]["diagnostics"], json!([]));
+    }
+}
