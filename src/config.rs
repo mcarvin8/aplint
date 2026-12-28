@@ -42,6 +42,8 @@ struct RegexSpec {
 pub(crate) struct XPathSpec {
     pub name: String,
     pub expression: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub properties: BTreeMap<String, crate::xpath::Property>,
     pub message: String,
     pub severity: Option<Severity>,
 }
@@ -57,7 +59,7 @@ impl XPathSpec {
         if self.message.trim().is_empty() || self.message.chars().any(char::is_control) {
             bail!("xpath rule '{name}' requires a nonempty single-line message");
         }
-        crate::xpath::Query::compile(&self.expression)
+        crate::xpath::Query::compile(&self.expression, &self.properties)
             .with_context(|| format!("invalid XPath for {name}"))
     }
 }

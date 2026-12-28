@@ -1,8 +1,10 @@
 //! Convert only inline rules whose behavior the native call matcher can preserve.
 use super::{Migration, XPathSpec};
+use crate::xpath::Property;
 use crate::{diagnostic::Severity, rules::Rule};
 use anyhow::{Context, Result, bail, ensure};
 use roxmltree::Node;
+use std::collections::BTreeMap;
 
 const CURRENT: &str = "net.sourceforge.pmd.lang.rule.xpath.XPathRule";
 
@@ -53,6 +55,7 @@ fn parse_rule(node: Node, all: &[&dyn Rule]) -> Result<XPathSpec> {
     ensure!(!message.contains(['{', '}']), "requires a literal message");
     let mut priority = None;
     let mut expression = None;
+    let mut properties = BTreeMap::new();
     for child in node.children().filter(Node::is_element) {
         match child.tag_name().name() {
             "description" | "example" => (),
@@ -67,14 +70,43 @@ fn parse_rule(node: Node, all: &[&dyn Rule]) -> Result<XPathSpec> {
             }
             "properties" => {
                 for property in child.children().filter(Node::is_element) {
-                    ensure!(expression.is_none(), "additional rule properties");
-                    expression = Some(xpath_value(property)?);
+                    let key = property
+                        .attribute("name")
+                        .context("missing property name")?;
+                    if key == "xpath" {
+                        ensure!(expression.is_none(), "duplicate xpath property");
+                        expression = Some(property_value(property, false)?.trim().to_owned());
+                    } else {
+                        let kind = property
+                            .attribute("type")
+                            .with_context(|| format!("unsupported property {key}"))?;
+                        let raw = property_value(property, true)?;
+                        let value = match kind {
+                            "String" => Property::Text(raw),
+                            "Boolean" => Property::Boolean(raw.parse().context("invalid Boolean")?),
+                            "Integer" => Property::Integer(raw.parse().context("invalid Integer")?),
+                            "List[String]" => {
+                                ensure!(!raw.contains('\\'), "escaped list unsupported");
+                                Property::Strings(if raw.is_empty() {
+                                    vec![]
+                                } else {
+                                    raw.split(',').map(|s| s.trim().to_owned()).collect()
+                                })
+                            }
+                            _ => bail!("unsupported property type {kind}"),
+                        };
+                        ensure!(
+                            properties.insert(key.to_owned(), value).is_none(),
+                            "duplicate property {key}"
+                        );
+                    }
                 }
             }
             key => bail!("unsupported rule element {key}"),
         }
     }
     let spec = XPathSpec {
+        properties,
         name: name.into(),
         expression: expression.context("missing xpath property")?,
         message: message.into(),
@@ -93,18 +125,15 @@ fn text(node: Node) -> String {
         .collect()
 }
 
-fn xpath_value(property: Node) -> Result<String> {
+fn property_value(property: Node, typed: bool) -> Result<String> {
     ensure!(
         property.tag_name().name() == "property",
         "expected property"
     );
-    let key = property
-        .attribute("name")
-        .context("missing property name")?;
-    ensure!(key == "xpath", "unsupported property {key}");
     for attr in property.attributes() {
         ensure!(
-            matches!(attr.name(), "name" | "value"),
+            matches!(attr.name(), "name" | "value")
+                || (typed && matches!(attr.name(), "type" | "description")),
             "unsupported property attribute {}",
             attr.name()
         );
@@ -119,5 +148,5 @@ fn xpath_value(property: Node) -> Result<String> {
         );
         value = Some(text(child));
     }
-    Ok(value.context("missing xpath value")?.trim().to_owned())
+    value.context("missing xpath value")
 }

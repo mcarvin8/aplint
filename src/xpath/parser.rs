@@ -1,14 +1,24 @@
 //! Flat boolean chains use vectors. Groups, negation and path steps
 //! share a nesting budget, and each step restricts the available attributes.
+use super::Property;
 use super::{Attribute, Comparison, Predicate, Query, Scope, Size, Step, TextTest};
 use anyhow::{Context, Result, bail, ensure};
 use regex::Regex;
-use std::sync::LazyLock;
+use std::{collections::BTreeMap, sync::LazyLock};
+type Properties = BTreeMap<String, Property>;
 
 const MAX_DEPTH: usize = 16;
 
 impl Query {
-    pub(crate) fn compile(expression: &str) -> Result<Self> {
+    pub(crate) fn compile(expression: &str, properties: &Properties) -> Result<Self> {
+        static NAME: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_-]*$").unwrap());
+        for key in properties.keys() {
+            ensure!(
+                NAME.is_match(key) && key != "xpath",
+                "invalid XPath property name {key}"
+            );
+        }
         // Include every non-whitespace character. Unknown tokens must cause
         // an error rather than disappearing from an imported predicate.
         static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
@@ -16,6 +26,7 @@ impl Query {
         });
         let tokens: Vec<_> = TOKEN.find_iter(expression).map(|m| m.as_str()).collect();
         let mut parser = Parser {
+            properties,
             tokens: &tokens,
             scope: Scope::Call,
             in_sibling: false,
@@ -52,6 +63,7 @@ impl Query {
 }
 
 struct Parser<'a> {
+    properties: &'a Properties,
     tokens: &'a [&'a str],
     scope: Scope,
     in_sibling: bool,
@@ -104,6 +116,20 @@ impl<'a> Parser<'a> {
         Ok(Predicate::And(terms))
     }
 
+    fn property(&mut self) -> Result<&'a Property> {
+        let name = self.next()?;
+        self.properties
+            .get(name)
+            .with_context(|| format!("unknown XPath property ${name}"))
+    }
+
+    fn boolean(&mut self) -> Result<bool> {
+        match self.property()? {
+            Property::Boolean(value) => Ok(*value),
+            _ => bail!("expected boolean property"),
+        }
+    }
+
     fn atom(&mut self, depth: usize) -> Result<Predicate> {
         let token = self.next()?;
         if let ("@", Some(&key)) = (token, self.tokens.first())
@@ -115,16 +141,22 @@ impl<'a> Parser<'a> {
                 "!=" => false,
                 _ => bail!("expected = or != for boolean attribute"),
             };
-            let value = match self.next()? {
-                "true" => true,
-                "false" => false,
-                _ => bail!("expected true() or false()"),
+            let value = if self.take("$") {
+                self.boolean()?
+            } else {
+                let value = match self.next()? {
+                    "true" => true,
+                    "false" => false,
+                    _ => bail!("expected true() or false()"),
+                };
+                self.expect("(")?;
+                self.expect(")")?;
+                value
             };
-            self.expect("(")?;
-            self.expect(")")?;
             return Ok(Predicate::Flag(flag, value == equal));
         }
         match token {
+            "$" => Ok(Predicate::Constant(self.boolean()?)),
             "(" | "not" => {
                 ensure!(depth < MAX_DEPTH, "XPath nesting exceeds {MAX_DEPTH}");
                 let negate = token == "not";
@@ -197,6 +229,11 @@ impl<'a> Parser<'a> {
                 let attr = self.attribute(token)?;
                 let test = match self.next()? {
                     "!=" => TextTest::Different(self.literal()?),
+                    "=" if self.take("$") => match self.property()? {
+                        Property::Strings(values) => TextTest::Equals(values.clone()),
+                        Property::Text(value) => TextTest::Equals(vec![value.clone()]),
+                        _ => bail!("expected string or string list property"),
+                    },
                     "=" if self.take("(") => {
                         let mut values = vec![self.literal()?];
                         while self.take(",") {
@@ -353,6 +390,12 @@ impl<'a> Parser<'a> {
     }
 
     fn literal(&mut self) -> Result<String> {
+        if self.take("$") {
+            return match self.property()? {
+                Property::Text(value) => Ok(value.clone()),
+                _ => bail!("expected string property"),
+            };
+        }
         let s = self.next()?;
         let quote = s.chars().next().unwrap();
         ensure!(matches!(quote, '\'' | '"'), "expected quoted string");
@@ -373,10 +416,16 @@ impl<'a> Parser<'a> {
             ">=" => Comparison::Ge,
             _ => bail!("expected numeric comparison"),
         };
-        let n = self
-            .next()?
-            .parse()
-            .context("expected nonnegative integer")?;
+        let n = if self.take("$") {
+            let Property::Integer(value) = self.property()? else {
+                bail!("expected integer property")
+            };
+            usize::try_from(*value).context("expected nonnegative integer property")?
+        } else {
+            self.next()?
+                .parse()
+                .context("expected nonnegative integer")?
+        };
         Ok(Predicate::Size(size, op, n))
     }
 }

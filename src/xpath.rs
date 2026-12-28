@@ -10,6 +10,15 @@ use tree_sitter::{Node, Point};
 
 mod context;
 mod parser;
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub(crate) enum Property {
+    Text(String),
+    Strings(Vec<String>),
+    Integer(i32),
+    Boolean(bool),
+}
 use context::{Flag, Scope, Step};
 
 #[derive(Debug, Clone)]
@@ -20,6 +29,7 @@ pub(crate) struct Query {
 
 #[derive(Debug, Clone)]
 enum Predicate {
+    Constant(bool),
     And(Vec<Self>),
     Or(Vec<Self>),
     Not(Box<Self>),
@@ -160,6 +170,7 @@ impl<'a, 't, 'c> Subject<'a, 't, 'c> {
 impl Predicate {
     fn matches(&self, call: &Subject<'_, '_, '_>) -> bool {
         match self {
+            Self::Constant(value) => *value,
             Self::Exists(step, filters) => call.exists(*step, filters),
             Self::Flag(flag, expected) => call.flag(*flag) == *expected,
             Self::And(terms) => terms.iter().all(|p| p.matches(call)),

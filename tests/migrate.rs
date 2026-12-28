@@ -188,7 +188,7 @@ fn mixed_xpath_migration_preserves_valid_rules_and_skips_unsafe_conversions() {
                 "Extra",
                 &format!(r#"{prop}<property name="version" value="2.0"/>"#),
             ),
-            "additional rule properties",
+            "unsupported property version",
         ),
         (
             "Binding",
@@ -217,6 +217,37 @@ fn mixed_xpath_migration_preserves_valid_rules_and_skips_unsafe_conversions() {
             "Typed",
             xpath_rule("Typed", prop).replace("<property ", r#"<property type="String" "#),
             "unsupported property attribute",
+        ),
+        (
+            "Repeated",
+            xpath_rule("Repeated", &format!("{prop}{prop}")),
+            "duplicate xpath property",
+        ),
+        (
+            "RepeatedKey",
+            xpath_rule(
+                "RepeatedKey",
+                &format!(
+                    r#"{prop}<property name="x" type="String" value="a"/><property name="x" type="String" value="b"/>"#
+                ),
+            ),
+            "duplicate property x",
+        ),
+        (
+            "Escaped",
+            xpath_rule(
+                "Escaped",
+                &format!(r#"{prop}<property name="x" type="List[String]" value="a\,b"/>"#),
+            ),
+            "escaped list unsupported",
+        ),
+        (
+            "UnknownType",
+            xpath_rule(
+                "UnknownType",
+                &format!(r#"{prop}<property name="x" type="Double" value="1"/>"#),
+            ),
+            "unsupported property type",
         ),
         ("Empty", xpath_rule("Empty", ""), "missing xpath property"),
     ];
@@ -603,4 +634,42 @@ fn migration_preserves_enclosing_class_exclusions_and_class_findings() {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].rule, expected);
     }
+}
+
+#[test]
+fn binds_inline_properties_without_rewriting_xpath() {
+    let sharing =
+        r#"<property name="xpath" value="//UserClass[ModifierNode[$report or @Test=false()]]"/>"#;
+    let rule = |name: &str, value: &str| {
+        xpath_rule(
+            name,
+            &format!(
+                r#"{sharing}<property name="report" type="Boolean" description="Include tests" value="{value}"/>"#
+            ),
+        )
+    };
+    let calls = xpath_rule(
+        "Calls",
+        r#"
+        <property name="names" type="List[String]" value="debug, log"/>
+        <property name="min" type="Integer"><value>1</value></property>
+        <property name="prefix" type="String" value="l"/>
+        <property name="xpath" value="//MethodCallExpression[@MethodName=$names and starts-with(@MethodName,$prefix) and @InputParametersSize >= $min]"/>"#,
+    );
+    let xml = format!(
+        "<ruleset>{}{}{calls}</ruleset>",
+        rule("Include", "true"),
+        rule("Exclude", "false")
+    );
+    let (cfg, warnings) = convert("rules.xml", &xml);
+    assert!(warnings.is_empty(), "{warnings}");
+    let ws = Workspace::new(cfg).unwrap();
+    let hits = ws.linter().lint(
+        "C.cls",
+        "@isTest class C {void f(){log(1);log();debug(1);listen(1);}}",
+    );
+    assert_eq!(
+        hits.iter().map(|d| &*d.rule).collect::<Vec<_>>(),
+        ["Include", "Calls"]
+    );
 }
