@@ -17,6 +17,9 @@ enum Target {
     Api,
     Deprecated,
     Restricted,
+    DynamicValue,
+    InlineDisable,
+    Hint,
 }
 
 struct ImportRule {
@@ -51,7 +54,25 @@ macro_rules! import_rule {
     };
 }
 
-static CATALOG: [ImportRule; 26] = [
+static CATALOG: [ImportRule; 29] = [
+    import_rule!(
+        "LP007",
+        "no-dynamic-import-identifier",
+        "Use a literal module path for dynamic imports.",
+        Target::DynamicValue
+    ),
+    import_rule!(
+        "LP009",
+        "no-inline-disable",
+        "Avoid disabling ESLint rules inline.",
+        Target::InlineDisable
+    ),
+    import_rule!(
+        "LP032",
+        "valid-dynamic-import-hint",
+        "Invalid dynamic import hint.",
+        Target::Hint
+    ),
     import_rule!(
         "LW008",
         "no-disallowed-lwc-imports",
@@ -288,7 +309,7 @@ impl Scanner {
                 format!("{} ({source})", rule.meta.description),
             ));
         };
-        policy::scan(&self.imports, &parsed, options, &mut report);
+        policy::scan(&self.imports, &parsed, path, options, &mut report);
         for statement in &parsed.program.body {
             let Statement::ImportDeclaration(import) = statement else {
                 continue;

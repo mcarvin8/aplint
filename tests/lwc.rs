@@ -322,3 +322,44 @@ fn lwc_import_rules_are_independently_selectable() {
         assert_eq!((hits[0].code.as_ref(), hits[0].column), (code, column));
     }
 }
+
+#[test]
+fn directive_exceptions_are_scoped_to_rule_and_file() {
+    let ws = workspace(
+        r#"select=['@lwc/lwc-platform/no-inline-disable']
+[rules.no-inline-disable.whitelist]
+no-console=['**/lwc/card/*.js']"#,
+    );
+    let src = "const x = 1; // eslint-disable-line no-console, no-alert\r\n  // eslint-disable-next-line no-console\r\nrun();";
+    let hits = ws.linter().lint(".hidden/lwc/card/card.js", src);
+    assert_eq!(hits.len(), 1);
+    assert_eq!((hits[0].line, hits[0].column), (1, 1));
+    assert!(hits[0].message.contains("no-alert"));
+    let hits = ws.linter().lint("lwc/other/other.js", src);
+    assert_eq!(hits.len(), 3);
+    assert_eq!((hits[2].line, hits[2].column), (2, 1));
+    assert!(
+        Config::parse(
+            "[rules.no-inline-disable.whitelist]\nno-alert=['[']",
+            Path::new(".")
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn dynamic_import_rules_share_the_walk_but_select_independently() {
+    let src = r#"import(name/* "bad": "SMALL" */);
+import('forcegen/foo' /* invalid */);
+import('c/fine'); // not a hint
+import(`c/${name}`);"#;
+    for (selector, lines) in [
+        ("no-dynamic-import-identifier", vec![1, 4]),
+        ("LP029", vec![2]),
+        ("@lwc/lwc-platform/valid-dynamic-import-hint", vec![1, 1, 2]),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint("lwc/card/card.js", src);
+        assert_eq!(hits.iter().map(|d| d.line).collect::<Vec<_>>(), lines);
+    }
+}

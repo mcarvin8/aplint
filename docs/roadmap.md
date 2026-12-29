@@ -56,6 +56,7 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] Validate LWC wire adapters, decorator arguments and GraphQL callbacks
 - [x] Check imperative Apex calls from LWC JavaScript
 - [x] Check restricted LWC imports, namespaces and deprecated modules
+- [x] Check dynamic import paths, form factor hints and inline ESLint directives
 - [ ] Expand LWC checks to TypeScript
 - [ ] Add Salesforce-specific JavaScript checks for Aura components
 - [ ] Check Salesforce metadata and references across components, including permissions, package dependencies and Flow calls to Apex

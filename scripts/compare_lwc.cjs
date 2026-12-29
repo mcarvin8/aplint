@@ -15,6 +15,9 @@ const babel = load('@babel/eslint-parser');
 const config = load('@salesforce/eslint-config-lwc/base')[0].rules;
 const lightning = load('@salesforce/eslint-plugin-lightning');
 const names = {
+  LP007: 'no-dynamic-import-identifier',
+  LP009: 'no-inline-disable',
+  LP032: 'valid-dynamic-import-hint',
   LW008: 'no-disallowed-lwc-imports',
   LP004: 'no-create-context-provider',
   LP005: 'no-deprecated-module-import',
@@ -98,7 +101,8 @@ function checkFile(file, source, fixture) {
     assert(!m.fatal && byName.has(m.ruleId), file + ': ' + m.message);
     // ESLint columns count UTF-16 units, aplint columns count Unicode characters.
     const line = lines[m.line - 1];
-    const column = Array.from(line.slice(0, m.column - 1)).length + 1;
+    // LP009 sets a synthetic column of zero to bypass inline suppression.
+    const column = Array.from(line.slice(0, Math.max(0, m.column - 1))).length + 1;
     expected.push([file, byName.get(m.ruleId), m.line, column, m.severity]);
   }
   if (fixture) assert(messages.some(m => m.ruleId === qualified(fixture)), file);
