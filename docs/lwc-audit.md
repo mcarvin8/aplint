@@ -1,10 +1,11 @@
 # Lightning rule audit
 
-Start with **LWC JavaScript imports**. Four rules can share one module visitor and a small
-fixture bundle. Add lexical scope before checking globals, then tackle decorators and wire
+The LWC JavaScript import checks share a single module visitor. Next, add lexical
+scope before checking globals, then tackle decorators and wire
 adapters. Aura can reuse scope resolution with a separate script entry point and policy.
 
-The [four import rules](rules.md#lwc-javascript) are implemented with Oxc 0.75.0.
+The [21 import rules](rules.md#lwc-javascript) are implemented with Oxc 0.75.0.
+LP002, LP003, LP010 through LP026, LP030 and LP031 are available.
 The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
 
 ```sh
@@ -14,7 +15,9 @@ node scripts/compare_lwc.cjs target/debug/aplint
 ```
 
 Use `target/debug/aplint.exe` on Windows. The comparison checks rule identity, file,
-position and severity. All 11 fixture findings matched. At commit `d858502` of
+position and severity. All 57 findings matched across 21 rules.
+
+The original four rules were also tested on real components. At commit `d858502` of
 [LWC Recipes](https://github.com/trailheadapps/lwc-recipes/tree/d8585027681f2889f154eb4e06b8071262ff682b),
 the original 133 bundle modules produced no findings. Appending `import 'wire-service';`
 to temporary copies produced 133 LP031 findings.
@@ -195,8 +198,8 @@ Review symbol references and module compatibility before offering either edit.
    and LP031. Test side-effect imports, aliases, similar module names, comments, strings
    and dynamic imports separately. Verify exact matches with pinned ESLint fixtures.
    Preserve the original module name, imported symbol, local binding and byte span.
-   Extend this visitor to LP010 through LP026. Check overlap on
-   `import { createComponent as make } from "aura"` before deciding on duplicate reports.
+   LP010 through LP026 use this visitor. The pinned plugin reports only LP011 on
+   `import { createComponent as make } from "aura"`, at the imported identifier.
 3. **Integration gate.** Route JS through `Linter::lint` before Apex parsing. Preserve
    regex checks, suppressions, severity overrides, baselines and SARIF. Test full upstream
    aliases and prefixes against custom regex names, which may already use these IDs.

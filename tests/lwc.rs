@@ -133,3 +133,18 @@ fn bundle_manifest_cache_baseline_and_sarif() {
     let hits: serde_json::Value = serde_json::from_str(&run(&["--format", "json"]).0).unwrap();
     assert_eq!(hits.as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn interop_reports_each_binding_at_its_own_location() {
+    let ws = workspace("select=['LP01']");
+    let hits = ws.linter().lint(
+        "lwc/x/x.js",
+        "import base, {
+    createComponent as make, // NOPMD
+    getModule as load,
+    renderComponent
+} from 'aura';",
+    );
+    let positions: Vec<_> = hits.iter().map(|d| (&*d.code, d.line, d.column)).collect();
+    assert_eq!(positions, [("LP010", 1, 8), ("LP019", 3, 5)]);
+}
