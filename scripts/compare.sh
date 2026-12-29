@@ -56,15 +56,13 @@ RULESET="$OUT/ruleset.xml"
 "$APLINT" rules --format pmd-ruleset > "$RULESET"
 "$APLINT" rules --format json > "$OUT/rules.json"
 
-# pages.yml also compares older release binaries that predate Regex rules.
+# Pages also benchmarks older releases that reject unknown selectors.
 IGNORE=flow
-if grep -q '"regex"' "$OUT/rules.json"; then
-  IGNORE=flow,regex
-fi
-
-if grep -q '"appexchange"' "$OUT/rules.json"; then
-  IGNORE="$IGNORE,appexchange"
-fi
+for category in regex appexchange lwc; do
+  if grep -Eq "\"category\"[[:space:]]*:[[:space:]]*\"$category\"" "$OUT/rules.json"; then
+    IGNORE="$IGNORE,$category"
+  fi
+done
 
 pmd_cmd() { # dir report
   echo "$PMD check -d $1 -R $RULESET -f json -r $2 --no-cache --no-progress --no-fail-on-violation"
