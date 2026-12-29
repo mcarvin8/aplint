@@ -275,3 +275,50 @@ severity='error'"#,
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].code, "LW009");
 }
+
+#[test]
+fn module_policies_use_project_lists_and_qualified_aliases() {
+    let path = "lwc/card/card.js";
+    let src = "import 'c/old';\nexport * from 'forcegen/x';\nimport('internal/x');\nimport './x';\nimport '../x';";
+    let defaults = workspace("select=['LP005','LP029']");
+    let hits = defaults.linter().lint(path, src);
+    assert_eq!(hits.len(), 1);
+    assert_eq!((hits[0].code.as_ref(), hits[0].line), ("LP029", 2));
+
+    let custom = workspace(
+        r#"select=['LP005','LP029']
+[rules."@lwc/lwc-platform/no-deprecated-module-import"]
+deprecated=['c/old']
+[rules.no-restricted-namespaces]
+namespaces=['internal','.','..']
+severity='error'"#,
+    );
+    let hits = custom.linter().lint(path, src);
+    assert_eq!(hits.len(), 2);
+    assert_eq!((hits[0].code.as_ref(), hits[0].line), ("LP005", 1));
+    assert_eq!(
+        (hits[1].code.as_ref(), hits[1].line, hits[1].severity),
+        ("LP029", 3, Severity::Error)
+    );
+    assert!(
+        Config::parse(
+            "[rules.no-restricted-namespaces]\nnamespaces=[]",
+            Path::new(".")
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn lwc_import_rules_are_independently_selectable() {
+    let src = "import { hidden, createContextProvider as ctx } from 'lwc';";
+    for (selector, code, column) in [
+        ("@lwc/lwc/no-disallowed-lwc-imports", "LW008", 10),
+        ("no-create-context-provider", "LP004", 18),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint("lwc/card/card.js", src);
+        assert_eq!(hits.len(), 1);
+        assert_eq!((hits[0].code.as_ref(), hits[0].column), (code, column));
+    }
+}

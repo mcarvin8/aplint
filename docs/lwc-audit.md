@@ -4,8 +4,8 @@ LWC JavaScript checks share one parse. Expression checks use Oxc semantic nodes
 and scope bindings. Import-only selections skip semantic analysis. Class checks validate `@api` and
 `@track`. Wire checks resolve adapter imports by symbol. Aura can reuse scope resolution with a separate script entry point and policy.
 
-The [33 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW009, LW012, LW013, LW017,
-LW018, LW028 through LW031, LP001 through LP003, LP010 through LP026, LP028, LP030, LP031 and LT004 are available.
+The [38 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW008, LW009, LW012, LW013, LW017,
+LW018, LW028 through LW031, LP001 through LP005, LP010 through LP031 and LT004 are available.
 The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
 
 ## Automated parity checks
@@ -30,8 +30,8 @@ node scripts/compare_lwc.cjs target/debug/aplint target/lwc-recipes
 
 Local reports go to `compare-out/lwc` unless `OUT` is set. The comparison checks rule
 identity, relative file path, line, Unicode column and severity. It maps Code Analyzer
-severity 2 to ESLint error and severity 3 to warning. All 219 fixture findings matched
-across 33 rules. Both tools reported zero findings on the 133 original modules.
+severity 2 to ESLint error and severity 3 to warning. The comparison configures `c/legacy` as deprecated for LP005 in both tools.
+All 236 fixture findings matched across 38 rules. Both tools reported zero findings on the 133 original modules.
 
 The [performance comparison](benchmarks.md#lwc-performance) runs the Code Analyzer
 engine with its own preset. Unlike the standalone plugin, that preset enables
