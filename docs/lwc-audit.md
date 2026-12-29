@@ -33,6 +33,10 @@ identity, relative file path, line, Unicode column and severity. It maps Code An
 severity 2 to ESLint error and severity 3 to warning. All 219 fixture findings matched
 across 33 rules. Both tools reported zero findings on the 133 original modules.
 
+The [performance comparison](benchmarks.md#lwc-performance) runs the Code Analyzer
+engine with its own preset. Unlike the standalone plugin, that preset enables
+`disallowUnderscoreUppercaseMix` for LW028 and reports one additional fixture finding.
+
 ## Previous corpus probes
 
 The original four rules were also tested on real components. At commit `d858502` of

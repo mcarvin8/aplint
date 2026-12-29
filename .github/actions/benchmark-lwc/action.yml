@@ -1,0 +1,48 @@
+name: Benchmark LWC JavaScript
+description: Compare aplint with the Salesforce Code Analyzer ESLint engine
+inputs:
+  binary:
+    required: true
+    description: Release aplint executable
+  runs:
+    required: true
+    description: Number of measured samples per tool
+  fixtures:
+    default: tests/fixtures/rules
+    description: Rule fixtures matching the aplint build
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+    - uses: actions/checkout@v7
+      with:
+        repository: trailheadapps/lwc-recipes
+        ref: d8585027681f2889f154eb4e06b8071262ff682b
+        path: target/lwc-recipes
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: trailheadapps/dreamhouse-lwc
+        ref: 3352f7cc61d3ad00ad1cd822822d11a07a9188bb
+        path: target/lwc-dreamhouse
+        persist-credentials: false
+    - name: Install Salesforce ESLint engine
+      shell: bash
+      run: |
+        if [ ! -x /usr/bin/time ]; then
+          sudo apt-get update -qq
+          sudo apt-get install -y time
+        fi
+        npm install --prefix target/lwc-engine --ignore-scripts --no-audit --no-fund --no-save \
+          @salesforce/code-analyzer-eslint-engine@0.48.0 @salesforce/code-analyzer-engine-api@0.43.0
+    - name: Check parity and time fresh processes
+      shell: bash
+      env:
+        APLINT: ${{ inputs.binary }}
+        RUNS: ${{ inputs.runs }}
+        FIXTURES: ${{ inputs.fixtures }}
+      run: |
+        node scripts/benchmark-lwc.cjs
+        cat target/compare-lwc-out/summary.md >> "$GITHUB_STEP_SUMMARY"
