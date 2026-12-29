@@ -435,3 +435,54 @@ fn api_writes_require_the_reassignment_rule() {
     let src = "class Card { @api label; update() { this.label = 'new'; } }";
     assert!(ws.linter().lint("lwc/card/card.js", src).is_empty());
 }
+
+#[test]
+fn newer_modules_support_project_additions_and_overrides() {
+    let ws = workspace(
+        r#"select=['@lwc/lwc/newer-version-available']
+[rules.newer-version-available.modulesWithNewerVersions."c/old"]
+replacement="c/new"
+message="Migrate to c/new."
+removedExports=["legacy"]
+[rules.newer-version-available.modulesWithNewerVersions."lightning/uiGraphQLApi"]
+replacement="c/offline"
+message="Review offline usage.""#,
+    );
+    let hits=ws.linter().lint("lwc/card/card.js",
+        "import { legacy as renamed, safe } from 'c/old';\nimport { refreshGraphQL } from 'lightning/uiGraphQLApi';");
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[0].message, "Migrate to c/new.");
+    assert_eq!(hits[1].column, 10);
+    assert_eq!(hits[1].message, "c/new does not export legacy.");
+    assert_eq!(hits[2].message, "Review offline usage.");
+}
+
+#[test]
+fn graphql_upgrade_warns_about_mobile_offline_and_removed_exports() {
+    let ws = workspace("select=['LW002']");
+    let hits = ws.linter().lint(
+        "lwc/card/card.js",
+        "import { refreshGraphQL as refresh } from 'lightning/uiGraphQLApi';",
+    );
+    assert_eq!(hits.len(), 2);
+    assert!(hits[0].message.contains("Mobile Offline"));
+    assert!(
+        hits[1]
+            .message
+            .contains("refresh on the wire adapter result")
+    );
+}
+
+#[test]
+fn deprecated_lifecycle_and_constructor_rules_select_independently() {
+    let src = "import { LightningElement } from 'lwc';\nclass Card extends LightningElement {\nstatic observedAttributes = [];\nconstructor() { super(); this.title = 'card'; }\n}";
+    for (selector, code, line) in [
+        ("@lwc/lwc/no-deprecated", "LW007", 2),
+        ("LW006", "LW006", 4),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint("lwc/card/card.js", src);
+        assert_eq!(hits.len(), 1);
+        assert_eq!((hits[0].code.as_ref(), hits[0].line), (code, line));
+    }
+}

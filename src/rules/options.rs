@@ -5,6 +5,21 @@ use crate::diagnostic::Severity;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NewerVersions {
+    pub modules_with_newer_versions: BTreeMap<String, ModuleUpgrade>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ModuleUpgrade {
+    pub replacement: String,
+    pub message: String,
+    #[serde(default)]
+    pub removed_exports: Vec<String>,
+}
+
 /// Options for every configurable rule.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -28,6 +43,7 @@ pub struct Options {
     pub too_many_fields: TooManyFields,
     pub ncss_count: NcssCount,
     pub inline_disable_whitelist: BTreeMap<String, globset::GlobSet>,
+    pub newer_versions: NewerVersions,
     pub deprecated_modules: DeprecatedModules,
     pub restricted_namespaces: RestrictedNamespaces,
     pub apex_doc: ApexDoc,
@@ -98,6 +114,7 @@ impl Options {
                 }
                 self.inline_disable_whitelist = compiled;
             }
+            "newer-version-available" => self.newer_versions = parse(table)?,
             "no-deprecated-module-import" => self.deprecated_modules = parse(table)?,
             "no-restricted-namespaces" => {
                 let policy: RestrictedNamespaces = parse(table)?;

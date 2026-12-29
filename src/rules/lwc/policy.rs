@@ -1,15 +1,54 @@
 //! Module policies shared by imports and re-exports.
 use super::{ImportRule, Target};
-use crate::rules::options::Options;
+use crate::rules::options::{ModuleUpgrade, NewerVersions, Options};
 use oxc_ast::ast::Program;
 use oxc_ast::ast::{
-    Expression, ImportDeclarationSpecifier, ImportExpression, ModuleExportName, Statement,
+    Expression, ImportDeclaration, ImportDeclarationSpecifier, ImportExpression, ModuleExportName,
+    Statement,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::ParserReturn;
 use oxc_span::GetSpan;
 use regex::Regex;
 use std::{collections::BTreeSet, sync::LazyLock};
+
+pub(super) fn upgrade(
+    import: &ImportDeclaration<'_>,
+    options: &NewerVersions,
+    mut report: impl FnMut(&str, u32),
+) {
+    static GRAPHQL: LazyLock<ModuleUpgrade> = LazyLock::new(|| ModuleUpgrade {
+        replacement: "lightning/graphql".into(),
+        message: "Consider lightning/graphql unless you need Mobile Offline.".into(),
+        removed_exports: vec!["refreshGraphQL".into()],
+    });
+    let source = import.source.value.as_str();
+    let upgrade = match options.modules_with_newer_versions.get(source) {
+        Some(custom) => custom,
+        None if source == "lightning/uiGraphQLApi" => &GRAPHQL,
+        None => return,
+    };
+    report(&upgrade.message, import.span.start);
+    for spec in import.specifiers.iter().flatten() {
+        let ImportDeclarationSpecifier::ImportSpecifier(named) = spec else {
+            continue;
+        };
+        let ModuleExportName::IdentifierName(id) = &named.imported else {
+            continue;
+        };
+        if upgrade
+            .removed_exports
+            .iter()
+            .any(|s| s == id.name.as_str())
+        {
+            let mut message = format!("{} does not export {}.", upgrade.replacement, id.name);
+            if id.name == "refreshGraphQL" {
+                message.push_str(" Use refresh on the wire adapter result.");
+            }
+            report(&message, named.span.start);
+        }
+    }
+}
 
 fn supported(name: &ModuleExportName<'_>) -> bool {
     let ModuleExportName::IdentifierName(id) = name else {

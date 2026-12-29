@@ -17,6 +17,7 @@ enum Target {
     Api,
     Deprecated,
     Restricted,
+    NewerVersion,
     DynamicValue,
     InlineDisable,
     Hint,
@@ -54,7 +55,14 @@ macro_rules! import_rule {
     };
 }
 
-static CATALOG: [ImportRule; 29] = [
+static CATALOG: [ImportRule; 30] = [
+    import_rule!(
+        "LW002",
+        "newer-version-available",
+        "Review imports with newer module versions available.",
+        Target::NewerVersion,
+        "@lwc/lwc/"
+    ),
     import_rule!(
         "LP007",
         "no-dynamic-import-identifier",
@@ -306,7 +314,10 @@ impl Scanner {
             hits.push((
                 offset,
                 rule.meta,
-                format!("{} ({source})", rule.meta.description),
+                match rule.target {
+                    Target::NewerVersion => source.to_owned(),
+                    _ => format!("{} ({source})", rule.meta.description),
+                },
             ));
         };
         let disabled =
@@ -325,6 +336,11 @@ impl Scanner {
             let mut module_rule = None;
             for rule in &self.imports {
                 match rule.target {
+                    Target::NewerVersion => {
+                        policy::upgrade(import, &options.newer_versions, |message, pos| {
+                            report(rule, message, pos)
+                        })
+                    }
                     Target::Source(matches) if matches(source) => {
                         report(rule, source, import.span.start)
                     }

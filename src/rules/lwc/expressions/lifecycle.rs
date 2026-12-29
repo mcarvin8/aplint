@@ -1,5 +1,5 @@
 //! Public property writes and constructor-time attribute reflection.
-use super::{ATTRIBUTES, Meta};
+use super::{ATTRIBUTES, DEPRECATED, Meta};
 use oxc_ast::{
     AstKind,
     ast::{
@@ -70,18 +70,37 @@ pub(super) fn base_class<'a>(program: &'a Program<'_>) -> Option<&'a str> {
     })
 }
 
-pub(super) fn constructor(
-    class: &Class<'_>,
-    base: &str,
-    hits: &mut Vec<(u32, &'static Meta, String)>,
-) {
-    if !class
-        .super_class
-        .as_ref()
-        .is_some_and(|s| s.is_specific_id(base))
-    {
-        return;
+pub(super) fn deprecated(class: &Class<'_>, hits: &mut Vec<(u32, &'static Meta, String)>) {
+    for member in &class.body.body {
+        let Some(PropertyKey::StaticIdentifier(key)) = member.property_key() else {
+            continue;
+        };
+        let flagged = match member {
+            ClassElement::PropertyDefinition(field) => {
+                field.r#static && key.name == "observedAttributes"
+            }
+            ClassElement::MethodDefinition(method) => matches!(
+                (method.kind, method.r#static, key.name.as_str()),
+                (MethodDefinitionKind::Get, true, "observedAttributes")
+                    | (
+                        MethodDefinitionKind::Method,
+                        false,
+                        "attributeChangedCallback"
+                    )
+            ),
+            _ => false,
+        };
+        if flagged {
+            let message = format!(
+                "{} is deprecated. Use a getter and setter to observe attribute changes.",
+                key.name
+            );
+            hits.push((class.span.start, DEPRECATED.0, message));
+        }
     }
+}
+
+pub(super) fn constructor(class: &Class<'_>, hits: &mut Vec<(u32, &'static Meta, String)>) {
     let members = &class.body.body;
     let Some(body) = members.iter().find_map(|member| match member {
         ClassElement::MethodDefinition(m) if m.kind == MethodDefinitionKind::Constructor => {

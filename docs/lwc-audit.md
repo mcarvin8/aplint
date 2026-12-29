@@ -4,9 +4,10 @@ LWC JavaScript checks share one parse. Expression checks use Oxc semantic nodes
 and scope bindings. Import-only selections skip semantic analysis. Class checks validate `@api` and
 `@track`. Wire checks resolve adapter imports by symbol. Aura can reuse scope resolution with a separate script entry point and policy.
 
-The [46 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW003, LW005, LW006, LW008, LW009, LW012,
-LW013, LW016 through LW019, LW028 through LW031, LP001 through LP005, LP007, LP009 through LP032 and LT004 are available.
-The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
+The [48 LWC JavaScript rules](rules.md#lwc-javascript) cover every rule in the
+[Code Analyzer 5.17.0 inventory](#scope-and-evidence) for the audited Salesforce
+namespaces. They run natively with Oxc 0.75.0. Rows with a dash in the CA column
+are proposals outside that inventory. ESLint is only needed for comparison.
 
 ## Automated parity checks
 
@@ -31,7 +32,7 @@ node scripts/compare_lwc.cjs target/debug/aplint target/lwc-recipes
 Local reports go to `compare-out/lwc` unless `OUT` is set. The comparison checks rule
 identity, relative file path, line, Unicode column and severity. It maps Code Analyzer
 severity 2 to ESLint error and severity 3 to warning. The comparison configures `c/legacy` as deprecated for LP005 in both tools.
-All 284 fixture findings matched across 46 rules. Both tools also reported the same
+All 293 fixture findings matched across 48 rules. Both tools also reported the same
 seven LP009 findings across 133 original modules. Four timer calls in the corpus
 have named ESLint line directives that suppress LW005 while still triggering LP009. The plugin uses column zero for
 LP009, which the comparison maps to the first column of the line.
@@ -135,12 +136,12 @@ Review symbol references and module compatibility before offering either edit.
 | ID | Rule | CA | Preset | Cost | Required evidence |
 | --- | --- | --- | --- | --- | --- |
 | LW001 | `consistent-component-name` | - | - | M | File stem and exported class references (review edit) |
-| LW002 | `newer-version-available` | 3 | R | H | Version map and import replacement (review edit) |
+| LW002 | `newer-version-available` | 3 | R | H | Module upgrade map and removed exports |
 | LW003 | `no-api-reassignments` | 3 | R | H | Public field bindings and writes |
 | LW004 | `no-async-await` | - | E | L | Async functions and await expressions |
 | LW005 | `no-async-operation` | 3 | R | M | Timer calls and global bindings |
 | LW006 | `no-attributes-during-construction` | 3 | R | H | Constructor context and attribute mutations |
-| LW007 | `no-deprecated` | 3 | R | M | Deprecated API list and references |
+| LW007 | `no-deprecated` | 3 | R | M | Deprecated attribute observation members |
 | LW008 | `no-disallowed-lwc-imports` | 3 | R | M | Imported names and allowed exports |
 | LW009 | `no-document-query` | 3 | R | M | Document receiver and query methods |
 | LW010 | `no-dupe-class-members` | - | Off | M | Paired accessors and computed keys |
