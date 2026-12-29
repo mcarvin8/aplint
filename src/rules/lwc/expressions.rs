@@ -7,6 +7,8 @@ use oxc_ast::{
 use oxc_semantic::SemanticBuilder;
 use oxc_span::GetSpan;
 
+mod decorators;
+
 struct Check(&'static Meta, &'static [&'static str]);
 
 impl Rule for Check {
@@ -60,7 +62,29 @@ static HTML: Check = check!(
     "Avoid innerHTML, outerHTML and insertAdjacentHTML in Lightning Web Components."
 );
 
-const CHECKS: [&Check; 4] = [&AURA, &PROCESS, &QUERY, &HTML];
+static UPPER: Check = check!(
+    "LW013",
+    "@lwc/lwc/",
+    "no-leading-uppercase-api-name",
+    Warning,
+    "Start public property names with a lowercase letter."
+);
+static API: Check = check!(
+    "LW028",
+    "@lwc/lwc/",
+    "valid-api",
+    Warning,
+    "Validate public properties and @api decorators."
+);
+static TRACK: Check = check!(
+    "LW030",
+    "@lwc/lwc/",
+    "valid-track",
+    Warning,
+    "Only apply @track to instance fields without decorator arguments."
+);
+
+const CHECKS: [&Check; 7] = [&AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
     CHECKS.into_iter().map(|r| r as &dyn Rule)
@@ -78,6 +102,7 @@ pub(super) struct Checks {
     process: bool,
     query: bool,
     html: bool,
+    decorators: decorators::Checks,
 }
 
 impl Checks {
@@ -88,11 +113,16 @@ impl Checks {
             process: selected(&PROCESS),
             query: selected(&QUERY),
             html: selected(&HTML),
+            decorators: decorators::Checks {
+                upper: selected(&UPPER),
+                api: selected(&API),
+                track: selected(&TRACK),
+            },
         }
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.aura || self.process || self.query || self.html
+        self.aura || self.process || self.query || self.html || self.decorators.enabled()
     }
 
     pub(super) fn scan(&self, program: &Program<'_>, hits: &mut Vec<(u32, &'static Meta, String)>) {
@@ -103,6 +133,12 @@ impl Checks {
         let nodes = semantic.nodes();
         for node in nodes.iter() {
             let kind = node.kind();
+            if let AstKind::Class(class) = kind {
+                if self.decorators.enabled() {
+                    self.decorators.scan(class, hits);
+                }
+                continue;
+            }
             let parent = nodes.parent_kind(node.id());
             let check = match kind {
                 AstKind::CallExpression(call) if self.query && is_query(&call.callee) => &QUERY,

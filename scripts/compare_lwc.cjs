@@ -14,7 +14,12 @@ assert.equal(load('@lwc/eslint-plugin-lwc-platform/package.json').version, '6.3.
 
 const lwc = load('@lwc/eslint-plugin-lwc');
 assert.equal(load('@lwc/eslint-plugin-lwc/package.json').version, '3.5.0');
+const babel = load('@babel/eslint-parser');
+assert.equal(load('@babel/eslint-parser/package.json').version, '7.27.5');
 const names = {
+  LW013: 'no-leading-uppercase-api-name',
+  LW028: 'valid-api',
+  LW030: 'valid-track',
   LP001: 'no-aura',
   LP028: 'no-process-env',
   LW009: 'no-document-query',
@@ -54,13 +59,23 @@ try {
     const source = fs.readFileSync(join('tests/fixtures/rules', file), 'utf8');
     fs.writeFileSync(join(bundle, file), source);
     const messages = linter.verify(source, {
-      languageOptions: { ecmaVersion: 2022, sourceType: 'module' },
+      languageOptions: {
+        ecmaVersion: 2022, sourceType: 'module',
+        parser: babel,
+        parserOptions: {
+          requireConfigFile: false,
+          babelOptions: {
+            babelrc: false, configFile: false,
+            parserOpts: { plugins: ['decorators-legacy'] },
+          },
+        },
+      },
       plugins: { '@lwc/lwc-platform': platform, '@lwc/lwc': lwc },
       rules,
     });
+    for (const m of messages) assert(!m.fatal, m.message);
     assert(messages.some(m => m.ruleId === qualified(code)), file);
     for (const m of messages) {
-      assert(!m.fatal, m.message);
       expected.push([file, m.ruleId, m.line, m.column, m.severity]);
     }
   }

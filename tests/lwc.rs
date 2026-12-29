@@ -178,3 +178,24 @@ fn expression_selectors_are_independent_and_preserve_source_order() {
         [("LP001", 2), ("LP031", 3)]
     );
 }
+
+#[test]
+fn decorator_selection_and_suppression_are_independent() {
+    let source = "class Card {
+        @api Upper;
+        @track static cache;
+        @api static visible = true;
+        @track() ignored; // NOPMD
+        @api slot; // NOPMD
+    }";
+    for (selector, code, lines) in [
+        ("@lwc/lwc/no-leading-uppercase-api-name", "LW013", &[1][..]),
+        ("valid-track", "LW030", &[3][..]),
+        ("LW028", "LW028", &[4, 4][..]),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint("lwc/card/card.js", source);
+        assert_eq!(hits.iter().map(|d| d.line).collect::<Vec<_>>(), lines);
+        assert!(hits.iter().all(|d| d.code == code));
+    }
+}
