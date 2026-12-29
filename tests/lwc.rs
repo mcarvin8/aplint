@@ -199,3 +199,19 @@ fn decorator_selection_and_suppression_are_independent() {
         assert!(hits.iter().all(|d| d.code == code));
     }
 }
+
+#[test]
+fn track_rejects_auto_accessors_and_ignores_unrelated_calls() {
+    let ws = workspace("select=['valid-track']");
+    let hits = ws.linter().lint(
+        "lwc/card/card.js",
+        "class Card {
+            @track accessor count = 0;
+            @wire(getRecords) records;
+            @other() state;
+            @api() label;
+        }",
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!((&*hits[0].code, hits[0].line), ("LW030", 2));
+}
