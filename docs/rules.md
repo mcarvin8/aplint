@@ -31,11 +31,11 @@ Use `aplint rules --select flow --format json` to inspect aliases. See [Flow com
 
 ## LWC JavaScript
 
-Run `aplint check force-app --select lwc` to check imports and expressions in
+Run `aplint check force-app --select lwc` to check imports, expressions and decorators in
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts,
 TypeScript and dynamic import checks are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 24 rules default to warning.
+modules is best effort. LW012 defaults to error. The other 27 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
@@ -51,7 +51,28 @@ including locally bound `document`. Use a component-scoped query when appropriat
 
 `no-inner-html` flags reads and writes involving `innerHTML`, `outerHTML` or
 `insertAdjacentHTML`, including bracket access such as `el['innerHTML']`.
-Select it with `@lwc/lwc/no-inner-html` or use `LW` for both core LWC rules.
+Select it with `@lwc/lwc/no-inner-html` or use `LW` for all core LWC rules.
+
+### LW013
+
+`no-leading-uppercase-api-name` checks that public names start with a lowercase letter.
+For example, rename `@api Title` to `@api title`. Like ESLint, this rule reports at the
+opening brace of the class and includes the member name in the message.
+
+### LW028
+
+`valid-api` flags calls such as `@api()`, static public members, duplicate public names,
+reserved or ambiguous names and boolean fields initialized to `true`. Decorate only
+one accessor in a getter/setter pair. The optional ESLint restriction on mixing
+underscores and uppercase letters is disabled.
+
+### LW030
+
+`valid-track` allows `@track` on instance fields. It flags calls such as `@track()`
+and use on classes, methods, accessors or static fields.
+
+These three checks follow the plugin's identifier matching. They recognize `@api`
+and `@track` by spelling and skip aliases such as `@publicProp` and `@lwc.api`.
 
 ### LP001
 

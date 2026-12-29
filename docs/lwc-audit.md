@@ -1,21 +1,21 @@
 # Lightning rule audit
 
 LWC JavaScript checks share one parse. Expression checks use Oxc semantic nodes
-and scope bindings. Import-only selections skip semantic analysis. Next, tackle
-decorators and wire adapters. Aura can reuse scope resolution with a separate script entry point and policy.
+and scope bindings. Import-only selections skip semantic analysis. Class checks validate `@api` and
+`@track`. Wire adapters are next. Aura can reuse scope resolution with a separate script entry point and policy.
 
-The [25 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW009, LW012, LP001
-through LP003, LP010 through LP026, LP028, LP030 and LP031 are available.
+The [28 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW009, LW012, LW013, LW028,
+LW030, LP001 through LP003, LP010 through LP026, LP028, LP030 and LP031 are available.
 The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
 
 ```sh
 cargo build --locked
-npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @lwc/eslint-plugin-lwc@3.5.0 @lwc/eslint-plugin-lwc-platform@6.3.0
+npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @babel/core@7.27.4 @babel/eslint-parser@7.27.5 @lwc/eslint-plugin-lwc@3.5.0 @lwc/eslint-plugin-lwc-platform@6.3.0
 node scripts/compare_lwc.cjs target/debug/aplint
 ```
 
 Use `target/debug/aplint.exe` on Windows. The comparison checks rule identity, file,
-position and severity. All 86 findings matched across 25 rules. The comparison maps Code Analyzer
+position and severity. All 118 findings matched across 28 rules. The comparison maps Code Analyzer
 severity 2 to ESLint error and severity 3 to warning.
 
 The original four rules were also tested on real components. At commit `d858502` of
@@ -24,6 +24,11 @@ the original 133 bundle modules produced no findings. Appending `import 'wire-se
 to temporary copies produced 133 LP031 findings. With all 25 rules, the same modules
 produced no findings. Adding one LW009, LW012, LP001 and LP028 example per copy
 produced all 532 expected findings.
+
+With decorator checks enabled, both tools reported zero findings on the original 133
+modules. Adding a temporary class with one violation of each decorator rule to every
+module produced 399 matching findings. Babel parses legacy decorator syntax for the
+ESLint comparison only. Native checks reuse the existing Oxc class nodes.
 
 ## Scope and evidence
 
@@ -104,7 +109,7 @@ Review symbol references and module compatibility before offering either edit.
 | LW010 | `no-dupe-class-members` | - | Off | M | Paired accessors and computed keys |
 | LW011 | `no-for-of` | - | E | L | For-of statements |
 | LW012 | `no-inner-html` | 2 | R | M | HTML sinks and assignment targets |
-| LW013 | `no-leading-uppercase-api-name` | 3 | R | M | Decorator aliases and member spelling |
+| LW013 | `no-leading-uppercase-api-name` | 3 | R | M | Literal decorator identifiers and member spelling |
 | LW014 | `no-leaky-event-listeners` | - | - | H | Listener identity and lifecycle cleanup |
 | LW015 | `no-rest-parameter` | - | E | L | Rest parameters in functions |
 | LW016 | `no-template-children` | 3 | R | M | Template receiver and child access |
@@ -121,7 +126,7 @@ Review symbol references and module compatibility before offering either edit.
 | LW027 | `ssr-no-unsupported-properties` | - | S | M | Unsupported property list |
 | LW028 | `valid-api` | 3 | R | H | Decorator arguments and member conflicts |
 | LW029 | `valid-graphql-wire-adapter-callback-parameters` | 3 | R | H | GraphQL adapter and callback destructuring |
-| LW030 | `valid-track` | 3 | R | M | Decorator targets and conflicts |
+| LW030 | `valid-track` | 3 | R | M | Decorator targets and calls |
 | LW031 | `valid-wire` | 3 | R | H | Adapter expressions and reactive parameters |
 
 ### `@lwc/lwc-platform/`
