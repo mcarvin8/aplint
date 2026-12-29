@@ -187,7 +187,14 @@ fn bench_parse(c: &mut Criterion) {
 }
 
 fn bench_lwc(c: &mut Criterion) {
-    let linter = Linter::new(rules::all());
+    let imports = rules::all()
+        .into_iter()
+        .filter(|rule| {
+            let code = rule.meta().code;
+            code.starts_with("LP") && !matches!(code, "LP001" | "LP028")
+        })
+        .collect();
+    let linter = Linter::new(imports);
     let path = "lwc/panel/panel.js";
     let src = "import { api, LightningElement } from 'lwc';
 import id from '@salesforce/site/Id';
@@ -196,6 +203,14 @@ export default class Panel extends LightningElement { @api value; }";
     assert_eq!(linter.lint(path, src).len(), 2);
     c.bench_function("lwc/imports", |b| {
         b.iter(|| linter.lint(path, black_box(src)))
+    });
+    let all = Linter::new(rules::all());
+    let module = format!(
+        "{src}\nfunction render(process) {{ document.querySelector('x').innerHTML = process.env; }}"
+    );
+    assert_eq!(all.lint(path, &module).len(), 4);
+    c.bench_function("lwc/expressions", |b| {
+        b.iter(|| all.lint(path, black_box(&module)))
     });
 }
 

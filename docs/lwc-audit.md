@@ -1,26 +1,29 @@
 # Lightning rule audit
 
-The LWC JavaScript import checks share a single module visitor. Next, add lexical
-scope before checking globals, then tackle decorators and wire
-adapters. Aura can reuse scope resolution with a separate script entry point and policy.
+LWC JavaScript checks share one parse. Expression checks use Oxc semantic nodes
+and scope bindings. Import-only selections skip semantic analysis. Next, tackle
+decorators and wire adapters. Aura can reuse scope resolution with a separate script entry point and policy.
 
-The [21 import rules](rules.md#lwc-javascript) are implemented with Oxc 0.75.0.
-LP002, LP003, LP010 through LP026, LP030 and LP031 are available.
+The [25 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW009, LW012, LP001
+through LP003, LP010 through LP026, LP028, LP030 and LP031 are available.
 The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
 
 ```sh
 cargo build --locked
-npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @lwc/eslint-plugin-lwc-platform@6.3.0
+npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @lwc/eslint-plugin-lwc@3.5.0 @lwc/eslint-plugin-lwc-platform@6.3.0
 node scripts/compare_lwc.cjs target/debug/aplint
 ```
 
 Use `target/debug/aplint.exe` on Windows. The comparison checks rule identity, file,
-position and severity. All 57 findings matched across 21 rules.
+position and severity. All 83 findings matched across 25 rules. The comparison maps Code Analyzer
+severity 2 to ESLint error and severity 3 to warning.
 
 The original four rules were also tested on real components. At commit `d858502` of
 [LWC Recipes](https://github.com/trailheadapps/lwc-recipes/tree/d8585027681f2889f154eb4e06b8071262ff682b),
 the original 133 bundle modules produced no findings. Appending `import 'wire-service';`
-to temporary copies produced 133 LP031 findings.
+to temporary copies produced 133 LP031 findings. With all 25 rules, the same modules
+produced no findings. Adding one LW009, LW012, LP001 and LP028 example per copy
+produced all 532 expected findings.
 
 ## Scope and evidence
 
@@ -206,7 +209,7 @@ Review symbol references and module compatibility before offering either edit.
    Resolve collisions before freezing IDs. Scope `LightningComponentBundle` by bundle in
    manifests. Verify CLI, Node, cache invalidation and LSP UTF-16 ranges on unsaved edits.
    Check that Apex-only scans incur no JS parsing.
-4. **Bindings and decorators.** Start with LW009, LW012, LP001 and LP028 using the
+4. **Bindings and decorators.** LW009, LW012, LP001 and LP028 now cover the
    probe above plus shadowed locals. LT004 needs import resolution and argument shape,
    including continuation imports. Test zero arguments, one object, primitives and
    multiple arguments before considering Apex signature lookup. Capture effective ESLint

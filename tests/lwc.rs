@@ -148,3 +148,33 @@ fn interop_reports_each_binding_at_its_own_location() {
     let positions: Vec<_> = hits.iter().map(|d| (&*d.code, d.line, d.column)).collect();
     assert_eq!(positions, [("LP010", 1, 8), ("LP019", 3, 5)]);
 }
+
+#[test]
+fn expression_selectors_are_independent_and_preserve_source_order() {
+    let src = "document.querySelector('x').innerHTML = $A; process.env;";
+    for (name, code) in [
+        ("@lwc/lwc/no-document-query", "LW009"),
+        ("no-inner-html", "LW012"),
+        ("@lwc/lwc-platform/no-aura", "LP001"),
+        ("no-process-env", "LP028"),
+    ] {
+        let ws = workspace(&format!("select=['{name}']"));
+        let hits = ws.linter().lint("lwc/x/x.js", src);
+        assert_eq!(hits.len(), 1, "{name}");
+        assert_eq!(hits[0].code, code);
+        assert_eq!(
+            hits[0].severity,
+            if code == "LW012" {
+                Severity::Error
+            } else {
+                Severity::Warning
+            }
+        );
+    }
+    let ws = workspace("select=['lwc']");
+    let hits = ws.linter().lint("lwc/x/x.js", "import process from 'c/process'; process.env;\n$A;\nimport 'wire-service';\nx.innerHTML; // NOPMD");
+    assert_eq!(
+        hits.iter().map(|d| (&*d.code, d.line)).collect::<Vec<_>>(),
+        [("LP001", 2), ("LP031", 3)]
+    );
+}
