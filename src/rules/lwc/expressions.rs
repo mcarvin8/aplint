@@ -8,6 +8,7 @@ use oxc_semantic::SemanticBuilder;
 use oxc_span::GetSpan;
 
 mod decorators;
+mod wire;
 
 struct Check(&'static Meta, &'static [&'static str]);
 
@@ -84,7 +85,38 @@ static TRACK: Check = check!(
     "Only apply @track to instance fields without decorator arguments."
 );
 
-const CHECKS: [&Check; 7] = [&AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK];
+static USAGE: Check = check!(
+    "LW017",
+    "@lwc/lwc/",
+    "no-unexpected-wire-adapter-usages",
+    Warning,
+    "Use restricted wire adapters only as the first argument to @wire."
+);
+static UNKNOWN: Check = check!(
+    "LW018",
+    "@lwc/lwc/",
+    "no-unknown-wire-adapters",
+    Warning,
+    "Use an imported adapter recognized by the Salesforce wire adapter configuration."
+);
+static GRAPHQL: Check = check!(
+    "LW029",
+    "@lwc/lwc/",
+    "valid-graphql-wire-adapter-callback-parameters",
+    Warning,
+    "Use errors instead of error in a GraphQL wire callback."
+);
+static WIRE: Check = check!(
+    "LW031",
+    "@lwc/lwc/",
+    "valid-wire",
+    Warning,
+    "Validate @wire arguments and decorator targets."
+);
+
+const CHECKS: [&Check; 11] = [
+    &AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK, &USAGE, &UNKNOWN, &GRAPHQL, &WIRE,
+];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
     CHECKS.into_iter().map(|r| r as &dyn Rule)
@@ -103,6 +135,7 @@ pub(super) struct Checks {
     query: bool,
     html: bool,
     decorators: decorators::Checks,
+    wire: wire::Checks,
 }
 
 impl Checks {
@@ -113,6 +146,12 @@ impl Checks {
             process: selected(&PROCESS),
             query: selected(&QUERY),
             html: selected(&HTML),
+            wire: wire::Checks {
+                usage: selected(&USAGE),
+                unknown: selected(&UNKNOWN),
+                graphql: selected(&GRAPHQL),
+                valid: selected(&WIRE),
+            },
             decorators: decorators::Checks {
                 upper: selected(&UPPER),
                 api: selected(&API),
@@ -122,7 +161,12 @@ impl Checks {
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.aura || self.process || self.query || self.html || self.decorators.enabled()
+        self.aura
+            || self.process
+            || self.query
+            || self.html
+            || self.decorators.enabled()
+            || self.wire.enabled()
     }
 
     pub(super) fn scan(&self, program: &Program<'_>, hits: &mut Vec<(u32, &'static Meta, String)>) {
@@ -133,6 +177,7 @@ impl Checks {
         let nodes = semantic.nodes();
         for node in nodes.iter() {
             let kind = node.kind();
+            self.wire.visit(node, &semantic, hits);
             if let AstKind::Class(class) = kind {
                 if self.decorators.enabled() {
                     self.decorators.scan(class, hits);
