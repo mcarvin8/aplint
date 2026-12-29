@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0](https://github.com/mcarvin8/aplint/compare/v0.10.5...v0.11.0) - 2026-12-29
+
+### ⛰️ Features
+
+
+- Validate imperative Apex calls in LWC JavaScript ([#102](https://github.com/mcarvin8/aplint/pull/102)) - ([78ef28f](https://github.com/mcarvin8/aplint/commit/78ef28fabb77628747f36ec4de04236507cc63b7))
+- Validate LWC wire adapters and GraphQL callbacks ([#101](https://github.com/mcarvin8/aplint/pull/101)) - ([a137533](https://github.com/mcarvin8/aplint/commit/a13753371e4b8f0bcb8fa715b0910890b697733f))
+- Validate LWC @api and @track decorators ([#100](https://github.com/mcarvin8/aplint/pull/100)) - ([d3783e9](https://github.com/mcarvin8/aplint/commit/d3783e9c25786b189d98dd8d387e489bd8b41efa))
+- Check LWC globals, document queries and HTML access ([#99](https://github.com/mcarvin8/aplint/pull/99)) - ([372377a](https://github.com/mcarvin8/aplint/commit/372377a71e8b0ba4facd76f7573fa39509bc7fac))
+- Check Aura interop imports in LWC JavaScript ([#98](https://github.com/mcarvin8/aplint/pull/98)) - ([2b27e8b](https://github.com/mcarvin8/aplint/commit/2b27e8b0dce4dd494bde8d3eef7a6ca7d0da3384))
+- Lint JavaScript imports in Lightning Web Component bundles ([#97](https://github.com/mcarvin8/aplint/pull/97)) - ([4cde4d3](https://github.com/mcarvin8/aplint/commit/4cde4d33ee96102ad66047988c2e8bd67a6e18fb))
+
+### 📚 Documentation
+
+
+- Add GitHub Marketplace badge and aplint Action quick start ([#95](https://github.com/mcarvin8/aplint/pull/95)) - ([cee08d9](https://github.com/mcarvin8/aplint/commit/cee08d9d096101218401b46ff2619009f09163e4))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Verify LWC diagnostic parity against pinned ESLint plugins ([#104](https://github.com/mcarvin8/aplint/pull/104)) - ([547bbd3](https://github.com/mcarvin8/aplint/commit/547bbd3f9f4a3b7cc0e7042b2cf21093e44ba626))
+
+
 ## [0.10.5](https://github.com/mcarvin8/aplint/compare/v0.10.4...v0.10.5) - 2026-12-28
 
 ### ⛰️ Features
