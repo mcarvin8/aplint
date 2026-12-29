@@ -29,6 +29,37 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 
 Use `aplint rules --select flow --format json` to inspect aliases. See [Flow compatibility](compatibility.md#flow-rules) for subflow analysis and known differences.
 
+## LWC JavaScript
+
+Run `aplint check force-app --select lwc` to check static imports in
+`lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
+in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts,
+TypeScript, dynamic imports and re-exports are outside these checks. Parsing malformed
+modules is best effort. All four rules report warnings by default and offer no autofix.
+
+Select a rule by code, short name or qualified name such as
+`@lwc/lwc-platform/no-wire-service`. The `LP03` prefix selects LP030 and LP031.
+
+### LP002
+
+`no-aura-libs` flags Aura library imports such as `import 'ui:lib';`.
+Both parts must contain only ASCII letters, digits or underscores.
+
+### LP003
+
+`no-community-import` flags module names starting with `@salesforce/community`,
+including `@salesforce/community/Id`. These imports restrict where a component can run.
+
+### LP030
+
+`no-site-import` flags module names starting with `@salesforce/site`, including
+`@salesforce/site/Id`. As with LP003, the prefix does not require a trailing slash.
+
+### LP031
+
+`no-wire-service` flags the exact module name `wire-service`. For the LWC wire
+decorator, use `import { wire } from 'lwc';`.
+
 ## Regex rules
 
 All six built-in [Salesforce Code Analyzer Regex rules](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html) run in Rust. Select them with `--select regex`, `--select AL9`, or their individual names. They check source text, including comments and string literals.

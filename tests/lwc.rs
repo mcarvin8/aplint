@@ -1,0 +1,135 @@
+use aplint::{Workspace, config::Config, diagnostic::Severity};
+use std::{fs, path::Path, process::Command};
+
+fn workspace(config: &str) -> Workspace {
+    Workspace::new(Config::parse(config, Path::new(".")).unwrap()).unwrap()
+}
+
+#[test]
+fn decorated_modules_use_aliases_and_unicode_columns() {
+    let workspace = workspace(
+        r#"select=['@lwc/lwc-platform/no-wire-service']
+[rules."@lwc/lwc-platform/no-wire-service"]
+severity='error'"#,
+    );
+    let lint = workspace.linter();
+    assert!(!lint.has_apex_rules());
+    let src = "/* \u{1f680} */ import {register as hook} from 'wire-service';\nimport 'ui:lib';\nexport default class Panel extends LightningElement { @api value; @wire(getAccounts) accounts; }";
+    let hits = lint.lint("lwc/panel/panel.js", src);
+    assert_eq!(hits.len(), 1);
+    let d = &hits[0];
+    assert_eq!((d.line, d.column), (1, 9));
+    assert_eq!(d.severity, Severity::Error);
+    assert_eq!(d.category, "lwc");
+    assert_eq!(d.code, "LP031");
+    assert_eq!(d.rule, "no-wire-service");
+    assert!(d.message.contains("wire-service"));
+}
+
+#[test]
+fn only_bundle_modules_receive_import_checks() {
+    let ws = workspace("select=['lp03']");
+    let lint = ws.linter();
+    let src = "import '@salesforce/community';\nimport '@salesforce/site';\nimport 'wire-service';";
+    for path in [
+        "sample.js",
+        "src/sample.js",
+        "aura/test/test.js",
+        "lwc/a/a.ts",
+        "lwc/a/__tests__/a.js",
+        "lwc/__mocks__/a.js",
+        "lwc/__tests__/a.js",
+        "lwc/node_modules/a.js",
+        "lwc/a/a.html",
+    ] {
+        assert!(lint.lint(path, src).is_empty(), "{path}");
+    }
+    assert_eq!(lint.lint("src/lwc/sample/helpers.js", src).len(), 2);
+    assert!(
+        workspace("select=['AL401']")
+            .linter()
+            .lint("lwc/a/a.js", src)
+            .is_empty()
+    );
+    assert!(lint.lint("lwc/a/a.js", "import {").is_empty());
+}
+
+#[test]
+fn regex_and_suppressions_work_alongside_import_rules() {
+    let ws = workspace(
+        r#"select=['lwc','Marker']
+[[regex]]
+name="Marker"
+pattern="TODO"
+files=["**/*.js"]
+message="Review""#,
+    );
+    let hits=ws.linter().lint("lwc/s/s.js","// aplint-disable-next-line LP031\nimport 'wire-service';\nimport 'wire-service'; // NOPMD\nimport 'ui:lib'; // TODO");
+    assert_eq!(hits.len(), 2);
+    assert!(hits.iter().any(|d| d.code == "LP002"));
+    assert!(hits.iter().any(|d| d.code == "Marker"));
+    for name in ["LP002", "lp03", "lwc", "no-site-import"] {
+        let config = format!("[[regex]]\nname='{name}'\npattern='x'\nfiles=['*.js']\nmessage='x'");
+        assert!(Config::parse(&config, Path::new(".")).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn bundle_manifest_cache_baseline_and_sarif() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    for path in [
+        "lwc/example/example.js",
+        "lwc/example/helper.js",
+        "lwc/other/other.js",
+        "lwc/example/__tests__/example.js",
+        "aura/a/a.js",
+    ] {
+        let p = root.join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, "import 'wire-service';").unwrap();
+    }
+    fs::write(root.join("package.xml"),"<Package><types><members>example</members><name>LightningComponentBundle</name></types></Package>").unwrap();
+    let run = |args: &[&str]| {
+        let result = Command::new(env!("CARGO_BIN_EXE_aplint"))
+            .current_dir(root)
+            .args(["check", ".", "--select", "LP", "--exit-zero", "--stats"])
+            .args(args)
+            .output()
+            .unwrap();
+        let log = String::from_utf8(result.stderr).unwrap();
+        assert!(result.status.success(), "{log}");
+        (String::from_utf8(result.stdout).unwrap(), log)
+    };
+    let args = ["--manifest", "package.xml", "--cache", "--format", "sarif"];
+    let (first, _) = run(&args);
+    let (second, log) = run(&args);
+    assert_eq!(first, second);
+    assert!(log.contains("hits=2"), "{log}");
+    let data: serde_json::Value = serde_json::from_str(&first).unwrap();
+    let rows = data["runs"][0]["results"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row["ruleId"], "LP031");
+        assert!(
+            row["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                .as_str()
+                .unwrap()
+                .contains("lwc/example/")
+        );
+    }
+    run(&["--generate-baseline", "known.json"]);
+    assert_eq!(
+        run(&["--baseline", "known.json", "--format", "json"])
+            .0
+            .trim(),
+        "[]"
+    );
+    fs::write(
+        root.join("aplint.toml"),
+        "[per-file-ignores]\n'helper.js'=['lwc']",
+    )
+    .unwrap();
+    let hits: serde_json::Value = serde_json::from_str(&run(&["--format", "json"]).0).unwrap();
+    assert_eq!(hits.as_array().unwrap().len(), 2);
+}

@@ -7,7 +7,7 @@
 [![codecov](https://codecov.io/gh/mcarvin8/aplint/graph/badge.svg)](https://codecov.io/gh/mcarvin8/aplint)
 [![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/mcarvin8/aplint)
 
-A fast Salesforce linter written in Rust. Check Apex, Flow metadata and project text files locally or in CI with a single native binary.
+A fast Salesforce linter written in Rust. Check Apex, Flow metadata, LWC JavaScript and project text files locally or in CI with a single native binary.
 
 [Website](https://mcarvin8.github.io/aplint/) ? [Rule catalog](https://mcarvin8.github.io/aplint/rules/) ? [Benchmarks](https://mcarvin8.github.io/aplint/benchmarks/) ? [Documentation](https://github.com/mcarvin8/aplint#documentation)
 
@@ -119,8 +119,9 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | PMD Apex | 68 | `security` for the security category |
 | AppExchange Apex | 13 | `appexchange` |
 | Flow Scanner | 15 | `flow` |
+| [LWC JavaScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript) | 4 | `lwc` |
 | Regex | 6 | `regex` |
-| **Total** | **102** | `ALL` |
+| **Total** | **106** | `ALL` |
 
 Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --format json` for the rules selected in your project.
 

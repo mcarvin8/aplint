@@ -1,4 +1,4 @@
-//! aplint: a fast Salesforce Apex and Flow linter written in Rust.
+//! aplint: a fast Salesforce linter written in Rust.
 //!
 //! Use [`Workspace`] to scan projects on disk. For a single source string, use [`Linter`].
 //!
@@ -81,6 +81,7 @@ pub struct Linter<'r> {
     xpath: xpath::Dispatch<'r>,
     custom: Option<&'r config::Config>,
     text: rules::regex::Scanner,
+    lwc: rules::lwc::Scanner,
     options: Options,
     /// Indexed by node kind id: indexes into `rules` of the rules that want that kind.
     dispatch: Vec<Vec<usize>>,
@@ -122,6 +123,7 @@ impl<'r> Linter<'r> {
             xpath: xpath::Dispatch::default(),
             custom: None,
             text: rules::regex::Scanner::new(&rules),
+            lwc: rules::lwc::Scanner::new(&rules),
             rules,
             options,
             dispatch,
@@ -259,10 +261,12 @@ impl<'r> Linter<'r> {
                 .is_some_and(|cfg| cfg.matching_regex(path).next().is_some())
     }
 
-    /// Lint Apex, flow metadata or a text file according to its extension.
+    /// Lint Apex, Flow, LWC JavaScript or project text according to its path.
     pub fn lint(&self, path: &str, src: &str) -> Vec<Diagnostic> {
         let out = if flow::is_flow_path(path) {
             self.lint_flow(path, src)
+        } else if self.lwc.applies(path.as_ref()) {
+            self.lwc.scan(path, src)
         } else if is_apex_path(path.as_ref()) && self.has_apex_rules() {
             parse(src).map_or_else(Vec::new, |tree| self.lint_tree(path, src, &tree))
         } else {

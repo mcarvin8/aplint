@@ -34,6 +34,10 @@ fn codes_are_unique_and_match_category() {
             rules::Category::Security => '6',
             rules::Category::Flow => '7',
             rules::Category::Regex => '9',
+            rules::Category::Lwc => {
+                assert!(m.code.starts_with("LP"));
+                '0'
+            }
             rules::Category::Documentation => '8',
         };
         assert_eq!(

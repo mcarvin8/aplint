@@ -267,7 +267,12 @@ impl Config {
         let mut options = Options::default();
         for (key, mut table) in raw.rules {
             let Some(rule) = all.iter().find(|r| {
-                key.eq_ignore_ascii_case(r.meta().name) || key.eq_ignore_ascii_case(r.meta().code)
+                key.eq_ignore_ascii_case(r.meta().name)
+                    || key.eq_ignore_ascii_case(r.meta().code)
+                    || r.meta()
+                        .aliases()
+                        .iter()
+                        .any(|alias| key.eq_ignore_ascii_case(alias))
             }) else {
                 bail!("[rules.{key}]: unknown rule (use a rule name or code)");
             };

@@ -50,7 +50,8 @@
 See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation order.
 
 - [ ] Port the remaining Lightning Flow Scanner rules
-- [ ] Add Salesforce-specific JavaScript and TypeScript checks for Lightning Web Components
+- [x] Check static JavaScript imports in Lightning Web Components
+- [ ] Expand LWC checks to globals, decorators, wire adapters and TypeScript
 - [ ] Add Salesforce-specific JavaScript checks for Aura components
 - [ ] Check Salesforce metadata and references across components, including permissions, package dependencies and Flow calls to Apex
 - [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively

@@ -4,7 +4,20 @@ Start with **LWC JavaScript imports**. Four rules can share one module visitor a
 fixture bundle. Add lexical scope before checking globals, then tackle decorators and wire
 adapters. Aura can reuse scope resolution with a separate script entry point and policy.
 
-This is a proposal. None of these IDs are available in aplint yet.
+The [four import rules](rules.md#lwc-javascript) are implemented with Oxc 0.75.0.
+The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
+
+```sh
+cargo build --locked
+npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @lwc/eslint-plugin-lwc-platform@6.3.0
+node scripts/compare_lwc.cjs target/debug/aplint
+```
+
+Use `target/debug/aplint.exe` on Windows. The comparison checks rule identity, file,
+position and severity. All 11 fixture findings matched. At commit `d858502` of
+[LWC Recipes](https://github.com/trailheadapps/lwc-recipes/tree/d8585027681f2889f154eb4e06b8071262ff682b),
+the original 133 bundle modules produced no findings. Appending `import 'wire-service';`
+to temporary copies produced 133 LP031 findings.
 
 ## Scope and evidence
 

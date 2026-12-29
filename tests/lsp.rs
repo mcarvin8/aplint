@@ -534,3 +534,33 @@ severity='error'
         assert_eq!(out[2]["params"]["diagnostics"], json!([]));
     }
 }
+
+#[test]
+fn lwc_imports_use_utf16_ranges_on_unsaved_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("aplint.toml"), "select=['lwc']").unwrap();
+    let uri = Url::from_file_path(root.join("lwc/example/example.js")).unwrap();
+    let out = exchange(
+        root,
+        vec![
+            request(
+                0,
+                "initialize",
+                json!({"rootUri":Url::from_directory_path(root).unwrap()}),
+            ),
+            open(&uri, "/* \u{1f680} */ import 'wire-service';"),
+            notify(
+                "textDocument/didChange",
+                json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":"import { wire } from 'lwc';"}]}),
+            ),
+            request(1, "shutdown", Value::Null),
+            notify("exit", Value::Null),
+        ],
+        0,
+    );
+    let d = &out[1]["params"]["diagnostics"][0];
+    assert_eq!(d["code"], "LP031");
+    assert_eq!(d["range"], range(0, 9));
+    assert_eq!(out[2]["params"]["diagnostics"], json!([]));
+}

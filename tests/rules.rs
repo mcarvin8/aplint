@@ -76,8 +76,13 @@ fn rule_fixtures() {
         if linter.needs_all_flows() {
             linter.set_flows(&flows);
         }
+        let shown = if rule.meta().category == rules::Category::Lwc {
+            Path::new("lwc/example").join(file)
+        } else {
+            path.clone()
+        };
         let got: Vec<usize> = linter
-            .lint(path.to_str().unwrap(), &src)
+            .lint(shown.to_str().unwrap(), &src)
             .into_iter()
             .map(|d| d.line)
             .collect();

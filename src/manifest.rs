@@ -1,9 +1,8 @@
-//! Scoping a run to the Apex classes, triggers and flows in a `package.xml`
+//! Scoping a run to the Apex, Flow and LWC bundles in a `package.xml`
 //! manifest, such as one sfdx-git-delta writes for a pull request.
 //!
-//! Only `ApexClass`, `ApexTrigger` and `Flow` members matter: a member matches
-//! a `.cls`, `.trigger` or `.flow-meta.xml` (`.flow`) file with the same name
-//! (case-insensitive, like Apex), and `*` matches every file of that type.
+//! Match ApexClass, ApexTrigger and Flow by file name and LightningComponentBundle
+//! by bundle directory. Matching is case-insensitive and supports a wildcard member.
 
 use anyhow::{Context, Result, bail};
 use std::collections::{HashMap, HashSet};
@@ -25,7 +24,12 @@ impl Members {
 }
 
 /// Metadata types the manifest is read for, in `Manifest::members` order.
-const TYPES: [&str; 3] = ["ApexClass", "ApexTrigger", "Flow"];
+const TYPES: [&str; 4] = [
+    "ApexClass",
+    "ApexTrigger",
+    "Flow",
+    "LightningComponentBundle",
+];
 
 /// The index in [`TYPES`] of the file at `path`, and its member name.
 fn member(path: &Path) -> Option<(usize, &str)> {
@@ -37,15 +41,16 @@ fn member(path: &Path) -> Option<(usize, &str)> {
     match path.extension()?.to_str()? {
         "cls" => Some((0, stem)),
         "trigger" => Some((1, stem)),
+        "js" => crate::rules::lwc::bundle(path).map(|name| (3, name)),
         _ => None,
     }
 }
 
-/// The Apex and flow members of one or more manifests.
+/// The supported metadata members of one or more manifests.
 #[derive(Debug, Default, Clone)]
 pub struct Manifest {
     /// One per [`TYPES`] entry.
-    members: [Members; 3],
+    members: [Members; TYPES.len()],
 }
 
 impl Manifest {
@@ -118,20 +123,19 @@ impl Manifest {
         }
     }
 
-    /// True if the manifest lists no Apex classes, triggers or flows.
+    /// True if the manifest lists no supported members.
     pub fn is_empty(&self) -> bool {
         self.members.iter().all(|m| !m.all && m.names.is_empty())
     }
 
-    /// True if the file at `path` is a class, trigger or flow the manifest
-    /// lists.
+    /// True if the manifest includes the file or its LWC bundle.
     pub fn includes(&self, path: &Path) -> bool {
         member(path).is_some_and(|(i, name)| self.members[i].matches(name))
     }
 
     /// Named members with no file among `files`, as `ApexClass Foo`, sorted.
     pub fn missing(&self, files: &[impl AsRef<Path>]) -> Vec<String> {
-        let mut found: [HashSet<String>; 3] = Default::default();
+        let mut found: [HashSet<String>; TYPES.len()] = Default::default();
         for (i, name) in files.iter().filter_map(|f| member(f.as_ref())) {
             found[i].insert(name.to_ascii_lowercase());
         }
