@@ -266,7 +266,7 @@ impl<'r> Linter<'r> {
         let out = if flow::is_flow_path(path) {
             self.lint_flow(path, src)
         } else if self.lwc.applies(path.as_ref()) {
-            self.lwc.scan(path, src)
+            self.lwc.scan(path, src, &self.options)
         } else if is_apex_path(path.as_ref()) && self.has_apex_rules() {
             parse(src).map_or_else(Vec::new, |tree| self.lint_tree(path, src, &tree))
         } else {

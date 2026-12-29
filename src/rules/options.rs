@@ -27,6 +27,8 @@ pub struct Options {
     pub excessive_public_count: ExcessivePublicCount,
     pub too_many_fields: TooManyFields,
     pub ncss_count: NcssCount,
+    pub deprecated_modules: DeprecatedModules,
+    pub restricted_namespaces: RestrictedNamespaces,
     pub apex_doc: ApexDoc,
 }
 
@@ -45,6 +47,26 @@ pub enum IndentStyle {
     Tabs,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeprecatedModules {
+    pub deprecated: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestrictedNamespaces {
+    pub namespaces: Vec<String>,
+}
+
+impl Default for RestrictedNamespaces {
+    fn default() -> Self {
+        Self {
+            namespaces: vec!["forcegen".into()],
+        }
+    }
+}
+
 impl Options {
     /// Set the options of the rule named `rule` from a TOML table.
     pub fn set(&mut self, rule: &str, table: toml::Table) -> Result<(), String> {
@@ -53,6 +75,14 @@ impl Options {
                 .map_err(|e: toml::de::Error| e.message().to_string())
         }
         match rule {
+            "no-deprecated-module-import" => self.deprecated_modules = parse(table)?,
+            "no-restricted-namespaces" => {
+                let policy: RestrictedNamespaces = parse(table)?;
+                if policy.namespaces.is_empty() {
+                    return Err("namespaces must contain at least one namespace".into());
+                }
+                self.restricted_namespaces = policy;
+            }
             "CyclomaticComplexity" => self.cyclomatic_complexity = parse(table)?,
             "CognitiveComplexity" => self.cognitive_complexity = parse(table)?,
             "StdCyclomaticComplexity" => self.std_cyclomatic_complexity = parse(table)?,

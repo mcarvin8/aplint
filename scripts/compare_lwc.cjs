@@ -15,6 +15,11 @@ const babel = load('@babel/eslint-parser');
 const config = load('@salesforce/eslint-config-lwc/base')[0].rules;
 const lightning = load('@salesforce/eslint-plugin-lightning');
 const names = {
+  LW008: 'no-disallowed-lwc-imports',
+  LP004: 'no-create-context-provider',
+  LP005: 'no-deprecated-module-import',
+  LP027: 'no-lds-aura-controller-method',
+  LP029: 'no-restricted-namespaces',
   LT004: 'valid-apex-method-invocation',
   LW017: 'no-unexpected-wire-adapter-usages',
   LW018: 'no-unknown-wire-adapters',
@@ -52,7 +57,9 @@ const names = {
 const prefixes = { LW: '@lwc/lwc/', LP: '@lwc/lwc-platform/', LT: '@salesforce/lightning/' };
 const qualified = code => prefixes[code.slice(0, 2)] + names[code];
 const rules = Object.fromEntries(Object.keys(names).map(code => [qualified(code), code === 'LW012' ? 2 : 1]));
-const configured = { ...rules };
+// LP005 is a project policy with no deprecated modules by default.
+const deprecated = ['c/legacy'];
+const configured = { ...rules, [qualified('LP005')]: [1, { deprecated }] };
 for (const id of ['LW017', 'LW018']) {
   const key = qualified(id);
   configured[key] = [rules[key], config[key][1]];
@@ -67,7 +74,7 @@ const counts = {};
 const byName = new Map(Object.keys(names).map(code => [qualified(code), code]));
 
 function run(...args) {
-  return JSON.parse(execFileSync(binary, [...args, '--isolated', '--format', 'json']));
+  return JSON.parse(execFileSync(binary, [...args, '--format', 'json']));
 }
 
 function checkFile(file, source, fixture) {
@@ -116,7 +123,7 @@ function difference(rows, other) {
 }
 
 try {
-  const catalog = run('rules').filter(r => r.category === 'lwc');
+  const catalog = run('rules', '--isolated').filter(r => r.category === 'lwc');
   assert.deepEqual(Object.fromEntries(catalog.map(r => [r.code, r.name])), names,
     'Update the LWC comparison when the rule catalog changes');
   const fixtures = 'tests/fixtures/rules';
@@ -134,7 +141,9 @@ try {
       checkFile('recipes/lwc/' + file.split(sep).join('/'), fs.readFileSync(join(base, file), 'utf8'));
     }
   }
-  for (const d of run('check', root, '--select', 'lwc', '--exit-zero')) {
+  const policy = join(root, 'aplint.toml');
+  fs.writeFileSync(policy, '[rules.no-deprecated-module-import]\ndeprecated = ' + JSON.stringify(deprecated));
+  for (const d of run('check', root, '--config', policy, '--select', 'lwc', '--exit-zero')) {
     assert.equal(d.rule, names[d.code]);
     const file = relative(root, d.path).split(sep).join('/');
     actual.push([file, d.code, d.line, d.column, { warning: 1, error: 2 }[d.severity]]);

@@ -5,6 +5,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::{ImportDeclarationSpecifier, ModuleExportName, Statement};
 use oxc_parser::{ParseOptions, Parser};
 mod expressions;
+mod policy;
 use oxc_span::SourceType;
 use std::path::Path;
 
@@ -12,7 +13,10 @@ use std::path::Path;
 enum Target {
     Source(fn(&str) -> bool),
     Module(&'static str),
-    AuraExport(&'static str),
+    Named(&'static str, &'static str),
+    Api,
+    Deprecated,
+    Restricted,
 }
 
 struct ImportRule {
@@ -29,6 +33,9 @@ impl Rule for ImportRule {
 
 macro_rules! import_rule {
     ($code:literal,$name:literal,$description:literal,$matches:expr) => {
+        import_rule!($code, $name, $description, $matches, "@lwc/lwc-platform/")
+    };
+    ($code:literal,$name:literal,$description:literal,$matches:expr,$prefix:literal) => {
         ImportRule {
             meta: &Meta {
                 code: $code,
@@ -38,13 +45,47 @@ macro_rules! import_rule {
                 description: $description,
                 kinds: &[],
             },
-            aliases: &[concat!("@lwc/lwc-platform/", $name)],
+            aliases: &[concat!($prefix, $name)],
             target: $matches,
         }
     };
 }
 
-static CATALOG: [ImportRule; 21] = [
+static CATALOG: [ImportRule; 26] = [
+    import_rule!(
+        "LW008",
+        "no-disallowed-lwc-imports",
+        "Use supported named exports of lwc.",
+        Target::Api,
+        "@lwc/lwc/"
+    ),
+    import_rule!(
+        "LP004",
+        "no-create-context-provider",
+        "Avoid importing createContextProvider from lwc.",
+        Target::Named("lwc", "createContextProvider")
+    ),
+    import_rule!(
+        "LP005",
+        "no-deprecated-module-import",
+        "Avoid importing or re-exporting a deprecated module.",
+        Target::Deprecated
+    ),
+    import_rule!(
+        "LP027",
+        "no-lds-aura-controller-method",
+        "Avoid importing UnstableAuraControllerMethod from the LDS Aura controller.",
+        Target::Named(
+            "force/ldsAuraControllerMethod",
+            "UnstableAuraControllerMethod"
+        )
+    ),
+    import_rule!(
+        "LP029",
+        "no-restricted-namespaces",
+        "Avoid importing or re-exporting a restricted namespace.",
+        Target::Restricted
+    ),
     import_rule!(
         "LP002",
         "no-aura-libs",
@@ -74,67 +115,67 @@ static CATALOG: [ImportRule; 21] = [
         "LP011",
         "no-interop-create",
         "Avoid importing createComponent from Aura.",
-        Target::AuraExport("createComponent")
+        Target::Named("aura", "createComponent")
     ),
     import_rule!(
         "LP012",
         "no-interop-dispatch",
         "Avoid importing dispatchGlobalEvent from Aura.",
-        Target::AuraExport("dispatchGlobalEvent")
+        Target::Named("aura", "dispatchGlobalEvent")
     ),
     import_rule!(
         "LP013",
         "no-interop-execute",
         "Avoid importing executeGlobalController from Aura.",
-        Target::AuraExport("executeGlobalController")
+        Target::Named("aura", "executeGlobalController")
     ),
     import_rule!(
         "LP014",
         "no-interop-execute-controller-with-client-def",
         "Avoid importing executeControllerWithClientSideActionDef from Aura.",
-        Target::AuraExport("executeControllerWithClientSideActionDef")
+        Target::Named("aura", "executeControllerWithClientSideActionDef")
     ),
     import_rule!(
         "LP015",
         "no-interop-execute-privileged",
         "Avoid importing unstable_executeGlobalControllerPrivileged from Aura.",
-        Target::AuraExport("unstable_executeGlobalControllerPrivileged")
+        Target::Named("aura", "unstable_executeGlobalControllerPrivileged")
     ),
     import_rule!(
         "LP016",
         "no-interop-execute-raw-response",
         "Avoid importing executeGlobalControllerRawResponse from Aura.",
-        Target::AuraExport("executeGlobalControllerRawResponse")
+        Target::Named("aura", "executeGlobalControllerRawResponse")
     ),
     import_rule!(
         "LP017",
         "no-interop-execute-with-callback",
         "Avoid importing executeGlobalControllerWithCallback from Aura.",
-        Target::AuraExport("executeGlobalControllerWithCallback")
+        Target::Named("aura", "executeGlobalControllerWithCallback")
     ),
     import_rule!(
         "LP018",
         "no-interop-get-event",
         "Avoid importing getEventDef from Aura.",
-        Target::AuraExport("getEventDef")
+        Target::Named("aura", "getEventDef")
     ),
     import_rule!(
         "LP019",
         "no-interop-get-module",
         "Avoid importing getModule from Aura.",
-        Target::AuraExport("getModule")
+        Target::Named("aura", "getModule")
     ),
     import_rule!(
         "LP020",
         "no-interop-is-external-definition",
         "Avoid importing isExternalDefinition from Aura.",
-        Target::AuraExport("isExternalDefinition")
+        Target::Named("aura", "isExternalDefinition")
     ),
     import_rule!(
         "LP021",
         "no-interop-load-definitions",
         "Avoid importing unstable_loadComponentDefs from Aura.",
-        Target::AuraExport("unstable_loadComponentDefs")
+        Target::Named("aura", "unstable_loadComponentDefs")
     ),
     import_rule!(
         "LP022",
@@ -152,19 +193,19 @@ static CATALOG: [ImportRule; 21] = [
         "LP024",
         "no-interop-register",
         "Avoid importing registerModule from Aura.",
-        Target::AuraExport("registerModule")
+        Target::Named("aura", "registerModule")
     ),
     import_rule!(
         "LP025",
         "no-interop-render",
         "Avoid importing renderComponent from Aura.",
-        Target::AuraExport("renderComponent")
+        Target::Named("aura", "renderComponent")
     ),
     import_rule!(
         "LP026",
         "no-interop-sanitize",
         "Avoid importing sanitizeDOM from Aura.",
-        Target::AuraExport("sanitizeDOM")
+        Target::Named("aura", "sanitizeDOM")
     ),
     import_rule!(
         "LP030",
@@ -226,7 +267,12 @@ impl Scanner {
         (!self.imports.is_empty() || self.expressions.enabled()) && bundle(path).is_some()
     }
 
-    pub(crate) fn scan(&self, path: &str, src: &str) -> Vec<Diagnostic> {
+    pub(crate) fn scan(
+        &self,
+        path: &str,
+        src: &str,
+        options: &super::options::Options,
+    ) -> Vec<Diagnostic> {
         let arena = Allocator::default();
         let parsed = Parser::new(&arena, src, SourceType::mjs())
             .with_options(ParseOptions {
@@ -242,6 +288,7 @@ impl Scanner {
                 format!("{} ({source})", rule.meta.description),
             ));
         };
+        policy::scan(&self.imports, &parsed, options, &mut report);
         for statement in &parsed.program.body {
             let Statement::ImportDeclaration(import) = statement else {
                 continue;
@@ -270,14 +317,14 @@ impl Scanner {
             for spec in specs {
                 use ImportDeclarationSpecifier::*;
                 match spec {
-                    ImportSpecifier(named) if source == "aura" => {
+                    ImportSpecifier(named) => {
                         // ESLint checks Identifier.name, excluding quoted export names.
                         let ModuleExportName::IdentifierName(id) = &named.imported else {
                             continue;
                         };
                         if let Some(rule) = self.imports.iter().find(|r| {
                             matches!(r.target,
-                            Target::AuraExport(export) if id.name == export)
+                            Target::Named(module, export) if source == module && id.name == export)
                         }) {
                             report(rule, source, id.span.start);
                         }
@@ -292,15 +339,14 @@ impl Scanner {
                             report(rule, source, ns.span.start);
                         }
                     }
-                    _ => {}
                 }
             }
         }
         if self.expressions.enabled() {
             self.expressions.scan(&parsed.program, &mut hits);
-            // Imports may appear after statements. Compute columns in one forward pass.
-            hits.sort_by_key(|hit| hit.0);
         }
+        // Module policies and expression checks can report out of source order.
+        hits.sort_by_key(|hit| hit.0);
         let comments = Comments::new(src);
         let mut out = Vec::new();
         let (mut cursor, mut line, mut column) = (0, 1, 1);

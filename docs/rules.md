@@ -33,9 +33,9 @@ Use `aplint rules --select flow --format json` to inspect aliases. See [Flow com
 
 Run `aplint check force-app --select lwc` to check imports, expressions and decorators in
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
-in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts,
-TypeScript and dynamic import checks are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 32 rules default to warning.
+in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts and
+TypeScript are outside this scope. Parsing malformed
+modules is best effort. LW012 defaults to error. The other 37 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
@@ -60,6 +60,13 @@ also checks a `const` initialized directly with one of those values. It skips
 mutable bindings and unresolved values. It does not read Apex signatures or
 validate parameter names. Select it with `LT004` or
 `@salesforce/lightning/valid-apex-method-invocation`.
+
+### LW008
+
+`no-disallowed-lwc-imports` checks the public API list from the pinned LWC plugin.
+Use named imports such as `import { api as publicApi } from 'lwc'`. Bare, default
+and namespace imports, unsupported names, empty re-exports and wildcard re-exports
+from `lwc` are flagged. The ESLint allowlist and bare import overrides are not supported.
 
 ### LW009
 
@@ -145,6 +152,21 @@ namespace imports. Named imports are checked by the original identifier, so
 `import { createComponent as make } from 'aura';` reports LP011 only.
 A mixed import can report separate findings for each restricted binding.
 
+### LP004
+
+`no-create-context-provider` flags named imports of `createContextProvider` from
+`lwc`, including aliases. This platform restriction also applies to the public API.
+
+### LP005
+
+`no-deprecated-module-import` checks static imports and re-exports against exact
+module names. The default list is empty. Set your project policy in `aplint.toml`.
+
+```toml
+[rules.no-deprecated-module-import]
+deprecated = ["c/legacy", "c/oldUtils"]
+```
+
 ### LP010
 
 `no-interop` flags whole-module and default imports from `aura`.
@@ -213,12 +235,29 @@ A mixed import can report separate findings for each restricted binding.
 
 `no-interop-sanitize` flags the named `sanitizeDOM` export from `aura`.
 
+### LP027
+
+`no-lds-aura-controller-method` flags named imports of
+`UnstableAuraControllerMethod` from `force/ldsAuraControllerMethod`, including aliases.
+
 ### LP028
 
 `no-process-env` flags standalone `process;` statements and member access such as
 `process.env.MODE` and `global.process`. The platform plugin exempts a binding named
 `process` in the current scope. A function parameter suppresses the check in that
 function body, but a nested block checks its own bindings.
+
+### LP029
+
+`no-restricted-namespaces` checks the namespace before the first slash in static
+imports, re-exports and dynamic imports with a string or a template without
+substitutions. It skips relative paths. The default is `["forcegen"]`.
+A nonempty project list replaces the default.
+
+```toml
+[rules.no-restricted-namespaces]
+namespaces = ["forcegen", "internal"]
+```
 
 ### LP030
 

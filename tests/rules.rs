@@ -72,7 +72,14 @@ fn rule_fixtures() {
         if !want.is_empty() {
             tested.insert(code.to_string());
         }
-        let mut linter = Linter::new(vec![*rule]);
+        let mut options = rules::options::Options::default();
+        if code == "LP005" {
+            options
+                .deprecated_modules
+                .deprecated
+                .push("c/legacy".into());
+        }
+        let mut linter = Linter::with_options(vec![*rule], options);
         if linter.needs_all_flows() {
             linter.set_flows(&flows);
         }
