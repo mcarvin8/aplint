@@ -6,6 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0](https://github.com/mcarvin8/aplint/compare/v0.11.0...v0.12.0) - 2026-12-29
+
+### ⛰️ Features
+
+
+- *(lwc)* Flag deprecated component APIs and available module upgrades ([#111](https://github.com/mcarvin8/aplint/pull/111)) - ([9573ec4](https://github.com/mcarvin8/aplint/commit/9573ec474b2d3b7a92538563aa3421002309ef0f))
+- *(lwc)* Check public property writes and constructor attribute assignments ([#110](https://github.com/mcarvin8/aplint/pull/110)) - ([8c29632](https://github.com/mcarvin8/aplint/commit/8c29632e1d0e70d66b2bdb5e5ccaf5afabcc10c9))
+- *(lwc)* Check browser timers, template children and event constructors ([#109](https://github.com/mcarvin8/aplint/pull/109)) - ([cd7088f](https://github.com/mcarvin8/aplint/commit/cd7088f8274746c98244d3fc788ac710db7f6df0))
+- *(lwc)* Validate dynamic imports and inline ESLint directives ([#108](https://github.com/mcarvin8/aplint/pull/108)) - ([a290bb1](https://github.com/mcarvin8/aplint/commit/a290bb1895ccb530bf8020aee29131227eb40cd1))
+- *(lwc)* Check restricted imports, re-exports and deprecated modules ([#107](https://github.com/mcarvin8/aplint/pull/107)) - ([61075dc](https://github.com/mcarvin8/aplint/commit/61075dc785e33c876090da8939983d2cb0b62639))
+
+### 🧪 Testing
+
+
+- *(lwc)* Verify all 48 rules and benchmark component and import checks ([#112](https://github.com/mcarvin8/aplint/pull/112)) - ([a13fc3e](https://github.com/mcarvin8/aplint/commit/a13fc3ebbfd1c8f1de04a8c0eee9fa6665c71e56))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Benchmark LWC JavaScript against the Salesforce Code Analyzer ESLint engine ([#105](https://github.com/mcarvin8/aplint/pull/105)) - ([fea94f1](https://github.com/mcarvin8/aplint/commit/fea94f1c8e901cf2d651ed3420277392798621c1))
+
+
 ## [0.11.0](https://github.com/mcarvin8/aplint/compare/v0.10.5...v0.11.0) - 2026-12-29
 
 ### ⛰️ Features
