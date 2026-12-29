@@ -331,3 +331,19 @@ impl Scanner {
         out
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_only_selection_skips_semantic_analysis() {
+        let imports = CATALOG
+            .iter()
+            .map(|rule| rule as &dyn Rule)
+            .collect::<Vec<_>>();
+        let scanner = Scanner::new(&imports);
+        assert!(scanner.applies(Path::new("lwc/card/card.js")));
+        assert!(!scanner.expressions.enabled());
+    }
+}

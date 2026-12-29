@@ -20,3 +20,4 @@ function hoisted() {
     process.env;
     var process;
 }
+(process); // expect: LP028

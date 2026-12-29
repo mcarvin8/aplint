@@ -5,3 +5,6 @@ function local($A) { // expect: LP001
 }
 window['$A'];
 const other = '$A';
+$A: { // expect: LP001
+    break $A; // expect: LP001
+}

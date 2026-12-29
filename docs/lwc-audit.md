@@ -15,7 +15,7 @@ node scripts/compare_lwc.cjs target/debug/aplint
 ```
 
 Use `target/debug/aplint.exe` on Windows. The comparison checks rule identity, file,
-position and severity. All 83 findings matched across 25 rules. The comparison maps Code Analyzer
+position and severity. All 86 findings matched across 25 rules. The comparison maps Code Analyzer
 severity 2 to ESLint error and severity 3 to warning.
 
 The original four rules were also tested on real components. At commit `d858502` of
