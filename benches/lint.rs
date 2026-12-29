@@ -186,6 +186,19 @@ fn bench_parse(c: &mut Criterion) {
     g.finish();
 }
 
+fn bench_lwc(c: &mut Criterion) {
+    let linter = Linter::new(rules::all());
+    let path = "lwc/panel/panel.js";
+    let src = "import { api, LightningElement } from 'lwc';
+import id from '@salesforce/site/Id';
+import 'wire-service';
+export default class Panel extends LightningElement { @api value; }";
+    assert_eq!(linter.lint(path, src).len(), 2);
+    c.bench_function("lwc/imports", |b| {
+        b.iter(|| linter.lint(path, black_box(src)))
+    });
+}
+
 fn bench_lint(c: &mut Criterion) {
     let linter = Linter::new(rules::all());
     let mut g = c.benchmark_group("lint_all_rules");
@@ -293,6 +306,7 @@ criterion_group!(
     bench_xpath,
     bench_lint,
     bench_categories,
+    bench_lwc,
     bench_flow
 );
 criterion_main!(benches);

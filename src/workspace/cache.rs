@@ -309,7 +309,7 @@ impl Workspace {
         let baseline = baseline.map(|p| Baseline::open(p, false)).transpose()?;
         let mut linter = self.linter();
         let mut files = collect_matching(paths, &self.config, baseline.is_some(), |p| {
-            is_lintable(p) || linter.has_text_rules_for(p)
+            is_lintable(p) || linter.lwc.applies(p) || linter.has_text_rules_for(p)
         })?;
         if let Some(snapshot) = &baseline {
             files.retain(|p| !snapshot.is_snapshot(p));

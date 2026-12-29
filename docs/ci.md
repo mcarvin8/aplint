@@ -58,7 +58,7 @@ Rust callers can use `Workspace::generate_baseline` and `Workspace::lint_with_ba
 
 ## Linting only what a pull request changes
 
-`--manifest` limits a run to the `ApexClass`, `ApexTrigger` and `Flow` members of a `package.xml` (`*` means all of that type; other metadata types are ignored). Repeat it to combine manifests. With [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta), a pull request's checks can lint just the classes, triggers and flows it changes:
+`--manifest` limits a run to the `ApexClass`, `ApexTrigger`, `Flow` and `LightningComponentBundle` members of a `package.xml` (`*` means all of that type; other metadata types are ignored). Repeat it to combine manifests. With [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta), a pull request's checks can lint just the classes, triggers, flows and LWC bundles it changes:
 
 ```sh
 sf sgd source delta --from origin/main --to HEAD --output-dir changes
