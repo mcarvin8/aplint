@@ -10,8 +10,16 @@ using `codspeed-criterion-compat`, which behaves exactly like criterion under
 | `parse` | tree-sitter parse only |
 | `lint_all_rules` | parse + every rule |
 | `lint_category/<category>` | parse + one PMD category's rules, to locate a regression |
+| `lwc/imports` | Static imports without semantic analysis |
+| `lwc/expressions` | Component decorators, DOM queries and HTML access |
+| `lwc/wire` | Wire decorators and adapter bindings |
+| `lwc/lifecycle` | Public writes, reflected attributes, deprecated APIs, template children, timers and events |
+| `lwc/dynamic` | Dynamic import checks, ESLint directives and GraphQL upgrades |
 
-The fixture is a generated class (`generate_class`), so nothing is checked in.
+Run `cargo test --bench lint -- lwc` to verify the LWC cases without timing them.
+For the end-to-end Code Analyzer comparison, see [LWC performance](../docs/benchmarks.md#lwc-performance).
+
+The Apex fixture is a generated class (`generate_class`), so nothing is checked in.
 `parse` and `lint_all_rules` run at 50 and 100 methods: the larger should cost
 about 2× the smaller. A bigger ratio means some rule does work that grows
 faster than the input.

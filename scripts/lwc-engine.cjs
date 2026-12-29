@@ -6,8 +6,9 @@ const load = createRequire(resolve(process.env.LWC_ENGINE || 'target/lwc-engine'
 const { ConfigValueExtractor, Workspace } = load('@salesforce/code-analyzer-engine-api');
 const plugin = load('@salesforce/code-analyzer-eslint-engine').createEnginePlugin();
 
-async function scan(root, workingFolder, inventory, verify) {
-  const config = await plugin.createEngineConfig('eslint', new ConfigValueExtractor({}, '', root));
+async function scan(root, workingFolder, inventory, verify, fixtureConfig) {
+  const settings = fixtureConfig ? { eslint_config_file: fixtureConfig } : {};
+  const config = await plugin.createEngineConfig('eslint', new ConfigValueExtractor(settings, '', root));
   const engine = await plugin.createEngine('eslint', config);
   const workspace = new Workspace('lwc', [root]);
   const names = JSON.parse(readFileSync(inventory, 'utf8'));

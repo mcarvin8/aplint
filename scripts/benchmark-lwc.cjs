@@ -44,8 +44,23 @@ function compare(work, name, files, revision) {
     fs.mkdirSync(join(dest, '..'), { recursive: true });
     fs.copyFileSync(source, dest);
   }
-  const native = [bin, 'check', root, '--isolated', '--select', 'lwc', '--format', 'json', '--exit-zero'];
+  const native = [bin, 'check', root, '--select', 'lwc', '--format', 'json', '--exit-zero'];
   const eslint = [process.execPath, require.resolve('./lwc-engine.cjs'), root, work, inventory];
+  // LP005 has no deprecated modules by default. Keep project timings unconfigured.
+  const verify = [...eslint.slice(1), 'verify'];
+  const rule = '@lwc/lwc-platform/no-deprecated-module-import';
+  if (!revision && selectors.has(rule)) {
+    const deprecated = ['c/legacy'];
+    const config = join(work, 'fixture.toml');
+    fs.writeFileSync(config, '[rules.no-deprecated-module-import]\ndeprecated = ' + JSON.stringify(deprecated));
+    native.push('--config', config);
+    const eslintConfig = join(work, 'fixture.config.cjs');
+    const rules = { [rule]: ['warn', { deprecated }] };
+    fs.writeFileSync(eslintConfig, 'module.exports = ' + JSON.stringify([{ rules }]));
+    verify.push(eslintConfig);
+  } else {
+    native.push('--isolated');
+  }
   const options = { maxBuffer: 64 * 1024 * 1024 };
   const check = spawnSync(native[0], [...native.slice(1), '--stats'], { ...options, encoding: 'utf8' });
   assert.equal(check.status, 0, check.stderr || String(check.error));
@@ -54,7 +69,7 @@ function compare(work, name, files, revision) {
   assert.equal(Number(stats[1]), files.length, 'Unexpected aplint file count');
   assert.equal(Number(stats[2]), catalog.length, 'Unexpected aplint rule count');
   const found = JSON.parse(check.stdout);
-  const ref = JSON.parse(execFileSync(eslint[0], [...eslint.slice(1), 'verify'], options));
+  const ref = JSON.parse(execFileSync(eslint[0], verify, options));
   const path = file => portable(relative(root, file));
   assert.deepEqual(ref.filesToScan.map(path).sort(), files.map(([file]) => file).sort());
   const actual = found.map(d => [d.code, path(d.path), d.line, d.column]).sort();
@@ -66,7 +81,9 @@ function compare(work, name, files, revision) {
   }).sort();
   fs.writeFileSync(join(out, name + '.json'), JSON.stringify({ actual, expected }, null, 2));
   if (!revision) {
-    assert.equal(new Set(found.map(d => d.code)).size, catalog.length, 'Missing positive fixture');
+    const covered = new Set(found.map(d => d.code));
+    const missing = catalog.map(r => r.code).filter(code => !covered.has(code));
+    assert.deepEqual(missing, [], 'Missing positive fixtures: ' + missing.join(', '));
     // Salesforce's recommended preset opts into disallowUnderscoreUppercaseMix.
     const extra = expected.filter(([code, file, line]) => code === 'LW028' &&
       fs.readFileSync(join(root, file), 'utf8').split('\n')[line - 1].trim() === '@api name_withUpper;' &&
@@ -110,6 +127,8 @@ try {
     '',
     'aplint ' + version + ' vs code-analyzer-eslint-engine ' + engine + ' on Node ' + process.version +
       '. ' + catalog.length + ' shared rules. ' + fixture.matched + ' matching fixture findings outside timing.' +
+      (selectors.has('@lwc/lwc-platform/no-deprecated-module-import') ?
+        ' Only fixtures configure c/legacy as deprecated for LP005.' : '') +
       (fixture.eslint_only ? ' Code Analyzer alone flagged one LW028 name mixing uppercase and underscores.' : ''),
     '',
     'Mean of ' + runs + ' fresh processes after one warmup. Peak RSS measured separately on Linux.',

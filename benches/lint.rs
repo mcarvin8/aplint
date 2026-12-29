@@ -223,6 +223,39 @@ export default class Panel extends LightningElement {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].code, "LW017");
     c.bench_function("lwc/wire", |b| b.iter(|| all.lint(path, black_box(wire))));
+
+    let lifecycle = "import { api, LightningElement } from 'lwc';
+export default class Panel extends LightningElement {
+    @api label;
+    static observedAttributes = ['title'];
+    constructor() { super(); this.title = 'panel'; }
+    update() {
+        this.label = this.template.firstChild;
+        setTimeout(() => this.dispatchEvent(new Event('change')), 0);
+    }
+}";
+    let dynamic = "import { refreshGraphQL } from 'lightning/uiGraphQLApi';
+// eslint-disable-next-line no-console
+console.log(import(name /* invalid */));
+import('forcegen/widget');";
+    for (group, source, expected) in [
+        (
+            "lwc/lifecycle",
+            lifecycle,
+            &["LW003", "LW005", "LW006", "LW007", "LW016", "LW019"][..],
+        ),
+        (
+            "lwc/dynamic",
+            dynamic,
+            &["LP007", "LP009", "LP029", "LP032", "LW002", "LW002"][..],
+        ),
+    ] {
+        let findings = all.lint(path, source);
+        let mut codes: Vec<&str> = findings.iter().map(|d| d.code.as_ref()).collect();
+        codes.sort_unstable();
+        assert_eq!(codes, expected);
+        c.bench_function(group, |b| b.iter(|| all.lint(path, black_box(source))));
+    }
 }
 
 fn bench_lint(c: &mut Criterion) {

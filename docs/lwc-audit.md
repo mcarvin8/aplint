@@ -13,7 +13,7 @@ are proposals outside that inventory. ESLint is only needed for comparison.
 
 The [comparison workflow](../.github/workflows/compare.yml) checks LWC changes in pull
 requests. Select `lwc` for a manual run. The job compares the native rule catalog with
-the list in `scripts/compare_lwc.cjs`, then checks each rule's fixture and the pinned
+the names and qualified selectors in `scripts/compare_lwc.cjs`, then checks each rule's fixture and the pinned
 LWC Recipes modules. It fails on missing or extra diagnostics, including duplicates.
 The `compare-lwc` artifact contains `summary.md` and `parity.json` with both tools'
 findings and the differences.
@@ -38,8 +38,11 @@ have named ESLint line directives that suppress LW005 while still triggering LP0
 LP009, which the comparison maps to the first column of the line.
 
 The [performance comparison](benchmarks.md#lwc-performance) runs the Code Analyzer
-engine with its own preset. Unlike the standalone plugin, that preset enables
-`disallowUnderscoreUppercaseMix` for LW028 and reports one additional fixture finding.
+engine with its own preset and the same fixture-only LP005 configuration. That
+preset enables `disallowUnderscoreUppercaseMix` for LW028. The 48-rule comparison
+matched 293 fixture findings and recorded one additional LW028 finding from Code
+Analyzer. With default project settings, both tools reported seven LP009 findings
+in the 133 LWC Recipes modules and one in the 17 Dreamhouse modules.
 
 ## Previous corpus probes
 
