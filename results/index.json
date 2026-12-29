@@ -250,12 +250,12 @@
  },
  {
   "file": "2026-12-29-v0.11.0.json",
-  "date": "2026-12-29T15:14:55Z",
+  "date": "2026-12-29T21:14:01Z",
   "aplint": "0.11.0",
   "pmd_version": "7.31.0",
   "engine_version": "0.42.0",
-  "pmd_speedup": 52.58,
-  "flows_speedup": 25.4,
+  "pmd_speedup": 54.54,
+  "flows_speedup": 29.83,
   "pmd_agreement": 83.72,
   "flows_agreement": 100.0,
   "apex_rules": 68,
@@ -263,11 +263,13 @@
   "regex_rules": 6,
   "appexchange_rules": 13,
   "lwc_rules": 33,
+  "lwc_version": "0.48.0",
+  "lwc_speedup": 594.9635943977369,
   "regex_version": "0.41.0",
-  "regex_speedup": 10.74,
+  "regex_speedup": 11.32,
   "regex_agreement": 100.0,
   "appexchange_version": "0.48.0",
-  "appexchange_speedup": 36.42,
+  "appexchange_speedup": 35.38,
   "appexchange_agreement": 96.36
  }
 ]
