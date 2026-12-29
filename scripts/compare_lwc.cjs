@@ -137,6 +137,9 @@ try {
   const catalog = run('rules', '--isolated').filter(r => r.category === 'lwc');
   assert.deepEqual(Object.fromEntries(catalog.map(r => [r.code, r.name])), names,
     'Update the LWC comparison when the rule catalog changes');
+  for (const { code, aliases } of catalog) {
+    assert(aliases.includes(qualified(code)), code + ' is missing its ESLint selector ' + qualified(code));
+  }
   const fixtures = 'tests/fixtures/rules';
   for (const code of Object.keys(names)) {
     const file = code + '.js';
@@ -162,6 +165,7 @@ try {
   const missing = difference(expected, actual);
   const extra = difference(actual, expected);
   const summary = ['## LWC parity against ESLint', '',
+    catalog.length + ' shared rules verified by name and qualified ESLint selector.', '',
     '| Source | Files | ESLint | aplint | Missing | Extra |',
     '| --- | ---: | ---: | ---: | ---: | ---: |'];
   for (const [source, files] of Object.entries(counts)) {

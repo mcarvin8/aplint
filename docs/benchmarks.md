@@ -60,9 +60,13 @@ Both tools scan copies of the same direct `lwc/<bundle>/*.js` files from LWC Rec
 and Dreamhouse, with no project configuration. The reference runs only the ESLint
 aliases exported by the measured aplint binary. The harness checks file counts and
 matches rule, file, line, Unicode column and duplicates before timing. The positive
-fixtures are separate from the timed projects. Salesforce's recommended configuration
-flags `@api name_withUpper` under LW028, while aplint 0.11.0 uses the plugin default.
-The report counts this known difference. Other differences fail the comparison.
+fixtures are separate from the timed projects. When the binary includes LP005,
+both tools receive a fixture-only policy marking `c/legacy` as deprecated. The
+default deprecation list is empty. Each selected rule must produce a fixture finding.
+
+Salesforce's recommended configuration flags `@api name_withUpper` under LW028,
+while aplint uses the plugin default. The report counts this known difference.
+Other differences fail the comparison.
 
 Each tool gets one warmup followed by five timed runs in alternating order. The
 project ratio divides the engine's mean time by aplint's mean time. The overall
