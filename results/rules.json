@@ -1,5 +1,5 @@
 {
- "aplint": "0.10.5",
+ "aplint": "0.11.0",
  "rules": [
   {
    "aliases": [],
@@ -948,6 +948,369 @@
    "name": "MinVersionForAbstractVirtualClassesWithPrivateMethod",
    "pmd": null,
    "severity": "error"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-aura"
+   ],
+   "category": "lwc",
+   "code": "LP001",
+   "description": "Avoid the $A identifier in Lightning Web Components.",
+   "name": "no-aura",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-aura-libs"
+   ],
+   "category": "lwc",
+   "code": "LP002",
+   "description": "Avoid importing Aura libraries in Lightning Web Components.",
+   "name": "no-aura-libs",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-community-import"
+   ],
+   "category": "lwc",
+   "code": "LP003",
+   "description": "Community imports restrict this component to Experience Builder sites.",
+   "name": "no-community-import",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop"
+   ],
+   "category": "lwc",
+   "code": "LP010",
+   "description": "Avoid whole-module and default imports from aura.",
+   "name": "no-interop",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-create"
+   ],
+   "category": "lwc",
+   "code": "LP011",
+   "description": "Avoid importing createComponent from Aura.",
+   "name": "no-interop-create",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-dispatch"
+   ],
+   "category": "lwc",
+   "code": "LP012",
+   "description": "Avoid importing dispatchGlobalEvent from Aura.",
+   "name": "no-interop-dispatch",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-execute"
+   ],
+   "category": "lwc",
+   "code": "LP013",
+   "description": "Avoid importing executeGlobalController from Aura.",
+   "name": "no-interop-execute",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-execute-controller-with-client-def"
+   ],
+   "category": "lwc",
+   "code": "LP014",
+   "description": "Avoid importing executeControllerWithClientSideActionDef from Aura.",
+   "name": "no-interop-execute-controller-with-client-def",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-execute-privileged"
+   ],
+   "category": "lwc",
+   "code": "LP015",
+   "description": "Avoid importing unstable_executeGlobalControllerPrivileged from Aura.",
+   "name": "no-interop-execute-privileged",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-execute-raw-response"
+   ],
+   "category": "lwc",
+   "code": "LP016",
+   "description": "Avoid importing executeGlobalControllerRawResponse from Aura.",
+   "name": "no-interop-execute-raw-response",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-execute-with-callback"
+   ],
+   "category": "lwc",
+   "code": "LP017",
+   "description": "Avoid importing executeGlobalControllerWithCallback from Aura.",
+   "name": "no-interop-execute-with-callback",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-get-event"
+   ],
+   "category": "lwc",
+   "code": "LP018",
+   "description": "Avoid importing getEventDef from Aura.",
+   "name": "no-interop-get-event",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-get-module"
+   ],
+   "category": "lwc",
+   "code": "LP019",
+   "description": "Avoid importing getModule from Aura.",
+   "name": "no-interop-get-module",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-is-external-definition"
+   ],
+   "category": "lwc",
+   "code": "LP020",
+   "description": "Avoid importing isExternalDefinition from Aura.",
+   "name": "no-interop-is-external-definition",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-load-definitions"
+   ],
+   "category": "lwc",
+   "code": "LP021",
+   "description": "Avoid importing unstable_loadComponentDefs from Aura.",
+   "name": "no-interop-load-definitions",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-module-instrumentation"
+   ],
+   "category": "lwc",
+   "code": "LP022",
+   "description": "Avoid whole-module and default imports from aura-instrumentation.",
+   "name": "no-interop-module-instrumentation",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-module-storage"
+   ],
+   "category": "lwc",
+   "code": "LP023",
+   "description": "Avoid whole-module and default imports from aura-storage.",
+   "name": "no-interop-module-storage",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-register"
+   ],
+   "category": "lwc",
+   "code": "LP024",
+   "description": "Avoid importing registerModule from Aura.",
+   "name": "no-interop-register",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-render"
+   ],
+   "category": "lwc",
+   "code": "LP025",
+   "description": "Avoid importing renderComponent from Aura.",
+   "name": "no-interop-render",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-interop-sanitize"
+   ],
+   "category": "lwc",
+   "code": "LP026",
+   "description": "Avoid importing sanitizeDOM from Aura.",
+   "name": "no-interop-sanitize",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-process-env"
+   ],
+   "category": "lwc",
+   "code": "LP028",
+   "description": "Avoid using process in Lightning Web Components.",
+   "name": "no-process-env",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-site-import"
+   ],
+   "category": "lwc",
+   "code": "LP030",
+   "description": "Site imports restrict this component to Experience Builder sites.",
+   "name": "no-site-import",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-wire-service"
+   ],
+   "category": "lwc",
+   "code": "LP031",
+   "description": "Avoid importing the legacy wire-service module.",
+   "name": "no-wire-service",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/lightning/valid-apex-method-invocation"
+   ],
+   "category": "lwc",
+   "code": "LT004",
+   "description": "Pass an Apex method no arguments or a single object containing named parameters.",
+   "name": "valid-apex-method-invocation",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-document-query"
+   ],
+   "category": "lwc",
+   "code": "LW009",
+   "description": "Avoid document-level DOM queries in Lightning Web Components.",
+   "name": "no-document-query",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-inner-html"
+   ],
+   "category": "lwc",
+   "code": "LW012",
+   "description": "Avoid innerHTML, outerHTML and insertAdjacentHTML in Lightning Web Components.",
+   "name": "no-inner-html",
+   "pmd": null,
+   "severity": "error"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-leading-uppercase-api-name"
+   ],
+   "category": "lwc",
+   "code": "LW013",
+   "description": "Start public property names with a lowercase letter.",
+   "name": "no-leading-uppercase-api-name",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-unexpected-wire-adapter-usages"
+   ],
+   "category": "lwc",
+   "code": "LW017",
+   "description": "Use restricted wire adapters only as the first argument to @wire.",
+   "name": "no-unexpected-wire-adapter-usages",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-unknown-wire-adapters"
+   ],
+   "category": "lwc",
+   "code": "LW018",
+   "description": "Use an imported adapter recognized by the Salesforce wire adapter configuration.",
+   "name": "no-unknown-wire-adapters",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/valid-api"
+   ],
+   "category": "lwc",
+   "code": "LW028",
+   "description": "Validate public properties and @api decorators.",
+   "name": "valid-api",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/valid-graphql-wire-adapter-callback-parameters"
+   ],
+   "category": "lwc",
+   "code": "LW029",
+   "description": "Use errors instead of error in a GraphQL wire callback.",
+   "name": "valid-graphql-wire-adapter-callback-parameters",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/valid-track"
+   ],
+   "category": "lwc",
+   "code": "LW030",
+   "description": "Only apply @track to instance fields without decorator arguments.",
+   "name": "valid-track",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/valid-wire"
+   ],
+   "category": "lwc",
+   "code": "LW031",
+   "description": "Validate @wire arguments and decorator targets.",
+   "name": "valid-wire",
+   "pmd": null,
+   "severity": "warning"
   }
  ],
  "fixable": [
