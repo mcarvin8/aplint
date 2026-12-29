@@ -1,8 +1,7 @@
 name: Compare with External Tools
 
-# PRs compare only engines affected by changes to scripts or corpus lists.
-# Manual runs can target any one engine or all four. Each comparison
-# publishes timings, peak memory and per-rule agreement as a summary and artifact.
+# PRs compare affected engines only. Manual runs can select any engine or all.
+# LWC checks diagnostic parity. The other jobs also measure performance.
 
 on:
   workflow_dispatch:
@@ -17,6 +16,7 @@ on:
           - appexchange
           - flow
           - regex
+          - lwc
       appexchange_version:
         description: Salesforce code-analyzer-pmd-engine version
         type: string
@@ -40,6 +40,10 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
+      - 'src/rules/lwc.rs'
+      - 'src/rules/lwc/**'
+      - 'tests/fixtures/rules/L*.js'
+      - 'tests/lwc.rs'
       - 'tests/fixtures/rules/AL0*'
 
 permissions:
@@ -55,6 +59,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
+      lwc: ${{ steps.filter.outputs.lwc == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc' }}
       appexchange: ${{ steps.filter.outputs.appexchange == 'true' || inputs.engine == 'all' || inputs.engine == 'appexchange' }}
       pmd: ${{ steps.filter.outputs.pmd == 'true' || inputs.engine == 'all' || inputs.engine == 'pmd' }}
       flow: ${{ steps.filter.outputs.flow == 'true' || inputs.engine == 'all' || inputs.engine == 'flow' }}
@@ -66,6 +71,13 @@ jobs:
         id: filter
         with:
           filters: |
+            lwc:
+              - 'scripts/compare_lwc.cjs'
+              - 'scripts/lwc/**'
+              - 'src/rules/lwc.rs'
+              - 'src/rules/lwc/**'
+              - 'tests/fixtures/rules/L*.js'
+              - 'tests/lwc.rs'
             appexchange:
               - 'scripts/AppExchange.java'
               - 'scripts/compare_appexchange.py'
@@ -312,5 +324,67 @@ jobs:
         with:
           name: compare-appexchange
           path: ${{ runner.temp }}/appexchange-out/
+          retention-days: 30
+          if-no-files-found: warn
+
+  lwc:
+    needs: changes
+    if: needs.changes.outputs.lwc == 'true'
+    name: LWC parity against ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout LWC Recipes fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: trailheadapps/lwc-recipes
+          ref: d8585027681f2889f154eb4e06b8071262ff682b
+          path: target/lwc-recipes
+          persist-credentials: false
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: scripts/lwc/package-lock.json
+
+      - name: Install pinned ESLint plugins
+        run: npm ci --prefix scripts/lwc --ignore-scripts --no-audit --no-fund
+
+      - name: Build aplint
+        run: cargo build --locked
+
+      - name: Compare LWC findings
+        env:
+          OUT: ${{ runner.temp }}/lwc-out
+        run: node scripts/compare_lwc.cjs target/debug/aplint target/lwc-recipes
+
+      - name: Publish parity summary
+        env:
+          OUT: ${{ runner.temp }}/lwc-out
+        if: always()
+        run: |
+          if [ -f "$OUT/summary.md" ]; then
+            cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compare-lwc
+          path: ${{ runner.temp }}/lwc-out/
           retention-days: 30
           if-no-files-found: warn
