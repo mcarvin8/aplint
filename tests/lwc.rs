@@ -397,3 +397,41 @@ fn named_eslint_directives_apply_only_to_the_target_rule_and_line() {
     let found: Vec<_> = hits.iter().map(|d| (d.code.as_ref(), d.line)).collect();
     assert_eq!(found, [("LW019", 3), ("LW005", 4), ("LW005", 8)]);
 }
+
+#[test]
+fn component_lifecycle_rules_respect_selection_and_class_boundaries() {
+    let src = "import { api, LightningElement } from 'lwc';\n\
+        class Card extends LightningElement {\n\
+          constructor() { super(); this.title = 'card'; }\n\
+          update() { this.label = 'new'; }\n\
+          @api label;\n\
+        }\n\
+        class Local { update() { this.label = 'local'; } }";
+    for (selector, code, line) in [
+        ("@lwc/lwc/no-api-reassignments", "LW003", 4),
+        ("no-attributes-during-construction", "LW006", 3),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint("lwc/card/card.js", src);
+        assert_eq!(hits.len(), 1);
+        assert_eq!((hits[0].code.as_ref(), hits[0].line), (code, line));
+    }
+    let ws = workspace("select=['LW006']");
+    for module in ["other", "lwc/helpers"] {
+        assert!(
+            ws.linter()
+                .lint(
+                    "lwc/card/card.js",
+                    &src.replace("'lwc'", &format!("'{module}'"))
+                )
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn api_writes_require_the_reassignment_rule() {
+    let ws = workspace("select=['LW028']");
+    let src = "class Card { @api label; update() { this.label = 'new'; } }";
+    assert!(ws.linter().lint("lwc/card/card.js", src).is_empty());
+}
