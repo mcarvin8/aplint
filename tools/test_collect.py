@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collect import appexchange_report, regex_report, per_rule, rule_catalog
+from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts
 
 
 REPORT = """## aplint vs Salesforce Regex
@@ -96,3 +96,12 @@ class RuleCatalogTest(unittest.TestCase):
             export.write_text('[{"code":"unknown"}]')
             with self.assertRaises(ValueError):
                 rule_catalog('new', rules, root, root)
+
+
+class RuleCountsTest(unittest.TestCase):
+    def test_lwc_does_not_inflate_apex_or_regex_counts(self):
+        rules = [dict(category=c) for c in ('security', 'design', 'flow', 'regex', 'appexchange')]
+        self.assertEqual(rule_counts(rules)['lwc_rules'], 0)
+        rules.extend([dict(category='lwc')] * 3)
+        self.assertEqual(rule_counts(rules), dict(apex_rules=2, flow_rules=1, regex_rules=1,
+                                                  appexchange_rules=1, lwc_rules=3))

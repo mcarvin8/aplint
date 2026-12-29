@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rules · aplint</title>
-<meta name="description" content="Every aplint rule: the PMD Apex rules and Code Analyzer Flow Scanner rules it implements, with their Lightning Flow Scanner aliases and how often aplint agrees with the original tool.">
+<meta name="description" content="Search Salesforce lint rules by code, name, category or alias. Check severity, available fixes and measured agreement.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="aplint">
-<meta property="og:title" content="aplint rules: PMD Apex and Code Analyzer Flow rules">
-<meta property="og:description" content="Every aplint rule, with its Lightning Flow Scanner aliases and how often it agrees with PMD or Flow Scanner.">
+<meta property="og:title" content="Salesforce rule catalog | aplint">
+<meta property="og:description" content="Browse built-in rules, aliases, default severity and available fixes.">
 <meta property="og:url" content="https://mcarvin8.github.io/aplint/rules/">
 <meta property="og:image" content="https://mcarvin8.github.io/aplint/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="627">
-<meta property="og:image:alt" content="aplint: an extremely fast Salesforce Apex and Flow linter, written in Rust">
+<meta property="og:image:alt" content="aplint: a fast Salesforce linter, written in Rust">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../assets/site.css">
 </head>
@@ -52,12 +52,13 @@
 "use strict";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const CATS = {bestpractices: "Best practices", codestyle: "Code style", design: "Design", documentation: "Documentation",
-              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex", appexchange: "AppExchange"};
+              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex", appexchange: "AppExchange", lwc: "LWC"};
 const SEV = {error: "#dc3c3d", warning: "#fbb315", info: "#9c9c9c"};
 const REGEX_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html";
 const FLOW_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html";
 const doc = r => r.category === "appexchange"
   ? "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html#" + r.name.toLowerCase()
+  : r.category === "lwc" ? "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#" + r.code.toLowerCase()
   : r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REGEX_DOC
   : `https://docs.pmd-code.org/latest/pmd_rules_apex_${r.category}.html#${r.name.toLowerCase()}`;
 
@@ -85,15 +86,17 @@ const doc = r => r.category === "appexchange"
     toggle.setAttribute("aria-pressed", String(onlyFixable));
     render();
   };
-  const isApex = r => !["flow", "regex", "appexchange"].includes(r.category);
+  const isApex = r => !["flow", "regex", "appexchange", "lwc"].includes(r.category);
   const apex = rules.filter(isApex).length;
   const flowCount = rules.filter(r => r.category === "flow").length;
   const axCount = rules.filter(r => r.category === "appexchange").length;
-  const regexCount = rules.length - apex - flowCount - axCount;
+  const regexCount = rules.filter(r => r.category === "regex").length;
+  const lwcCount = rules.filter(r => r.category === "lwc").length;
   document.getElementById("intro").textContent =
     `aplint ${data.aplint} includes ${rules.length} rules. ${apex} cover PMD Apex and ${flowCount} cover Flow.` +
     (axCount ? " Salesforce AppExchange adds " + axCount + " Apex rules." : "") +
-    (regexCount ? ` The remaining ${regexCount} are Code Analyzer's built-in Regex rules.` : "");
+    (regexCount ? ` Code Analyzer contributes ${regexCount} built-in Regex rules.` : "") +
+    (lwcCount ? ` Another ${lwcCount} check LWC JavaScript.` : "");
 
   // Category filter: one chip per category, plus All.
   let cat = "all";
@@ -110,19 +113,21 @@ const doc = r => r.category === "appexchange"
 
   function table(list, other) {
     if (!list.length) return `<p class="muted">No rules match.</p>`;
-    const flow = other === "Flow Scanner";
-    return `<div class="scroll"><table><thead><tr><th>Code</th><th>Rule</th>${flow ? "" : "<th>Category</th>"}<th>Default severity</th>${hasFixData ? "<th>Fixable</th>" : ""}` +
-      `<th>Description</th>${flow ? "<th>Lightning Flow Scanner aliases</th>" : ""}` +
-      `<th class="num" title="Agreement with ${other} on the benchmark projects">Agreement</th></tr></thead><tbody>` +
+    const lwc = other === "ESLint";
+    const aliasLabel = lwc ? "ESLint aliases" : other === "Flow Scanner" ? "Lightning Flow Scanner aliases" : "";
+    return `<div class="scroll"><table><thead><tr><th>Code</th><th>Rule</th>${aliasLabel ? "" : "<th>Category</th>"}<th>Default severity</th>${hasFixData ? "<th>Fixable</th>" : ""}` +
+      `<th>Description</th>${aliasLabel ? `<th>${aliasLabel}</th>` : ""}` +
+      (lwc ? "" : `<th class="num" title="Agreement with ${other} on the benchmark projects">Agreement</th>`) +
+      "</tr></thead><tbody>" +
       list.map(r => {
         const a = agree[r.code];
         return `<tr><td><code>${esc(r.code)}</code></td><td><a href="${doc(r)}">${esc(r.name)}</a></td>` +
-          (flow ? "" : `<td>${esc(CATS[r.category] || r.category)}</td>`) +
+          (aliasLabel ? "" : `<td>${esc(CATS[r.category] || r.category)}</td>`) +
           `<td><span class="sev" style="--c: ${SEV[r.severity] || "#9c9c9c"}">${esc(r.severity)}</span></td>` +
           (hasFixData ? (fixable.has(r.code) ? '<td><strong>Yes</strong></td>' : '<td class="muted">No</td>') : "") +
           `<td class="desc">${esc(r.description).replace(/`([^`]+)`/g, "<code>$1</code>")}</td>` +
-          (flow ? `<td>${r.aliases.map(x => `<code>${esc(x)}</code>`).join(" ") || "–"}</td>` : "") +
-          `<td class="num">${a && a.pct != null ? `${Math.round(a.pct)}%` : "–"}</td></tr>`;
+          (aliasLabel ? `<td>${r.aliases.map(x => `<code>${esc(x)}</code>`).join(" ") || "–"}</td>` : "") +
+          (lwc ? "" : `<td class="num">${a && a.pct != null ? `${Math.round(a.pct)}%` : "–"}</td>`) + "</tr>";
       }).join("") + "</tbody></table></div>";
   }
   function render() {
@@ -131,15 +136,22 @@ const doc = r => r.category === "appexchange"
       [r.code, r.name, r.description, r.category, ...r.aliases].some(s => s.toLowerCase().includes(needle)));
     const a = rules.filter(r => isApex(r) && hit(r));
     const f = rules.filter(r => r.category === "flow" && hit(r));
+    const lwc = rules.filter(r => r.category === "lwc" && hit(r));
     const regex = rules.filter(r => r.category === "regex" && hit(r));
     const ax = rules.filter(r => r.category === "appexchange" && hit(r));
     app.innerHTML =
-      (cat !== "flow" && cat !== "regex" && cat !== "appexchange" ? `<h2 id="apex">Apex (PMD) <span class="muted">${a.length}</span></h2>${table(a, "PMD")}` : "") +
+      (isApex({category: cat}) ? `<h2 id="apex">Apex (PMD) <span class="muted">${a.length}</span></h2>${table(a, "PMD")}` : "") +
       (axCount && (cat === "all" || cat === "appexchange") ?
         `<h2 id="appexchange">AppExchange Apex <span class="muted">${ax.length}</span></h2>
          <p class="muted">Run <code>aplint check force-app --select appexchange</code> to check only the Salesforce AppExchange rules.</p>
          ${table(ax, "AppExchange PMD")}` : "") +
       (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "") +
+      (lwcCount && (cat === "all" || cat === "lwc") ?
+        `<h2 id="lwc">LWC JavaScript <span class="muted">${lwc.length}</span></h2>
+         <p class="muted">Run <code>aplint check force-app --select lwc</code> to check JavaScript directly
+         inside <code>lwc/&lt;bundle&gt;/</code>. Search by ESLint alias or see the
+         <a href="https://github.com/mcarvin8/aplint/blob/main/docs/lwc-audit.md#automated-parity-checks">ESLint parity checks</a>.</p>
+         ${table(lwc, "ESLint")}` : "") +
       (regexCount && (cat === "all" || cat === "regex") ?
         `<h2 id="regex">Regex (Code Analyzer) <span class="muted">${regex.length}</span></h2>
          <p class="muted">Run <code>aplint check . --select regex</code> to check text, including comments and strings. File types vary by rule.
@@ -149,6 +161,7 @@ const doc = r => r.category === "appexchange"
   }
   render();
   if (location.hash === "#appexchange") cats.querySelector('[data-cat="appexchange"]')?.click();
+  if (location.hash === "#lwc") cats.querySelector('[data-cat="lwc"]')?.click();
   if (location.hash === "#regex") cats.querySelector('[data-cat="regex"]')?.click();
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 })();

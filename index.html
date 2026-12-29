@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>aplint: an extremely fast Salesforce Apex and Flow linter</title>
-<meta name="description" content="aplint is an extremely fast Salesforce Apex and Flow linter, written in Rust: PMD's Apex rules and Code Analyzer's Flow Scanner rules by the same names, in a single binary with no Java or Python.">
+<title>aplint: a fast Salesforce linter</title>
+<meta name="description" content="Check Salesforce code and metadata locally or in CI with a single native Rust binary.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="aplint">
-<meta property="og:title" content="aplint: an extremely fast Salesforce Apex and Flow linter">
-<meta property="og:description" content="PMD's Apex rules and Code Analyzer's Flow rules by the same names, in a single binary with no Java or Python.">
+<meta property="og:title" content="aplint: a fast Salesforce linter">
+<meta property="og:description" content="Check Salesforce code and metadata locally or in CI with a single native Rust binary.">
 <meta property="og:url" content="https://mcarvin8.github.io/aplint/">
 <meta property="og:image" content="https://mcarvin8.github.io/aplint/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="627">
-<meta property="og:image:alt" content="aplint: an extremely fast Salesforce Apex and Flow linter, written in Rust">
+<meta property="og:image:alt" content="aplint: a fast Salesforce linter, written in Rust">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -139,6 +139,10 @@ npx aplint check force-app</code></pre>
       <p>Code Analyzer's Flow Scanner rules by the same names, including its dataflow rules for user data and
         record updates, followed across subflows. Lightning Flow Scanner rule names select the matching
         rule.</p></div>
+    <div class="feature" id="lwc-feature" hidden><h3>Lightning Web Components</h3>
+      <p>Check JavaScript imports, decorators, wire adapters and calls to Apex with
+        <a href="rules/#lwc">LWC rules</a>. Run <code>aplint check force-app --select lwc</code>
+        without installing Node.js or ESLint.</p></div>
     <div class="feature" id="regex-feature" hidden><h3>Regex checks</h3>
       <p>Find outdated Salesforce API versions, mixed indentation and other text issues with
         <a href="rules/#regex">Code Analyzer's built-in Regex rules</a>.
@@ -148,7 +152,7 @@ npx aplint check force-app</code></pre>
       <p><a href="#baseline">Save a baseline</a> of existing findings and enforce the rules on new work.
         Moving an unchanged line keeps its baseline match.</p></div>
     <div class="feature"><h3>Lint only what changed</h3>
-      <p><code>--manifest package.xml</code> limits a run to the classes, triggers and flows in a manifest.
+      <p><code>--manifest package.xml</code> limits a run to the metadata members in a manifest.
         With sfdx-git-delta, a pull request's check lints only what it changes.</p></div>
     <div class="feature"><h3>Preview safe fixes</h3>
       <p>Add braces, split declarations, correct annotation casing and clean up whitespace. <a href="#autofix">Preview the diff</a>
@@ -284,6 +288,7 @@ steps:
   const x = v => `${v >= 10 ? Math.round(v) : v.toFixed(1)}\u00d7`;
   document.getElementById("version").textContent = `Latest release: v${r.aplint}`;
   document.getElementById("regex-feature").hidden = !r.regex_rules;
+  document.getElementById("lwc-feature").hidden = !r.lwc_rules;
   const tiles = [
     r.pmd_speedup && ["Faster than PMD", x(r.pmd_speedup), "benchmarks/"],
     r.flows_speedup && ["Faster than Flow Scanner", x(r.flows_speedup), "benchmarks/"],
@@ -292,19 +297,21 @@ steps:
     r.apex_rules && ["Apex rules (PMD)", String(r.apex_rules), "rules/#apex"],
     r.flow_rules && ["Flow rules (Code Analyzer)", String(r.flow_rules), "rules/#flow"],
     r.regex_rules && ["Regex rules (Code Analyzer)", String(r.regex_rules), "rules/#regex"],
+    r.lwc_rules && ["LWC JavaScript rules", String(r.lwc_rules), "rules/#lwc"],
     r.appexchange_rules && ["AppExchange Apex rules", String(r.appexchange_rules), "rules/#appexchange"],
   ].filter(Boolean);
   const box = document.getElementById("stats");
-  box.classList.toggle("four-groups", !!r.appexchange_rules);
+  box.classList.toggle("four-groups", !!r.appexchange_rules && !r.lwc_rules);
   for (const [label, value, href] of tiles) {
     const a = document.createElement("a"); a.href = href;
     a.innerHTML = `<div class="label"></div><div class="value"></div>`;
     a.querySelector(".label").textContent = label; a.querySelector(".value").textContent = value;
     const t = document.createElement("div"); t.className = "tile"; t.append(a); box.append(t);
   }
-  const total = r.apex_rules + r.flow_rules + (r.regex_rules || 0) + (r.appexchange_rules || 0);
+  const groups = [r.apex_rules, r.flow_rules, r.regex_rules, r.appexchange_rules, r.lwc_rules].filter(Boolean);
+  const total = groups.reduce((sum, count) => sum + count, 0);
   document.getElementById("stats-note").textContent =
-    (r.appexchange_rules ? total + " rules across four groups. " : "") +
+    `${total} rules across ${groups.length} groups. ` +
     `aplint ${r.aplint} vs PMD ${r.pmd_version}, code-analyzer-flow-engine ${r.engine_version}` +
     (r.appexchange_version ? ", code-analyzer-pmd-engine " + r.appexchange_version : "") +
     (r.regex_version ? ` and code-analyzer-regex-engine ${r.regex_version}` : "") + ", " +

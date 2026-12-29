@@ -170,6 +170,16 @@ def appexchange_report(directory, rules, version):
                 projects=projects, summary=summary, speedup_geomean=speed, agreement=overall), counts
 
 
+def rule_counts(rules):
+    """Count built-ins from the release catalog, independent of benchmark findings."""
+    counts = dict(apex_rules=0, flow_rules=0, regex_rules=0, appexchange_rules=0, lwc_rules=0)
+    for rule in rules:
+        category = rule['category']
+        key = category + '_rules' if category in ('flow', 'regex', 'appexchange', 'lwc') else 'apex_rules'
+        counts[key] += 1
+    return counts
+
+
 def rule_catalog(version, rules, pmd_out, results):
     """Join the optional release export by code. Older releases have no fix metadata."""
     catalog = {'aplint': version, 'rules': rules}
@@ -255,15 +265,13 @@ def main():
         'pmd_speedup': pmd['speedup_geomean'], 'flows_speedup': flows['speedup_geomean'],
         'pmd_agreement': (pmd['agreement'] or {}).get('pct'),
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
-        'apex_rules': sum(1 for r in rules if r['category'] not in ('flow', 'regex', 'appexchange')),
-        'flow_rules': sum(1 for r in rules if r['category'] == 'flow'),
-        'regex_rules': sum(1 for r in rules if r['category'] == 'regex'),
+        **rule_counts(rules),
     }]
     if regex:
         index[-1].update(regex_version=regex['version'], regex_speedup=regex['speedup_geomean'],
                          regex_agreement=regex['agreement']['pct'])
     if ax:
-        index[-1].update(appexchange_rules=len(ax_counts), appexchange_version=ax['version'],
+        index[-1].update(appexchange_version=ax['version'],
                          appexchange_speedup=ax['speedup_geomean'], appexchange_agreement=ax['agreement']['pct'])
     index.sort(key=lambda e: e['date'])
     with open(index_path, 'w', encoding='utf-8', newline='\n') as f:
