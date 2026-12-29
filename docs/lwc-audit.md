@@ -8,15 +8,32 @@ The [33 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW009, LW012, LW013,
 LW018, LW028 through LW031, LP001 through LP003, LP010 through LP026, LP028, LP030, LP031 and LT004 are available.
 The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
 
+## Automated parity checks
+
+The [comparison workflow](../.github/workflows/compare.yml) checks LWC changes in pull
+requests. Select `lwc` for a manual run. The job compares the native rule catalog with
+the list in `scripts/compare_lwc.cjs`, then checks each rule's fixture and the pinned
+LWC Recipes modules. It fails on missing or extra diagnostics, including duplicates.
+The `compare-lwc` artifact contains `summary.md` and `parity.json` with both tools'
+findings and the differences.
+
+Run from the repository root with Node.js 24. Omit the final argument to check fixtures
+alone. Use `target/debug/aplint.exe` on Windows.
+
 ```sh
 cargo build --locked
-npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @babel/core@7.27.4 @babel/eslint-parser@7.27.5 @lwc/eslint-plugin-lwc@3.5.0 @lwc/eslint-plugin-lwc-platform@6.3.0 @salesforce/eslint-config-lwc@4.1.2 @salesforce/eslint-plugin-lightning@2.0.0
-node scripts/compare_lwc.cjs target/debug/aplint
+npm ci --prefix scripts/lwc --ignore-scripts
+git clone https://github.com/trailheadapps/lwc-recipes.git target/lwc-recipes
+git -C target/lwc-recipes checkout --detach d8585027681f2889f154eb4e06b8071262ff682b
+node scripts/compare_lwc.cjs target/debug/aplint target/lwc-recipes
 ```
 
-Use `target/debug/aplint.exe` on Windows. The comparison checks rule identity, file,
-position and severity. All 219 findings matched across 33 rules. The comparison maps Code Analyzer
-severity 2 to ESLint error and severity 3 to warning.
+Local reports go to `compare-out/lwc` unless `OUT` is set. The comparison checks rule
+identity, relative file path, line, Unicode column and severity. It maps Code Analyzer
+severity 2 to ESLint error and severity 3 to warning. All 219 fixture findings matched
+across 33 rules. Both tools reported zero findings on the 133 original modules.
+
+## Previous corpus probes
 
 The original four rules were also tested on real components. At commit `d858502` of
 [LWC Recipes](https://github.com/trailheadapps/lwc-recipes/tree/d8585027681f2889f154eb4e06b8071262ff682b),

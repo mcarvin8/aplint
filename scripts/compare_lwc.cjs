@@ -5,21 +5,15 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const { createRequire } = require('node:module');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
-const load = createRequire(resolve('target/lightning-audit/package.json'));
+const { dirname, join, resolve, relative, sep } = require('node:path');
+const load = createRequire(join(__dirname, 'lwc/package.json'));
 const { Linter } = load('eslint');
 const platform = load('@lwc/eslint-plugin-lwc-platform');
-assert.equal(Linter.version, '9.39.5');
-assert.equal(load('@lwc/eslint-plugin-lwc-platform/package.json').version, '6.3.0');
 
 const lwc = load('@lwc/eslint-plugin-lwc');
-assert.equal(load('@lwc/eslint-plugin-lwc/package.json').version, '3.5.0');
 const babel = load('@babel/eslint-parser');
-assert.equal(load('@babel/eslint-parser/package.json').version, '7.27.5');
 const config = load('@salesforce/eslint-config-lwc/base')[0].rules;
-assert.equal(load('@salesforce/eslint-config-lwc/package.json').version, '4.1.2');
 const lightning = load('@salesforce/eslint-plugin-lightning');
-assert.equal(load('@salesforce/eslint-plugin-lightning/package.json').version, '2.0.0');
 const names = {
   LT004: 'valid-apex-method-invocation',
   LW017: 'no-unexpected-wire-adapter-usages',
@@ -64,46 +58,105 @@ for (const id of ['LW017', 'LW018']) {
   configured[key] = [rules[key], config[key][1]];
 }
 const linter = new Linter();
+const binary = process.argv[2] || 'aplint';
+const out = resolve(process.env.OUT || 'compare-out/lwc');
 const root = fs.mkdtempSync(join(tmpdir(), 'aplint-lwc-'));
-try {
-  const bundle = join(root, 'lwc', 'example');
-  fs.mkdirSync(bundle, { recursive: true });
-  const expected = [];
-  for (const code of Object.keys(names)) {
-    const file = code + '.js';
-    const source = fs.readFileSync(join('tests/fixtures/rules', file), 'utf8');
-    fs.writeFileSync(join(bundle, file), source);
-    const messages = linter.verify(source, {
-      languageOptions: {
-        ecmaVersion: 2022, sourceType: 'module',
-        parser: babel,
-        parserOptions: {
-          requireConfigFile: false,
-          babelOptions: {
-            babelrc: false, configFile: false,
-            parserOpts: { plugins: ['decorators-legacy'] },
-          },
+const expected = [];
+const actual = [];
+const counts = {};
+const byName = new Map(Object.keys(names).map(code => [qualified(code), code]));
+
+function run(...args) {
+  return JSON.parse(execFileSync(binary, [...args, '--isolated', '--format', 'json']));
+}
+
+function checkFile(file, source, fixture) {
+  const messages = linter.verify(source, {
+    languageOptions: {
+      ecmaVersion: 2022, sourceType: 'module',
+      parser: babel,
+      parserOptions: {
+        requireConfigFile: false,
+        babelOptions: {
+          babelrc: false, configFile: false,
+          parserOpts: { plugins: ['decorators-legacy'] },
         },
       },
-      plugins: { '@lwc/lwc-platform': platform, '@lwc/lwc': lwc, '@salesforce/lightning': lightning },
-      rules: configured,
-    });
-    for (const m of messages) assert(!m.fatal, m.message);
-    assert(messages.some(m => m.ruleId === qualified(code)), file);
-    for (const m of messages) {
-      expected.push([file, m.ruleId, m.line, m.column, m.severity]);
+    },
+    plugins: { '@lwc/lwc-platform': platform, '@lwc/lwc': lwc, '@salesforce/lightning': lightning },
+    rules: configured,
+  }, { reportUnusedDisableDirectives: false });
+  const lines = source.split('\n');
+  for (const m of messages) {
+    assert(!m.fatal && byName.has(m.ruleId), file + ': ' + m.message);
+    // ESLint columns count UTF-16 units, aplint columns count Unicode characters.
+    const line = lines[m.line - 1];
+    const column = Array.from(line.slice(0, m.column - 1)).length + 1;
+    expected.push([file, byName.get(m.ruleId), m.line, column, m.severity]);
+  }
+  if (fixture) assert(messages.some(m => m.ruleId === qualified(fixture)), file);
+  const dest = join(root, file);
+  fs.mkdirSync(dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, source);
+}
+
+// Subtract multisets so duplicate reports at the same location are significant.
+function difference(rows, other) {
+  const remaining = new Map();
+  for (const row of other) {
+    const key = JSON.stringify(row);
+    remaining.set(key, (remaining.get(key) || 0) + 1);
+  }
+  return rows.filter(row => {
+    const key = JSON.stringify(row);
+    if (!remaining.get(key)) return true;
+    remaining.set(key, remaining.get(key) - 1);
+    return false;
+  });
+}
+
+try {
+  const catalog = run('rules').filter(r => r.category === 'lwc');
+  assert.deepEqual(Object.fromEntries(catalog.map(r => [r.code, r.name])), names,
+    'Update the LWC comparison when the rule catalog changes');
+  const fixtures = 'tests/fixtures/rules';
+  for (const code of Object.keys(names)) {
+    const file = code + '.js';
+    checkFile('fixtures/lwc/example/' + file, fs.readFileSync(join(fixtures, file), 'utf8'), code);
+  }
+  counts.fixtures = catalog.length;
+  if (process.argv[3]) {
+    const base = join(process.argv[3], 'force-app/main/default/lwc');
+    const modules = fs.globSync('*/*.js', { cwd: base }).sort();
+    assert(modules.length, 'No LWC Recipes modules found');
+    counts.recipes = modules.length;
+    for (const file of modules) {
+      checkFile('recipes/lwc/' + file.split(sep).join('/'), fs.readFileSync(join(base, file), 'utf8'));
     }
   }
-  const rows = JSON.parse(execFileSync(process.argv[2] || 'aplint', [
-    'check', root, '--isolated', '--select', 'lwc', '--format', 'json', '--exit-zero',
-  ]));
-  const actual = rows.map(d => {
+  for (const d of run('check', root, '--select', 'lwc', '--exit-zero')) {
     assert.equal(d.rule, names[d.code]);
-    assert.equal(d.severity, rules[qualified(d.code)] === 2 ? 'error' : 'warning');
-    return [require('node:path').basename(d.path), qualified(d.code), d.line, d.column, rules[qualified(d.code)]];
-  });
-  assert.deepEqual(actual.sort(), expected.sort());
-  console.log('Matched', actual.length, 'findings across', Object.keys(names).length, 'LWC rules');
+    const file = relative(root, d.path).split(sep).join('/');
+    actual.push([file, d.code, d.line, d.column, { warning: 1, error: 2 }[d.severity]]);
+  }
+  const missing = difference(expected, actual);
+  const extra = difference(actual, expected);
+  const summary = ['## LWC parity against ESLint', '',
+    '| Source | Files | ESLint | aplint | Missing | Extra |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |'];
+  for (const [source, files] of Object.entries(counts)) {
+    const totals = [expected, actual, missing, extra].map(rows =>
+      rows.filter(([file]) => file.startsWith(source + '/')).length);
+    summary.push('| ' + [source, files, ...totals].join(' | ') + ' |');
+  }
+  summary.push('', 'Compared file, rule, line, column and severity. See the artifact for exact rows.', '');
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(join(out, 'parity.json'), JSON.stringify({
+    columns: ['file', 'rule', 'line', 'column', 'severity'], counts, missing, extra, expected, actual,
+  }, null, 2));
+  fs.writeFileSync(join(out, 'summary.md'), summary.join('\n'));
+  console.log(summary.join('\n'));
+  if (missing.length || extra.length) process.exitCode = 1;
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }
