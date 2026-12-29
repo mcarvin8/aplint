@@ -1,4 +1,4 @@
-// Compare the native LWC import rules against the pinned standalone plugin.
+// Compare the native LWC rules against the pinned ESLint plugins.
 // Run from the repository root after installing the audit dependencies.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -12,7 +12,13 @@ const platform = load('@lwc/eslint-plugin-lwc-platform');
 assert.equal(Linter.version, '9.39.5');
 assert.equal(load('@lwc/eslint-plugin-lwc-platform/package.json').version, '6.3.0');
 
+const lwc = load('@lwc/eslint-plugin-lwc');
+assert.equal(load('@lwc/eslint-plugin-lwc/package.json').version, '3.5.0');
 const names = {
+  LP001: 'no-aura',
+  LP028: 'no-process-env',
+  LW009: 'no-document-query',
+  LW012: 'no-inner-html',
   LP002: 'no-aura-libs',
   LP003: 'no-community-import',
   LP010: 'no-interop',
@@ -35,8 +41,8 @@ const names = {
   LP030: 'no-site-import',
   LP031: 'no-wire-service',
 };
-const prefix = '@lwc/lwc-platform/';
-const rules = Object.fromEntries(Object.values(names).map(name => [prefix + name, 'warn']));
+const qualified = code => (code.startsWith('LW') ? '@lwc/lwc/' : '@lwc/lwc-platform/') + names[code];
+const rules = Object.fromEntries(Object.keys(names).map(code => [qualified(code), code === 'LW012' ? 2 : 1]));
 const linter = new Linter();
 const root = fs.mkdtempSync(join(tmpdir(), 'aplint-lwc-'));
 try {
@@ -49,10 +55,10 @@ try {
     fs.writeFileSync(join(bundle, file), source);
     const messages = linter.verify(source, {
       languageOptions: { ecmaVersion: 2022, sourceType: 'module' },
-      plugins: { '@lwc/lwc-platform': platform },
+      plugins: { '@lwc/lwc-platform': platform, '@lwc/lwc': lwc },
       rules,
     });
-    assert(messages.some(m => m.ruleId === prefix + names[code]), file);
+    assert(messages.some(m => m.ruleId === qualified(code)), file);
     for (const m of messages) {
       assert(!m.fatal, m.message);
       expected.push([file, m.ruleId, m.line, m.column, m.severity]);
@@ -63,8 +69,8 @@ try {
   ]));
   const actual = rows.map(d => {
     assert.equal(d.rule, names[d.code]);
-    assert.equal(d.severity, 'warning');
-    return [require('node:path').basename(d.path), prefix + d.rule, d.line, d.column, 1];
+    assert.equal(d.severity, rules[qualified(d.code)] === 2 ? 'error' : 'warning');
+    return [require('node:path').basename(d.path), qualified(d.code), d.line, d.column, rules[qualified(d.code)]];
   });
   assert.deepEqual(actual.sort(), expected.sort());
   console.log('Matched', actual.length, 'findings across', Object.keys(names).length, 'LWC rules');

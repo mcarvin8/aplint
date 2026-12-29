@@ -1,9 +1,10 @@
-//! Native checks on static imports in Lightning Web Component modules.
+//! Native checks on JavaScript in Lightning Web Component modules.
 use super::{Category, Meta, Rule, Severity};
 use crate::{diagnostic::Diagnostic, suppress::Comments};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{ImportDeclarationSpecifier, ModuleExportName, Statement};
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
+mod expressions;
 use oxc_span::SourceType;
 use std::path::Path;
 
@@ -180,14 +181,17 @@ static CATALOG: [ImportRule; 21] = [
 ];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
-    CATALOG.iter().map(|r| r as &dyn Rule)
+    CATALOG
+        .iter()
+        .map(|r| r as &dyn Rule)
+        .chain(expressions::rules())
 }
 
 pub(super) fn aliases(code: &str) -> &'static [&'static str] {
     CATALOG
         .iter()
         .find(|r| r.meta.code == code)
-        .map_or(&[], |r| r.aliases)
+        .map_or_else(|| expressions::aliases(code), |r| r.aliases)
 }
 
 /// Only JavaScript modules directly inside lwc/<bundle>/ are in scope.
@@ -203,52 +207,40 @@ pub(crate) fn bundle(path: &Path) -> Option<&str> {
     (!matches!(name, "__tests__" | "__mocks__" | "node_modules")).then_some(name)
 }
 
-pub(crate) struct Scanner(Vec<&'static ImportRule>);
+pub(crate) struct Scanner {
+    imports: Vec<&'static ImportRule>,
+    expressions: expressions::Checks,
+}
 impl Scanner {
     pub(crate) fn new(rules: &[&dyn Rule]) -> Self {
-        Self(
-            CATALOG
+        Self {
+            imports: CATALOG
                 .iter()
                 .filter(|entry| rules.iter().any(|r| r.meta().code == entry.meta.code))
                 .collect(),
-        )
+            expressions: expressions::Checks::new(rules),
+        }
     }
 
     pub(crate) fn applies(&self, path: &Path) -> bool {
-        !self.0.is_empty() && bundle(path).is_some()
+        (!self.imports.is_empty() || self.expressions.enabled()) && bundle(path).is_some()
     }
 
     pub(crate) fn scan(&self, path: &str, src: &str) -> Vec<Diagnostic> {
         let arena = Allocator::default();
-        let parsed = Parser::new(&arena, src, SourceType::mjs()).parse();
-        let comments = Comments::new(src);
-        let mut out = Vec::new();
-        let (mut cursor, mut line, mut column) = (0, 1, 1);
-        // Visit report sites in source order so columns need only one pass.
+        let parsed = Parser::new(&arena, src, SourceType::mjs())
+            .with_options(ParseOptions {
+                preserve_parens: false,
+                ..Default::default()
+            })
+            .parse();
+        let mut hits = Vec::new();
         let mut report = |rule: &ImportRule, source: &str, offset: u32| {
-            let offset = offset as usize;
-            for ch in src[cursor..offset].chars() {
-                if ch == '\n' {
-                    line += 1;
-                    column = 1;
-                } else {
-                    column += 1;
-                }
-            }
-            cursor = offset;
-            let meta = rule.meta;
-            if !comments.suppresses(line, meta) {
-                out.push(Diagnostic {
-                    path: path.into(),
-                    line,
-                    column,
-                    code: meta.code.into(),
-                    rule: meta.name.into(),
-                    category: meta.category.as_str(),
-                    severity: meta.severity,
-                    message: format!("{} ({source})", meta.description),
-                });
-            }
+            hits.push((
+                offset,
+                rule.meta,
+                format!("{} ({source})", rule.meta.description),
+            ));
         };
         for statement in &parsed.program.body {
             let Statement::ImportDeclaration(import) = statement else {
@@ -261,7 +253,7 @@ impl Scanner {
                 .map(|v| v.as_slice())
                 .unwrap_or_default();
             let mut module_rule = None;
-            for rule in &self.0 {
+            for rule in &self.imports {
                 match rule.target {
                     Target::Source(matches) if matches(source) => {
                         report(rule, source, import.span.start)
@@ -283,7 +275,7 @@ impl Scanner {
                         let ModuleExportName::IdentifierName(id) = &named.imported else {
                             continue;
                         };
-                        if let Some(rule) = self.0.iter().find(|r| {
+                        if let Some(rule) = self.imports.iter().find(|r| {
                             matches!(r.target,
                             Target::AuraExport(export) if id.name == export)
                         }) {
@@ -304,6 +296,54 @@ impl Scanner {
                 }
             }
         }
+        if self.expressions.enabled() {
+            self.expressions.scan(&parsed.program, &mut hits);
+            // Imports may appear after statements. Compute columns in one forward pass.
+            hits.sort_by_key(|hit| hit.0);
+        }
+        let comments = Comments::new(src);
+        let mut out = Vec::new();
+        let (mut cursor, mut line, mut column) = (0, 1, 1);
+        for (offset, meta, message) in hits {
+            let offset = offset as usize;
+            for ch in src[cursor..offset].chars() {
+                if ch == '\n' {
+                    line += 1;
+                    column = 1;
+                } else {
+                    column += 1;
+                }
+            }
+            cursor = offset;
+            if !comments.suppresses(line, meta) {
+                out.push(Diagnostic {
+                    path: path.into(),
+                    line,
+                    column,
+                    code: meta.code.into(),
+                    rule: meta.name.into(),
+                    category: meta.category.as_str(),
+                    severity: meta.severity,
+                    message,
+                });
+            }
+        }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_only_selection_skips_semantic_analysis() {
+        let imports = CATALOG
+            .iter()
+            .map(|rule| rule as &dyn Rule)
+            .collect::<Vec<_>>();
+        let scanner = Scanner::new(&imports);
+        assert!(scanner.applies(Path::new("lwc/card/card.js")));
+        assert!(!scanner.expressions.enabled());
     }
 }

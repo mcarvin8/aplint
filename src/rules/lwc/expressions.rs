@@ -1,0 +1,210 @@
+//! Expression checks shared by the LWC and LWC platform plugins.
+use super::{Category, Meta, Rule, Severity};
+use oxc_ast::{
+    AstKind,
+    ast::{Expression, MemberExpression, Program},
+};
+use oxc_semantic::SemanticBuilder;
+use oxc_span::GetSpan;
+
+struct Check(&'static Meta, &'static [&'static str]);
+
+impl Rule for Check {
+    fn meta(&self) -> &'static Meta {
+        self.0
+    }
+}
+
+macro_rules! check {
+    ($code:literal, $prefix:literal, $name:literal, $level:ident, $msg:literal) => {
+        Check(
+            &Meta {
+                code: $code,
+                name: $name,
+                severity: Severity::$level,
+                category: Category::Lwc,
+                description: $msg,
+                kinds: &[],
+            },
+            &[concat!($prefix, $name)],
+        )
+    };
+}
+
+static AURA: Check = check!(
+    "LP001",
+    "@lwc/lwc-platform/",
+    "no-aura",
+    Warning,
+    "Avoid the $A identifier in Lightning Web Components."
+);
+static PROCESS: Check = check!(
+    "LP028",
+    "@lwc/lwc-platform/",
+    "no-process-env",
+    Warning,
+    "Avoid using process in Lightning Web Components."
+);
+static QUERY: Check = check!(
+    "LW009",
+    "@lwc/lwc/",
+    "no-document-query",
+    Warning,
+    "Avoid document-level DOM queries in Lightning Web Components."
+);
+static HTML: Check = check!(
+    "LW012",
+    "@lwc/lwc/",
+    "no-inner-html",
+    Error,
+    "Avoid innerHTML, outerHTML and insertAdjacentHTML in Lightning Web Components."
+);
+
+const CHECKS: [&Check; 4] = [&AURA, &PROCESS, &QUERY, &HTML];
+
+pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
+    CHECKS.into_iter().map(|r| r as &dyn Rule)
+}
+
+pub(super) fn aliases(code: &str) -> &'static [&'static str] {
+    CHECKS
+        .into_iter()
+        .find(|r| r.0.code == code)
+        .map_or(&[], |r| r.1)
+}
+
+pub(super) struct Checks {
+    aura: bool,
+    process: bool,
+    query: bool,
+    html: bool,
+}
+
+impl Checks {
+    pub(super) fn new(rules: &[&dyn Rule]) -> Self {
+        let selected = |check: &Check| rules.iter().any(|r| r.meta().code == check.0.code);
+        Self {
+            aura: selected(&AURA),
+            process: selected(&PROCESS),
+            query: selected(&QUERY),
+            html: selected(&HTML),
+        }
+    }
+
+    pub(super) fn enabled(&self) -> bool {
+        self.aura || self.process || self.query || self.html
+    }
+
+    pub(super) fn scan(&self, program: &Program<'_>, hits: &mut Vec<(u32, &'static Meta, String)>) {
+        let semantic = SemanticBuilder::new()
+            .with_build_jsdoc(false)
+            .build(program)
+            .semantic;
+        let nodes = semantic.nodes();
+        for node in nodes.iter() {
+            let kind = node.kind();
+            let parent = nodes.parent_kind(node.id());
+            let check = match kind {
+                AstKind::CallExpression(call) if self.query && is_query(&call.callee) => &QUERY,
+                _ if self.aura && identifier(kind) == Some("$A") => &AURA,
+                _ if self.html && is_html(kind, parent) => &HTML,
+                // Match the plugin's current-scope exception for process.
+                _ if self.process
+                    && is_process(kind, parent, || {
+                        let parent = nodes.parent_node(node.id())?;
+                        nodes.parent_kind(parent.id())
+                    })
+                    && semantic
+                        .scoping()
+                        .get_binding(node.scope_id(), "process")
+                        .is_none() =>
+                {
+                    &PROCESS
+                }
+                _ => continue,
+            };
+            hits.push((kind.span().start, check.0, check.0.description.into()));
+        }
+    }
+}
+
+fn identifier(kind: AstKind<'_>) -> Option<&str> {
+    match kind {
+        AstKind::IdentifierName(id) => Some(id.name.as_str()),
+        AstKind::IdentifierReference(id) => Some(id.name.as_str()),
+        AstKind::BindingIdentifier(id) => Some(id.name.as_str()),
+        AstKind::LabelIdentifier(id) => Some(id.name.as_str()),
+        _ => None,
+    }
+}
+
+fn is_html(kind: AstKind<'_>, parent: Option<AstKind<'_>>) -> bool {
+    if !matches!(
+        parent,
+        Some(AstKind::StaticMemberExpression(_) | AstKind::ComputedMemberExpression(_))
+    ) {
+        return false;
+    }
+    let name = match kind {
+        AstKind::StringLiteral(s) => Some(s.value.as_str()),
+        _ => identifier(kind),
+    };
+    matches!(name, Some("innerHTML" | "outerHTML" | "insertAdjacentHTML"))
+}
+
+// ESLint uses property.name, which also accepts computed identifiers but not strings.
+fn property<'a>(member: &'a MemberExpression<'_>) -> Option<&'a str> {
+    match member {
+        MemberExpression::StaticMemberExpression(m) => Some(m.property.name.as_str()),
+        MemberExpression::ComputedMemberExpression(m) => match &m.expression {
+            Expression::Identifier(id) => Some(id.name.as_str()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn is_query(callee: &Expression<'_>) -> bool {
+    let Some(member) = callee.get_member_expr() else {
+        return false;
+    };
+    let receiver = member.object();
+    (receiver.is_specific_id("document")
+        || receiver.get_member_expr().and_then(property) == Some("document"))
+        && matches!(
+            property(member),
+            Some(
+                "querySelector"
+                    | "querySelectorAll"
+                    | "getElementsByClassName"
+                    | "getElementsByName"
+                    | "getElementsByTagName"
+                    | "getElementsByTagNameNS"
+                    | "getElementById"
+            )
+        )
+}
+
+fn is_process<'a>(
+    kind: AstKind<'a>,
+    parent: Option<AstKind<'a>>,
+    grandparent: impl FnOnce() -> Option<AstKind<'a>>,
+) -> bool {
+    let (object, process_property) = match kind {
+        AstKind::IdentifierReference(id) => {
+            return id.name == "process" && matches!(parent, Some(AstKind::ExpressionStatement(_)));
+        }
+        AstKind::StaticMemberExpression(m) => (&m.object, m.property.name == "process"),
+        AstKind::ComputedMemberExpression(m) => (&m.object, m.expression.is_specific_id("process")),
+        _ => return false,
+    };
+    let outer = if object.is_specific_id("process") {
+        parent
+    } else if object.is_specific_id("global") && process_property {
+        grandparent()
+    } else {
+        return false;
+    };
+    // The plugin skips an outer computed property without an identifier name.
+    !matches!(outer, Some(AstKind::ComputedMemberExpression(m)) if !matches!(m.expression, Expression::Identifier(_)))
+}

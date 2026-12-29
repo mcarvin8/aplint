@@ -6,7 +6,7 @@
 //!
 //! Codes encode the category: AL0xx AppExchange, `AL1xx` best practices, `AL2xx` code style,
 //! `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security,
-//! `AL7xx` flow, `AL8xx` documentation, `AL9xx` regex, `LPxxx` LWC platform.
+//! `AL7xx` flow, `AL8xx` documentation, `AL9xx` regex, `LPxxx` LWC platform, `LWxxx` LWC.
 //!
 //! To add a rule: create `src/rules/<category>/<rule_name>.rs`, implement [`Rule`],
 //! register it in that category's `rules()`, and add a fixture under

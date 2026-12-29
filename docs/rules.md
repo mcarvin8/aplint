@@ -31,14 +31,32 @@ Use `aplint rules --select flow --format json` to inspect aliases. See [Flow com
 
 ## LWC JavaScript
 
-Run `aplint check force-app --select lwc` to check static imports in
+Run `aplint check force-app --select lwc` to check imports and expressions in
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts,
-TypeScript, dynamic imports and re-exports are outside these checks. Parsing malformed
-modules is best effort. All 21 rules report warnings by default and offer no autofix.
+TypeScript and dynamic import checks are outside this scope. Parsing malformed
+modules is best effort. LW012 defaults to error. The other 24 rules default to warning.
+None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
 `@lwc/lwc-platform/no-wire-service`. The `LP03` prefix selects LP030 and LP031.
+
+### LW009
+
+`no-document-query` flags DOM queries such as `document.querySelector('button')` and
+`window.document.getElementById('panel')`. The ESLint rule checks the receiver name,
+including locally bound `document`. Use a component-scoped query when appropriate.
+
+### LW012
+
+`no-inner-html` flags reads and writes involving `innerHTML`, `outerHTML` or
+`insertAdjacentHTML`, including bracket access such as `el['innerHTML']`.
+Select it with `@lwc/lwc/no-inner-html` or use `LW` for both core LWC rules.
+
+### LP001
+
+`no-aura` flags the `$A` identifier, including local declarations and property names
+such as `window.$A`. A string containing `$A` does not trigger the rule.
 
 ### LP002
 
@@ -124,6 +142,13 @@ A mixed import can report separate findings for each restricted binding.
 ### LP026
 
 `no-interop-sanitize` flags the named `sanitizeDOM` export from `aura`.
+
+### LP028
+
+`no-process-env` flags standalone `process;` statements and member access such as
+`process.env.MODE` and `global.process`. The platform plugin exempts a binding named
+`process` in the current scope. A function parameter suppresses the check in that
+function body, but a nested block checks its own bindings.
 
 ### LP030
 
