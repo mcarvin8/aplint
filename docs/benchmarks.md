@@ -15,8 +15,8 @@ The [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) runs the la
 
 ## Continuous checks
 
-- The [LWC parity job](lwc-audit.md#automated-parity-checks) compares findings against pinned ESLint plugins on rule fixtures and LWC Recipes. Changes to LWC rules, tests, fixtures or comparison dependencies trigger this check. It collects no performance measurements.
-- [`pages.yml`](../.github/workflows/pages.yml): runs the four performance comparisons with the latest release's Linux binary (not a build of `main`), the latest PMD, Flow Scanner and Regex engines, after each release and weekly, and adds the result to the [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) (the `gh-pages` branch).
+- The [LWC parity job](lwc-audit.md#automated-parity-checks) compares findings against pinned ESLint plugins on rule fixtures and LWC Recipes. Changes to LWC rules, tests, fixtures or comparison dependencies trigger this check. The separate LWC benchmark runs on benchmark script or action changes and manual `lwc` or `all` runs.
+- [`pages.yml`](../.github/workflows/pages.yml): runs the five performance comparisons with the latest release's Linux binary (not a build of `main`), the latest PMD, Flow Scanner and Regex engines, after each release and weekly, and adds the result to the [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) (the `gh-pages` branch).
 - [`bench.yml`](../.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
 - [`compare.yml`](../.github/workflows/compare.yml) runs only the comparisons affected by a pull request. Changes to `scripts/corpus.txt` run PMD, AppExchange, and Regex. Manual runs can select one engine or all five. The PMD job runs aplint (upstream PMD rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](../scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](../scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine). A third job measures [Regex rules](rules.md#regex-rules) on the Apex corpus and compares findings by rule, file, line and column.
 - The `appexchange` job runs the bundled AppExchange Apex rules directly through PMD using JDK 21. It checks that both tools detect all 13 rules on fixtures, then measures the five Apex projects (only `force-app` for NPSP). Fixtures do not contribute to project agreement. Exact matches preserve duplicate counts and require the same rule, relative file and line. The `compare-appexchange` artifact includes sample times, Linux peak RSS, project revisions, excluded parse failures and unmatched locations. Differences are informational.
@@ -46,5 +46,40 @@ node scripts/compare-regex.cjs path/to/project
 For the full [benchmark corpus](../scripts/corpus.txt), run `cargo build --release` and `node scripts/benchmark-regex.cjs` with the same dependencies and Git. The script clones missing projects and writes `target/compare-regex-out/summary.md`, timing samples and findings. Set `RUNS` to change the five timed runs per tool (minimum two). Linux requires GNU time for peak memory.
 
 Each measurement starts a fresh process and includes discovery and JSON output. The reference uses Node.js and ripgrep to run Salesforce's Regex engine directly. One warmup precedes the timed runs, which alternate tool order. Startup costs can dominate small projects. The comparison reports differences without imposing a performance threshold.
+
+## LWC performance
+
+Run **Compare with External Tools** with `engine=lwc` for both plugin parity and the
+performance comparison. The [benchmark](../scripts/benchmark-lwc.cjs) runs the native
+release CLI and Salesforce Code Analyzer's ESLint engine directly in separate fresh
+processes. It includes discovery, initialization, linting and JSON output. It excludes
+the Salesforce CLI, dependency installation and corpus preparation. Startup can
+dominate these small projects.
+
+Both tools scan copies of the same direct `lwc/<bundle>/*.js` files from LWC Recipes
+and Dreamhouse, with no project configuration. The reference runs only the ESLint
+aliases exported by the measured aplint binary. The harness checks file counts and
+matches rule, file, line, Unicode column and duplicates before timing. The positive
+fixtures are separate from the timed projects. Salesforce's recommended configuration
+flags `@api name_withUpper` under LW028, while aplint 0.11.0 uses the plugin default.
+The report counts this known difference. Other differences fail the comparison.
+
+Each tool gets one warmup followed by five timed runs in alternating order. The
+project ratio divides the engine's mean time by aplint's mean time. The overall
+speedup is the geometric mean of those ratios. Linux runs measure peak RSS separately
+with GNU time. The artifact includes raw samples, revisions, selectors and findings.
+
+To reproduce with Node.js 24, run these commands from the repository root. Use
+`APLINT` to override the binary path and `RUNS` to change the sample count (minimum 2).
+
+```sh
+cargo build --release --locked
+npm install --prefix target/lwc-engine --ignore-scripts --no-save @salesforce/code-analyzer-eslint-engine@0.48.0 @salesforce/code-analyzer-engine-api@0.43.0
+git clone https://github.com/trailheadapps/lwc-recipes.git target/lwc-recipes
+git -C target/lwc-recipes checkout --detach d8585027681f2889f154eb4e06b8071262ff682b
+git clone https://github.com/trailheadapps/dreamhouse-lwc.git target/lwc-dreamhouse
+git -C target/lwc-dreamhouse checkout --detach 3352f7cc61d3ad00ad1cd822822d11a07a9188bb
+node scripts/benchmark-lwc.cjs
+```
 
 [Back to the documentation index](../README.md#documentation)

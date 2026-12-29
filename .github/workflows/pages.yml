@@ -9,7 +9,8 @@ name: Benchmarks page
 # PMD and Flow Scanner releases, and by hand. compare.yml stays the check on
 # pull requests and main; this job only reports on released versions.
 #
-# The comparison scripts come from the release tag, so they match the binary.
+# The LWC harness uses the workflow revision with release-tag fixtures and binary.
+# Other comparison scripts come from the release tag.
 # A failed run publishes nothing and the page keeps the last good result.
 
 on:
@@ -259,9 +260,44 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  lwc:
+    name: aplint vs Salesforce ESLint
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Checkout fixtures from the measured release
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          sparse-checkout: tests/fixtures/rules
+          path: target/lwc-release
+          persist-credentials: false
+      - name: Download aplint release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: *download
+      - uses: ./.github/actions/benchmark-lwc
+        if: hashFiles('target/lwc-release/tests/fixtures/rules/LP031.js') != ''
+        with:
+          binary: ${{ runner.temp }}/bin/aplint
+          fixtures: target/lwc-release/tests/fixtures/rules
+          runs: ${{ inputs.runs || '5' }}
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('target/lwc-release/tests/fixtures/rules/LP031.js') != ''
+        with:
+          name: pages-lwc
+          path: target/compare-lwc-out/
+          retention-days: 30
+          if-no-files-found: error
+
   publish:
     name: Publish to gh-pages
-    needs: [pmd, flows, regex, appexchange]
+    needs: [pmd, flows, regex, appexchange, lwc]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -279,6 +315,7 @@ jobs:
 
       - name: Add result
         env:
+          LWC_REPORT: ${{ runner.temp }}/results/pages-lwc/lwc.json
           APPEXCHANGE_OUT: ${{ runner.temp }}/results/pages-appexchange
           RUNNER_LABEL: GitHub-hosted ubuntu-latest (x86_64)
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
