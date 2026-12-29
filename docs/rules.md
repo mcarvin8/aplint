@@ -35,11 +35,31 @@ Run `aplint check force-app --select lwc` to check imports, expressions and deco
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts,
 TypeScript and dynamic import checks are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 31 rules default to warning.
+modules is best effort. LW012 defaults to error. The other 32 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
 `@lwc/lwc-platform/no-wire-service`. The `LP03` prefix selects LP030 and LP031.
+
+### LT004
+
+`valid-apex-method-invocation` checks direct calls to default imports from
+`@salesforce/apex/` and `@salesforce/apexContinuation/`. Pass no arguments or a
+single object whose keys are the Apex parameter names.
+
+```js
+import search from '@salesforce/apex/AccountController.search';
+
+search('Acme');              // LT004
+search('Acme', 10);          // LT004
+search({ term: 'Acme', limitSize: 10 });
+```
+
+The rule flags multiple arguments and single literals, templates or arrays. It
+also checks a `const` initialized directly with one of those values. It skips
+mutable bindings and unresolved values. It does not read Apex signatures or
+validate parameter names. Select it with `LT004` or
+`@salesforce/lightning/valid-apex-method-invocation`.
 
 ### LW009
 

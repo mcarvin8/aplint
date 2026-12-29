@@ -248,3 +248,30 @@ fn wire_rules_select_independently_and_handle_invalid_targets() {
         assert!(hits.iter().all(|d| d.code == code));
     }
 }
+
+#[test]
+fn apex_invocation_checks_respect_selectors_and_suppressions() {
+    let source = "import find from '@salesforce/apex/Search.find';
+        find(42);
+        find('a', 'b');
+        find(null); // NOPMD
+        document.querySelector('div');";
+    let ws = workspace(
+        r#"select=['LT']
+[rules."@salesforce/lightning/valid-apex-method-invocation"]
+severity='error'"#,
+    );
+    let hits = ws.linter().lint("lwc/card/card.js", source);
+    assert_eq!(hits.len(), 2);
+    assert!(
+        hits.iter()
+            .all(|d| d.code == "LT004" && d.severity == Severity::Error)
+    );
+    assert!(hits[0].message.contains("named parameters"));
+    assert!(hits[1].message.contains("single object"));
+
+    let core = workspace("select=['LW']");
+    let hits = core.linter().lint("lwc/card/card.js", source);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].code, "LW009");
+}

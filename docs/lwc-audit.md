@@ -4,18 +4,18 @@ LWC JavaScript checks share one parse. Expression checks use Oxc semantic nodes
 and scope bindings. Import-only selections skip semantic analysis. Class checks validate `@api` and
 `@track`. Wire checks resolve adapter imports by symbol. Aura can reuse scope resolution with a separate script entry point and policy.
 
-The [32 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW009, LW012, LW013, LW017,
-LW018, LW028 through LW031, LP001 through LP003, LP010 through LP026, LP028, LP030 and LP031 are available.
+The [33 LWC rules](rules.md#lwc-javascript) use Oxc 0.75.0. LW009, LW012, LW013, LW017,
+LW018, LW028 through LW031, LP001 through LP003, LP010 through LP026, LP028, LP030, LP031 and LT004 are available.
 The remaining IDs are proposals. ESLint is only needed to reproduce the fixture comparison.
 
 ```sh
 cargo build --locked
-npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @babel/core@7.27.4 @babel/eslint-parser@7.27.5 @lwc/eslint-plugin-lwc@3.5.0 @lwc/eslint-plugin-lwc-platform@6.3.0 @salesforce/eslint-config-lwc@4.1.2
+npm install --prefix target/lightning-audit --no-save --ignore-scripts eslint@9.39.5 @babel/core@7.27.4 @babel/eslint-parser@7.27.5 @lwc/eslint-plugin-lwc@3.5.0 @lwc/eslint-plugin-lwc-platform@6.3.0 @salesforce/eslint-config-lwc@4.1.2 @salesforce/eslint-plugin-lightning@2.0.0
 node scripts/compare_lwc.cjs target/debug/aplint
 ```
 
 Use `target/debug/aplint.exe` on Windows. The comparison checks rule identity, file,
-position and severity. All 203 findings matched across 32 rules. The comparison maps Code Analyzer
+position and severity. All 219 findings matched across 33 rules. The comparison maps Code Analyzer
 severity 2 to ESLint error and severity 3 to warning.
 
 The original four rules were also tested on real components. At commit `d858502` of
@@ -36,6 +36,12 @@ Commerce and Experience patterns. Both tools reported zero findings on the origi
 133 modules. Adding one violation of each wire rule per copy produced 532 matching
 findings. A class-level `@wire(adapter)` crashes the pinned ESLint unknown-adapter
 rule during scope lookup. A separate native test verifies LW031 on this invalid target.
+
+LT004 matched 16 fixture findings against the Salesforce Lightning plugin. Both tools
+reported zero findings on the 133 original modules. In temporary copies, each module
+called an Apex method with a numeric constant and a continuation with two arguments.
+Both tools reported the same 266 violations and accepted the accompanying object
+and zero-argument calls.
 
 ## Scope and evidence
 
@@ -222,9 +228,8 @@ Review symbol references and module compatibility before offering either edit.
    manifests. Verify CLI, Node, cache invalidation and LSP UTF-16 ranges on unsaved edits.
    Check that Apex-only scans incur no JS parsing.
 4. **Bindings and decorators.** LW009, LW012, LP001 and LP028 now cover the
-   probe above plus shadowed locals. LT004 needs import resolution and argument shape,
-   including continuation imports. Test zero arguments, one object, primitives and
-   multiple arguments before considering Apex signature lookup. Capture effective ESLint
+   probe above plus shadowed locals. LT004 resolves default Apex and continuation
+   imports and checks argument count and shape without looking up Apex signatures. Capture effective ESLint
    options for version maps, namespace restrictions and wire adapters before porting.
 5. **Parity and rollout.** Compare cold and repeated runs on a pinned
    [LWC Recipes](https://github.com/trailheadapps/lwc-recipes) revision. Record file sets,

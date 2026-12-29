@@ -7,6 +7,7 @@ use oxc_ast::{
 use oxc_semantic::SemanticBuilder;
 use oxc_span::GetSpan;
 
+mod apex;
 mod decorators;
 mod wire;
 
@@ -114,8 +115,16 @@ static WIRE: Check = check!(
     "Validate @wire arguments and decorator targets."
 );
 
-const CHECKS: [&Check; 11] = [
-    &AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK, &USAGE, &UNKNOWN, &GRAPHQL, &WIRE,
+static APEX: Check = check!(
+    "LT004",
+    "@salesforce/lightning/",
+    "valid-apex-method-invocation",
+    Warning,
+    "Pass an Apex method no arguments or a single object containing named parameters."
+);
+
+const CHECKS: [&Check; 12] = [
+    &AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK, &USAGE, &UNKNOWN, &GRAPHQL, &WIRE, &APEX,
 ];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
@@ -130,6 +139,7 @@ pub(super) fn aliases(code: &str) -> &'static [&'static str] {
 }
 
 pub(super) struct Checks {
+    apex: bool,
     aura: bool,
     process: bool,
     query: bool,
@@ -142,6 +152,7 @@ impl Checks {
     pub(super) fn new(rules: &[&dyn Rule]) -> Self {
         let selected = |check: &Check| rules.iter().any(|r| r.meta().code == check.0.code);
         Self {
+            apex: selected(&APEX),
             aura: selected(&AURA),
             process: selected(&PROCESS),
             query: selected(&QUERY),
@@ -161,7 +172,8 @@ impl Checks {
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.aura
+        self.apex
+            || self.aura
             || self.process
             || self.query
             || self.html
@@ -187,6 +199,12 @@ impl Checks {
             let parent = nodes.parent_kind(node.id());
             let check = match kind {
                 AstKind::CallExpression(call) if self.query && is_query(&call.callee) => &QUERY,
+                AstKind::CallExpression(call) if self.apex => {
+                    if let Some(message) = apex::invalid_invocation(call, &semantic) {
+                        hits.push((call.span.start, APEX.0, message.into()));
+                    }
+                    continue;
+                }
                 _ if self.aura && identifier(kind) == Some("$A") => &AURA,
                 _ if self.html && is_html(kind, parent) => &HTML,
                 // Match the plugin's current-scope exception for process.
