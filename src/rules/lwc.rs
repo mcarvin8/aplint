@@ -309,7 +309,9 @@ impl Scanner {
                 format!("{} ({source})", rule.meta.description),
             ));
         };
-        policy::scan(&self.imports, &parsed, path, options, &mut report);
+        let disabled =
+            policy::directives(&self.imports, &parsed.program, path, options, &mut report);
+        policy::scan(&self.imports, &parsed, options, &mut report);
         for statement in &parsed.program.body {
             let Statement::ImportDeclaration(import) = statement else {
                 continue;
@@ -370,11 +372,13 @@ impl Scanner {
         hits.sort_by_key(|hit| hit.0);
         let comments = Comments::new(src);
         let mut out = Vec::new();
+        let mut line_start = 0;
         let (mut cursor, mut line, mut column) = (0, 1, 1);
         for (offset, meta, message) in hits {
             let offset = offset as usize;
-            for ch in src[cursor..offset].chars() {
+            for (i, ch) in src[cursor..offset].char_indices() {
                 if ch == '\n' {
+                    line_start = cursor + i + 1;
                     line += 1;
                     column = 1;
                 } else {
@@ -382,6 +386,13 @@ impl Scanner {
                 }
             }
             cursor = offset;
+            if !disabled.is_empty()
+                && aliases(meta.code)
+                    .iter()
+                    .any(|name| disabled.contains(&(line_start, *name)))
+            {
+                continue;
+            }
             if !comments.suppresses(line, meta) {
                 out.push(Diagnostic {
                     path: path.into(),

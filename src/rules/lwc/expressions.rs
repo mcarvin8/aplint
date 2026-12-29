@@ -8,6 +8,7 @@ use oxc_semantic::SemanticBuilder;
 use oxc_span::GetSpan;
 
 mod apex;
+mod browser;
 mod decorators;
 mod wire;
 
@@ -48,6 +49,27 @@ static PROCESS: Check = check!(
     "no-process-env",
     Warning,
     "Avoid using process in Lightning Web Components."
+);
+static ASYNC: Check = check!(
+    "LW005",
+    "@lwc/lwc/",
+    "no-async-operation",
+    Warning,
+    "Avoid setTimeout, setInterval and requestAnimationFrame in Lightning Web Components."
+);
+static CHILDREN: Check = check!(
+    "LW016",
+    "@lwc/lwc/",
+    "no-template-children",
+    Warning,
+    "Avoid direct access to the children of this.template."
+);
+static EVENT: Check = check!(
+    "LW019",
+    "@lwc/lwc/",
+    "prefer-custom-event",
+    Warning,
+    "Use CustomEvent instead of Event to dispatch events."
 );
 static QUERY: Check = check!(
     "LW009",
@@ -123,8 +145,9 @@ static APEX: Check = check!(
     "Pass an Apex method no arguments or a single object containing named parameters."
 );
 
-const CHECKS: [&Check; 12] = [
-    &AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK, &USAGE, &UNKNOWN, &GRAPHQL, &WIRE, &APEX,
+const CHECKS: [&Check; 15] = [
+    &ASYNC, &CHILDREN, &EVENT, &AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK, &USAGE,
+    &UNKNOWN, &GRAPHQL, &WIRE, &APEX,
 ];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
@@ -139,6 +162,9 @@ pub(super) fn aliases(code: &str) -> &'static [&'static str] {
 }
 
 pub(super) struct Checks {
+    timers: bool,
+    children: bool,
+    event: bool,
     apex: bool,
     aura: bool,
     process: bool,
@@ -152,6 +178,9 @@ impl Checks {
     pub(super) fn new(rules: &[&dyn Rule]) -> Self {
         let selected = |check: &Check| rules.iter().any(|r| r.meta().code == check.0.code);
         Self {
+            timers: selected(&ASYNC),
+            children: selected(&CHILDREN),
+            event: selected(&EVENT),
             apex: selected(&APEX),
             aura: selected(&AURA),
             process: selected(&PROCESS),
@@ -172,7 +201,10 @@ impl Checks {
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.apex
+        self.timers
+            || self.children
+            || self.event
+            || self.apex
             || self.aura
             || self.process
             || self.query
@@ -196,8 +228,23 @@ impl Checks {
                 }
                 continue;
             }
+            if self.children {
+                if let Some(pos) = browser::template_child(kind) {
+                    hits.push((pos, CHILDREN.0, CHILDREN.0.description.into()));
+                }
+            }
             let parent = nodes.parent_kind(node.id());
             let check = match kind {
+                AstKind::CallExpression(call)
+                    if self.timers && browser::timer(&call.callee, &semantic) =>
+                {
+                    &ASYNC
+                }
+                AstKind::NewExpression(new)
+                    if self.event && browser::global(&new.callee, "Event", &semantic) =>
+                {
+                    &EVENT
+                }
                 AstKind::CallExpression(call) if self.query && is_query(&call.callee) => &QUERY,
                 AstKind::CallExpression(call) if self.apex => {
                     if let Some(message) = apex::invalid_invocation(call, &semantic) {

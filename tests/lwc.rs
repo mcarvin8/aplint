@@ -363,3 +363,37 @@ import(`c/${name}`);"#;
         assert_eq!(hits.iter().map(|d| d.line).collect::<Vec<_>>(), lines);
     }
 }
+
+#[test]
+fn browser_checks_select_independently_and_resolve_local_bindings() {
+    let src = "window.setTimeout(run);\nthis.template.children;\nnew Event('ready');\nfunction local(window, Event) { window.setTimeout(run); new Event('ready'); }";
+    for (selector, code, line, column) in [
+        ("@lwc/lwc/no-async-operation", "LW005", 1, 1),
+        ("no-template-children", "LW016", 2, 15),
+        ("LW019", "LW019", 3, 1),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint("lwc/card/card.js", src);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(
+            (hits[0].code.as_ref(), hits[0].line, hits[0].column),
+            (code, line, column)
+        );
+    }
+}
+
+#[test]
+fn named_eslint_directives_apply_only_to_the_target_rule_and_line() {
+    let src = "setTimeout(run); // eslint-disable-line @lwc/lwc/no-async-operation\r\n\
+        // eslint-disable-next-line @lwc/lwc/no-async-operation -- debounce\r\n\
+        setTimeout(run); new Event('change');\r\n\
+        setTimeout(run);\r\n\
+        // eslint-disable-next-line @lwc/lwc/no-async-operation, @lwc/lwc/prefer-custom-event\r\n\
+        setTimeout(run); new Event('change');\r\n\
+        // eslint-disable-next-line\r\n\
+        setTimeout(run);";
+    let ws = workspace("select=['LW005','LW019']");
+    let hits = ws.linter().lint("lwc/card/card.js", src);
+    let found: Vec<_> = hits.iter().map(|d| (d.code.as_ref(), d.line)).collect();
+    assert_eq!(found, [("LW019", 3), ("LW005", 4), ("LW005", 8)]);
+}
