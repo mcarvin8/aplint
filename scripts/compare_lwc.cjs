@@ -18,7 +18,10 @@ const babel = load('@babel/eslint-parser');
 assert.equal(load('@babel/eslint-parser/package.json').version, '7.27.5');
 const config = load('@salesforce/eslint-config-lwc/base')[0].rules;
 assert.equal(load('@salesforce/eslint-config-lwc/package.json').version, '4.1.2');
+const lightning = load('@salesforce/eslint-plugin-lightning');
+assert.equal(load('@salesforce/eslint-plugin-lightning/package.json').version, '2.0.0');
 const names = {
+  LT004: 'valid-apex-method-invocation',
   LW017: 'no-unexpected-wire-adapter-usages',
   LW018: 'no-unknown-wire-adapters',
   LW029: 'valid-graphql-wire-adapter-callback-parameters',
@@ -52,7 +55,8 @@ const names = {
   LP030: 'no-site-import',
   LP031: 'no-wire-service',
 };
-const qualified = code => (code.startsWith('LW') ? '@lwc/lwc/' : '@lwc/lwc-platform/') + names[code];
+const prefixes = { LW: '@lwc/lwc/', LP: '@lwc/lwc-platform/', LT: '@salesforce/lightning/' };
+const qualified = code => prefixes[code.slice(0, 2)] + names[code];
 const rules = Object.fromEntries(Object.keys(names).map(code => [qualified(code), code === 'LW012' ? 2 : 1]));
 const configured = { ...rules };
 for (const id of ['LW017', 'LW018']) {
@@ -81,7 +85,7 @@ try {
           },
         },
       },
-      plugins: { '@lwc/lwc-platform': platform, '@lwc/lwc': lwc },
+      plugins: { '@lwc/lwc-platform': platform, '@lwc/lwc': lwc, '@salesforce/lightning': lightning },
       rules: configured,
     });
     for (const m of messages) assert(!m.fatal, m.message);

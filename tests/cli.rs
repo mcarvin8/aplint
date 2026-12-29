@@ -35,7 +35,11 @@ fn codes_are_unique_and_match_category() {
             rules::Category::Flow => '7',
             rules::Category::Regex => '9',
             rules::Category::Lwc => {
-                assert!(m.code.starts_with("LP") || m.code.starts_with("LW"));
+                assert!(
+                    ["LP", "LW", "LT"]
+                        .iter()
+                        .any(|prefix| m.code.starts_with(prefix))
+                );
                 '0'
             }
             rules::Category::Documentation => '8',
