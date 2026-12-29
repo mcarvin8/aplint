@@ -27,6 +27,7 @@ pub struct Options {
     pub excessive_public_count: ExcessivePublicCount,
     pub too_many_fields: TooManyFields,
     pub ncss_count: NcssCount,
+    pub inline_disable_whitelist: BTreeMap<String, globset::GlobSet>,
     pub deprecated_modules: DeprecatedModules,
     pub restricted_namespaces: RestrictedNamespaces,
     pub apex_doc: ApexDoc,
@@ -75,6 +76,28 @@ impl Options {
                 .map_err(|e: toml::de::Error| e.message().to_string())
         }
         match rule {
+            "no-inline-disable" => {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct InlineDisable {
+                    whitelist: BTreeMap<String, Vec<String>>,
+                }
+                let policy: InlineDisable = parse(table)?;
+                let mut compiled = BTreeMap::new();
+                for (rule, paths) in policy.whitelist {
+                    let mut set = globset::GlobSetBuilder::new();
+                    for path in paths {
+                        set.add(
+                            globset::GlobBuilder::new(&path)
+                                .literal_separator(true)
+                                .build()
+                                .map_err(|e| e.to_string())?,
+                        );
+                    }
+                    compiled.insert(rule, set.build().map_err(|e| e.to_string())?);
+                }
+                self.inline_disable_whitelist = compiled;
+            }
             "no-deprecated-module-import" => self.deprecated_modules = parse(table)?,
             "no-restricted-namespaces" => {
                 let policy: RestrictedNamespaces = parse(table)?;

@@ -35,11 +35,11 @@ Run `aplint check force-app --select lwc` to check imports, expressions and deco
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts and
 TypeScript are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 37 rules default to warning.
+modules is best effort. LW012 defaults to error. The other 40 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
-`@lwc/lwc-platform/no-wire-service`. The `LP03` prefix selects LP030 and LP031.
+`@lwc/lwc-platform/no-wire-service`. The `LP03` prefix selects LP030 through LP032.
 
 ### LT004
 
@@ -167,6 +167,26 @@ module names. The default list is empty. Set your project policy in `aplint.toml
 deprecated = ["c/legacy", "c/oldUtils"]
 ```
 
+### LP007
+
+`no-dynamic-import-identifier` flags computed module paths such as `import(name)`,
+string concatenation and interpolated templates. A literal or a template without
+substitutions passes this check.
+
+### LP009
+
+`no-inline-disable` reports each named rule in an `eslint-disable-line` or
+`eslint-disable-next-line` line comment. Block comments and directives without rule
+names are skipped. Findings point to the beginning of the directive line.
+
+To allow specific exceptions, use aplint path globs for each ESLint rule in
+`aplint.toml`. Use `**/` to match any leading directories.
+
+```toml
+[rules.no-inline-disable.whitelist]
+no-console = ["**/lwc/debugPanel/*.js"]
+```
+
 ### LP010
 
 `no-interop` flags whole-module and default imports from `aura`.
@@ -268,6 +288,17 @@ namespaces = ["forcegen", "internal"]
 
 `no-wire-service` flags the exact module name `wire-service`. For the LWC wire
 decorator, use `import { wire } from 'lwc';`.
+
+### LP032
+
+`valid-dynamic-import-hint` checks the first comment immediately after a dynamic
+import's module argument. The hint requires a literal argument and accepts the
+`@salesforce/client/formFactor` key with `SMALL` or `LARGE`. Move ordinary comments
+outside the import expression.
+
+```js
+import('c/phone' /* "@salesforce/client/formFactor": "SMALL" */);
+```
 
 ## Regex rules
 

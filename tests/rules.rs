@@ -16,7 +16,13 @@ fn expected(src: &str, code: &str) -> Vec<usize> {
     let mut out = Vec::new();
     for (i, line) in src.lines().enumerate() {
         if let Some((_, rest)) = line.split_once("expect:") {
-            let rest = rest.split("-->").next().unwrap();
+            let rest = rest
+                .split("-->")
+                .next()
+                .unwrap()
+                .split("*/")
+                .next()
+                .unwrap();
             for c in rest.split(',').map(str::trim) {
                 if c == code {
                     out.push(i + 1);

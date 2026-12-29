@@ -1,12 +1,15 @@
 //! Module policies shared by imports and re-exports.
 use super::{ImportRule, Target};
 use crate::rules::options::Options;
+use oxc_ast::ast::Program;
 use oxc_ast::ast::{
     Expression, ImportDeclarationSpecifier, ImportExpression, ModuleExportName, Statement,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::ParserReturn;
 use oxc_span::GetSpan;
+use regex::Regex;
+use std::sync::LazyLock;
 
 fn supported(name: &ModuleExportName<'_>) -> bool {
     let ModuleExportName::IdentifierName(id) = name else {
@@ -42,19 +45,103 @@ fn restricted(source: &str, namespaces: &[String]) -> bool {
     !matches!(ns, "." | "..") && namespaces.iter().any(|n| n == ns)
 }
 
-struct Dynamic<'s, F> {
+fn directives(
+    program: &Program<'_>,
+    path: &str,
+    options: &Options,
+    mut report: impl FnMut(&str, u32),
+) {
+    let src = program.source_text;
+    for comment in program.comments.iter().filter(|c| c.is_line()) {
+        let text = comment.content_span().source_text(src).trim();
+        let Some(names) = text
+            .strip_prefix("eslint-disable-next-line")
+            .or_else(|| text.strip_prefix("eslint-disable-line"))
+        else {
+            continue;
+        };
+        if names.is_empty() {
+            continue;
+        }
+        // The plugin anchors all reports at the beginning of the directive line.
+        let line = src[..comment.span.start as usize]
+            .rfind('\n')
+            .map_or(0, |i| i + 1);
+        for name in names.split(',').map(str::trim) {
+            if !options
+                .inline_disable_whitelist
+                .get(name)
+                .is_some_and(|paths| paths.is_match(path))
+            {
+                report(name, line as u32);
+            }
+        }
+    }
+}
+
+fn hint<'a>(program: &Program<'a>, node: &ImportExpression<'_>) -> Option<&'a str> {
+    let end = node.source.span().end;
+    let i = program.comments.partition_point(|c| c.span.start < end);
+    let comment = program.comments.get(i)?;
+    let src = program.source_text;
+    // Only the first comment before the next token belongs to this argument.
+    if !src[end as usize..comment.span.start as usize]
+        .trim_start()
+        .is_empty()
+    {
+        return None;
+    }
+    Some(comment.content_span().source_text(src).trim())
+}
+
+fn validate_hint(text: &str, literal: bool, mut report: impl FnMut(&str)) {
+    static HINT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"^"([^\s"]+)"\s*:\s*"([^"]*)"$"#).unwrap());
+    let Some(parts) = HINT.captures(text) else {
+        report("expected a quoted hint key and value");
+        return;
+    };
+    if !literal {
+        report("hints require a literal module name");
+    }
+    if &parts[1] != "@salesforce/client/formFactor" || !matches!(&parts[2], "SMALL" | "LARGE") {
+        report("use @salesforce/client/formFactor with SMALL or LARGE");
+    }
+}
+
+struct Dynamic<'s, 'a, F> {
+    program: &'s Program<'a>,
+    banned: Option<&'s ImportRule>,
+    value: Option<&'s ImportRule>,
+    hints: Option<&'s ImportRule>,
     namespaces: &'s [String],
     report: F,
 }
-impl<'a, F: FnMut(&str, u32)> Visit<'a> for Dynamic<'_, F> {
+impl<'a, F: FnMut(&ImportRule, &str, u32)> Visit<'a> for Dynamic<'_, 'a, F> {
     fn visit_import_expression(&mut self, node: &ImportExpression<'a>) {
         let source = match &node.source {
             Expression::StringLiteral(s) => Some(s.value),
             Expression::TemplateLiteral(t) if t.is_no_substitution_template() => t.quasi(),
             _ => None,
         };
-        if let Some(source) = source.filter(|s| restricted(s, self.namespaces)) {
-            (self.report)(source.as_str(), node.span.start);
+        let pos = node.span.start;
+        if let (Some(rule), Some(source)) = (self.banned, source) {
+            if restricted(&source, self.namespaces) {
+                (self.report)(rule, source.as_str(), pos);
+            }
+        }
+        if let Some(rule) = self
+            .value
+            .filter(|_| !node.source.is_literal() && !node.source.is_no_substitution_template())
+        {
+            (self.report)(rule, "computed module name", pos);
+        }
+        if let Some(rule) = self.hints {
+            if let Some(text) = hint(self.program, node) {
+                validate_hint(text, node.source.is_literal(), |reason| {
+                    (self.report)(rule, reason, pos)
+                });
+            }
         }
         walk::walk_import_expression(self, node);
     }
@@ -63,6 +150,7 @@ impl<'a, F: FnMut(&str, u32)> Visit<'a> for Dynamic<'_, F> {
 pub(super) fn scan(
     rules: &[&ImportRule],
     parsed: &ParserReturn<'_>,
+    path: &str,
     options: &Options,
     report: &mut impl FnMut(&ImportRule, &str, u32),
 ) {
@@ -75,12 +163,34 @@ pub(super) fn scan(
     let old = rules
         .iter()
         .find(|r| matches!(r.target, Target::Deprecated));
-    if let Some(rule) = banned.filter(|_| !parsed.module_record.dynamic_imports.is_empty()) {
-        Dynamic {
-            namespaces,
-            report: |s: &str, pos| report(rule, s, pos),
+    if let Some(rule) = rules
+        .iter()
+        .find(|r| matches!(r.target, Target::InlineDisable))
+    {
+        directives(&parsed.program, path, options, |name, pos| {
+            report(rule, name, pos)
+        });
+    }
+    if !parsed.module_record.dynamic_imports.is_empty() {
+        let value = rules
+            .iter()
+            .copied()
+            .find(|r| matches!(r.target, Target::DynamicValue));
+        let hints = rules
+            .iter()
+            .copied()
+            .find(|r| matches!(r.target, Target::Hint));
+        if [banned.copied(), value, hints].iter().any(Option::is_some) {
+            Dynamic {
+                program: &parsed.program,
+                namespaces,
+                banned: banned.copied(),
+                value,
+                hints,
+                report: &mut *report,
+            }
+            .visit_program(&parsed.program);
         }
-        .visit_program(&parsed.program);
     }
     for stmt in &parsed.program.body {
         let source = match stmt {
