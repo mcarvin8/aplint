@@ -35,7 +35,7 @@ Run `aplint check force-app --select lwc` to check imports, expressions and deco
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts and
 TypeScript are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 40 rules default to warning.
+modules is best effort. LW012 defaults to error. The other 43 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
@@ -60,6 +60,12 @@ also checks a `const` initialized directly with one of those values. It skips
 mutable bindings and unresolved values. It does not read Apex signatures or
 validate parameter names. Select it with `LT004` or
 `@salesforce/lightning/valid-apex-method-invocation`.
+
+### LW005
+
+`no-async-operation` flags calls to the global `setTimeout`, `setInterval` and
+`requestAnimationFrame` functions, including calls through `window`. Local bindings
+with the same names are skipped.
 
 ### LW008
 
@@ -86,6 +92,13 @@ Select it with `@lwc/lwc/no-inner-html` or use `LW` for all core LWC rules.
 For example, rename `@api Title` to `@api title`. Like ESLint, this rule reports at the
 opening brace of the class and includes the member name in the message.
 
+### LW016
+
+`no-template-children` flags access to `children`, `childNodes`, `firstChild`,
+`firstElementChild`, `lastChild` and `lastElementChild` on `this.template`. It also
+reports the first restricted property in a destructuring declaration such as
+`const { template: { firstChild } } = this`.
+
 ### LW017
 
 `no-unexpected-wire-adapter-usages` flags restricted adapters used outside the first
@@ -101,6 +114,12 @@ preset accepts named and default imports from `lightning/**` and `@salesforce/**
 plus `*Adapter` exports from `commerce/*Api` and `get*` exports from `experience/*Api`.
 Local functions, unresolved names and namespace imports fail this check. LW017 and LW018
 use the adapter lists from `@salesforce/eslint-config-lwc` 4.1.2.
+
+### LW019
+
+`prefer-custom-event` flags construction of the global `Event` with `new Event(...)`.
+Use `new CustomEvent(...)` to dispatch component events. Locally defined constructors
+and qualified names such as `window.Event` are skipped.
 
 ### LW028
 
@@ -178,6 +197,12 @@ substitutions passes this check.
 `no-inline-disable` reports each named rule in an `eslint-disable-line` or
 `eslint-disable-next-line` line comment. Block comments and directives without rule
 names are skipped. Findings point to the beginning of the directive line.
+
+A line comment naming a qualified ESLint rule, such as
+`// eslint-disable-next-line @lwc/lwc/no-async-operation`, suppresses that LWC
+finding on the target line even when LP009 is disabled. LP009 still reports the
+directive when enabled. Use comma-separated names to target multiple rules.
+Blanket ESLint directives and block comments do not suppress aplint findings.
 
 To allow specific exceptions, use aplint path globs for each ESLint rule in
 `aplint.toml`. Use `**/` to match any leading directories.

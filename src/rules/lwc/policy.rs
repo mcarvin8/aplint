@@ -9,7 +9,7 @@ use oxc_ast_visit::{Visit, walk};
 use oxc_parser::ParserReturn;
 use oxc_span::GetSpan;
 use regex::Regex;
-use std::sync::LazyLock;
+use std::{collections::BTreeSet, sync::LazyLock};
 
 fn supported(name: &ModuleExportName<'_>) -> bool {
     let ModuleExportName::IdentifierName(id) = name else {
@@ -45,19 +45,25 @@ fn restricted(source: &str, namespaces: &[String]) -> bool {
     !matches!(ns, "." | "..") && namespaces.iter().any(|n| n == ns)
 }
 
-fn directives(
-    program: &Program<'_>,
+pub(super) fn directives<'a>(
+    rules: &[&ImportRule],
+    program: &Program<'a>,
     path: &str,
     options: &Options,
-    mut report: impl FnMut(&str, u32),
-) {
+    report: &mut impl FnMut(&ImportRule, &str, u32),
+) -> BTreeSet<(usize, &'a str)> {
+    let rule = rules
+        .iter()
+        .find(|r| matches!(r.target, Target::InlineDisable));
+    let mut disabled = BTreeSet::new();
     let src = program.source_text;
     for comment in program.comments.iter().filter(|c| c.is_line()) {
         let text = comment.content_span().source_text(src).trim();
-        let Some(names) = text
-            .strip_prefix("eslint-disable-next-line")
-            .or_else(|| text.strip_prefix("eslint-disable-line"))
-        else {
+        let (names, next) = if let Some(names) = text.strip_prefix("eslint-disable-next-line") {
+            (names, true)
+        } else if let Some(names) = text.strip_prefix("eslint-disable-line") {
+            (names, false)
+        } else {
             continue;
         };
         if names.is_empty() {
@@ -67,16 +73,31 @@ fn directives(
         let line = src[..comment.span.start as usize]
             .rfind('\n')
             .map_or(0, |i| i + 1);
+        // Only explicitly named ESLint aliases suppress native LWC findings.
+        if names.starts_with(char::is_whitespace) {
+            let target = if next {
+                let end = comment.span.end as usize;
+                src[end..].find('\n').map(|i| end + i + 1)
+            } else {
+                Some(line)
+            };
+            if let Some(target) = target {
+                let list = names.split_once(" --").map_or(names, |(list, _)| list);
+                disabled.extend(list.split(',').map(|name| (target, name.trim())));
+            }
+        }
+        let Some(rule) = rule else { continue };
         for name in names.split(',').map(str::trim) {
             if !options
                 .inline_disable_whitelist
                 .get(name)
                 .is_some_and(|paths| paths.is_match(path))
             {
-                report(name, line as u32);
+                report(rule, name, line as u32);
             }
         }
     }
+    disabled
 }
 
 fn hint<'a>(program: &Program<'a>, node: &ImportExpression<'_>) -> Option<&'a str> {
@@ -150,7 +171,6 @@ impl<'a, F: FnMut(&ImportRule, &str, u32)> Visit<'a> for Dynamic<'_, 'a, F> {
 pub(super) fn scan(
     rules: &[&ImportRule],
     parsed: &ParserReturn<'_>,
-    path: &str,
     options: &Options,
     report: &mut impl FnMut(&ImportRule, &str, u32),
 ) {
@@ -163,14 +183,6 @@ pub(super) fn scan(
     let old = rules
         .iter()
         .find(|r| matches!(r.target, Target::Deprecated));
-    if let Some(rule) = rules
-        .iter()
-        .find(|r| matches!(r.target, Target::InlineDisable))
-    {
-        directives(&parsed.program, path, options, |name, pos| {
-            report(rule, name, pos)
-        });
-    }
     if !parsed.module_record.dynamic_imports.is_empty() {
         let value = rules
             .iter()
