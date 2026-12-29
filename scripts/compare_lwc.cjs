@@ -16,7 +16,13 @@ const lwc = load('@lwc/eslint-plugin-lwc');
 assert.equal(load('@lwc/eslint-plugin-lwc/package.json').version, '3.5.0');
 const babel = load('@babel/eslint-parser');
 assert.equal(load('@babel/eslint-parser/package.json').version, '7.27.5');
+const config = load('@salesforce/eslint-config-lwc/base')[0].rules;
+assert.equal(load('@salesforce/eslint-config-lwc/package.json').version, '4.1.2');
 const names = {
+  LW017: 'no-unexpected-wire-adapter-usages',
+  LW018: 'no-unknown-wire-adapters',
+  LW029: 'valid-graphql-wire-adapter-callback-parameters',
+  LW031: 'valid-wire',
   LW013: 'no-leading-uppercase-api-name',
   LW028: 'valid-api',
   LW030: 'valid-track',
@@ -48,6 +54,11 @@ const names = {
 };
 const qualified = code => (code.startsWith('LW') ? '@lwc/lwc/' : '@lwc/lwc-platform/') + names[code];
 const rules = Object.fromEntries(Object.keys(names).map(code => [qualified(code), code === 'LW012' ? 2 : 1]));
+const configured = { ...rules };
+for (const id of ['LW017', 'LW018']) {
+  const key = qualified(id);
+  configured[key] = [rules[key], config[key][1]];
+}
 const linter = new Linter();
 const root = fs.mkdtempSync(join(tmpdir(), 'aplint-lwc-'));
 try {
@@ -71,7 +82,7 @@ try {
         },
       },
       plugins: { '@lwc/lwc-platform': platform, '@lwc/lwc': lwc },
-      rules,
+      rules: configured,
     });
     for (const m of messages) assert(!m.fatal, m.message);
     assert(messages.some(m => m.ruleId === qualified(code)), file);

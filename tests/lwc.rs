@@ -215,3 +215,36 @@ fn track_rejects_auto_accessors_and_ignores_unrelated_calls() {
     assert_eq!(hits.len(), 1);
     assert_eq!((&*hits[0].code, hits[0].line), ("LW030", 2));
 }
+
+#[test]
+fn wire_rules_select_independently_and_handle_invalid_targets() {
+    let source = "import { getRecord as read } from 'lightning/uiRecordApi';
+        import { graphql } from 'lightning/graphql';
+        read();
+        @wire(read)
+        class Panel {
+            @wire(read) static accessor row;
+            @wire(local) invalid;
+            @wire(graphql) result({ error }) {}
+            @wire(read) ok;
+        }";
+    for (selector, code, lines) in [
+        (
+            "@lwc/lwc/no-unexpected-wire-adapter-usages",
+            "LW017",
+            &[3][..],
+        ),
+        ("LW018", "LW018", &[7][..]),
+        ("LW029", "LW029", &[8][..]),
+        ("valid-wire", "LW031", &[4, 6, 6][..]),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint("lwc/card/card.js", source);
+        assert_eq!(
+            hits.iter().map(|d| d.line).collect::<Vec<_>>(),
+            lines,
+            "{selector}"
+        );
+        assert!(hits.iter().all(|d| d.code == code));
+    }
+}

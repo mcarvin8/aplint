@@ -212,6 +212,17 @@ export default class Panel extends LightningElement { @api value; }";
     c.bench_function("lwc/expressions", |b| {
         b.iter(|| all.lint(path, black_box(&module)))
     });
+    let wire = "import { getRecord as load } from 'lightning/uiRecordApi';
+import { api, wire, LightningElement } from 'lwc';
+export default class Panel extends LightningElement {
+    @api recordId;
+    @wire(load, { recordId: '$recordId' }) record;
+    refresh() { load(); }
+}";
+    let hits = all.lint(path, wire);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].code, "LW017");
+    c.bench_function("lwc/wire", |b| b.iter(|| all.lint(path, black_box(wire))));
 }
 
 fn bench_lint(c: &mut Criterion) {

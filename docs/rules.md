@@ -35,7 +35,7 @@ Run `aplint check force-app --select lwc` to check imports, expressions and deco
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts,
 TypeScript and dynamic import checks are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 27 rules default to warning.
+modules is best effort. LW012 defaults to error. The other 31 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
@@ -59,6 +59,22 @@ Select it with `@lwc/lwc/no-inner-html` or use `LW` for all core LWC rules.
 For example, rename `@api Title` to `@api title`. Like ESLint, this rule reports at the
 opening brace of the class and includes the member name in the message.
 
+### LW017
+
+`no-unexpected-wire-adapter-usages` flags restricted adapters used outside the first
+argument of `@wire`. For example, after `import { getRecord as load } from 'lightning/uiRecordApi'`,
+`@wire(load, { recordId: '$recordId' }) record;` is valid and `load()` is flagged.
+The restriction follows the import binding, so a local parameter named `load` is unaffected.
+Apex imports can still be called imperatively.
+
+### LW018
+
+`no-unknown-wire-adapters` checks the import behind an adapter identifier. Salesforce's
+preset accepts named and default imports from `lightning/**` and `@salesforce/**`,
+plus `*Adapter` exports from `commerce/*Api` and `get*` exports from `experience/*Api`.
+Local functions, unresolved names and namespace imports fail this check. LW017 and LW018
+use the adapter lists from `@salesforce/eslint-config-lwc` 4.1.2.
+
 ### LW028
 
 `valid-api` flags calls such as `@api()`, static public members, duplicate public names,
@@ -66,13 +82,26 @@ reserved or ambiguous names and boolean fields initialized to `true`. Decorate o
 one accessor in a getter/setter pair. The optional ESLint restriction on mixing
 underscores and uppercase letters is disabled.
 
+### LW029
+
+`valid-graphql-wire-adapter-callback-parameters` flags a binding named `error` in
+the first destructured object parameter of a method decorated with a `graphql`
+argument. Use `result({ data, errors }) {}` for the callback.
+
 ### LW030
 
 `valid-track` allows `@track` on instance fields. It flags calls such as `@track()`
 and use on classes, methods, accessors or static fields.
 
-These three checks follow the plugin's identifier matching. They recognize `@api`
+LW013, LW028 and LW030 follow the plugin's identifier matching. They recognize `@api`
 and `@track` by spelling and skip aliases such as `@publicProp` and `@lwc.api`.
+
+### LW031
+
+`valid-wire` requires an adapter identifier and, when present, an object literal as
+the second argument. Apply `@wire` to an instance field or method. Static members,
+getters, setters and classes are invalid targets. The check does not validate individual
+configuration keys against the adapter's schema.
 
 ### LP001
 
