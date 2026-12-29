@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts
+from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts, lwc_report
 
 
 REPORT = """## aplint vs Salesforce Regex
@@ -105,3 +105,21 @@ class RuleCountsTest(unittest.TestCase):
         rules.extend([dict(category='lwc')] * 3)
         self.assertEqual(rule_counts(rules), dict(apex_rules=2, flow_rules=1, regex_rules=1,
                                                   appexchange_rules=1, lwc_rules=3))
+
+
+class LwcReportTest(unittest.TestCase):
+    def test_optional_report_matches_catalog(self):
+        rules = [dict(category='lwc'), dict(category='flow')]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'lwc.json'
+            self.assertIsNone(lwc_report(path, 'old', rules))
+            report = dict(aplint='new', rules=1, projects=[dict(files=2)], speedup_geomean=3.5)
+            path.write_text(json.dumps(report))
+            self.assertEqual(lwc_report(path, 'new', rules), report)
+            for version, catalog in [('old', rules), ('new', [])]:
+                with self.assertRaises(ValueError):
+                    lwc_report(path, version, catalog)
+            report['projects'] = []
+            path.write_text(json.dumps(report))
+            with self.assertRaises(ValueError):
+                lwc_report(path, 'new', rules)

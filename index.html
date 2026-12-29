@@ -294,6 +294,7 @@ steps:
     r.flows_speedup && ["Faster than Flow Scanner", x(r.flows_speedup), "benchmarks/"],
     r.regex_speedup && ["Faster than Salesforce Regex", x(r.regex_speedup), "benchmarks/"],
     r.appexchange_speedup && ["Faster than AppExchange PMD", x(r.appexchange_speedup), "benchmarks/#appexchange"],
+    r.lwc_speedup && ["Faster than Salesforce ESLint", x(r.lwc_speedup), "benchmarks/#lwc"],
     r.apex_rules && ["Apex rules (PMD)", String(r.apex_rules), "rules/#apex"],
     r.flow_rules && ["Flow rules (Code Analyzer)", String(r.flow_rules), "rules/#flow"],
     r.regex_rules && ["Regex rules (Code Analyzer)", String(r.regex_rules), "rules/#regex"],
@@ -301,6 +302,7 @@ steps:
     r.appexchange_rules && ["AppExchange Apex rules", String(r.appexchange_rules), "rules/#appexchange"],
   ].filter(Boolean);
   const box = document.getElementById("stats");
+  box.classList.toggle("five-groups", !!r.lwc_speedup);
   box.classList.toggle("four-groups", !!r.appexchange_rules && !r.lwc_rules);
   for (const [label, value, href] of tiles) {
     const a = document.createElement("a"); a.href = href;
@@ -314,6 +316,7 @@ steps:
     `${total} rules across ${groups.length} groups. ` +
     `aplint ${r.aplint} vs PMD ${r.pmd_version}, code-analyzer-flow-engine ${r.engine_version}` +
     (r.appexchange_version ? ", code-analyzer-pmd-engine " + r.appexchange_version : "") +
+    (r.lwc_version ? ", code-analyzer-eslint-engine " + r.lwc_version : "") +
     (r.regex_version ? ` and code-analyzer-regex-engine ${r.regex_version}` : "") + ", " +
     `measured ${r.date.slice(0, 10)} on a GitHub-hosted runner. Speedups are geometric means over open-source projects.`;
 })();

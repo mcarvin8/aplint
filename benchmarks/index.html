@@ -44,6 +44,10 @@
       including repeats. Fixture checks are separate. Two intentional AL012 differences in the initial
       comparison came from nested <code>getSessionId()</code> calls in <code>Logger.cls</code> and
       <code>CMT_MetadataAPI.cls</code>. They count as differences in the reported percentage.</p>
+    <p id="lwc-method" hidden>The <a href="https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#lwc-performance">LWC benchmark</a>
+      runs Salesforce Code Analyzer's ESLint engine directly on the same JavaScript modules as aplint.
+      Times include process startup, file discovery and JSON output. The Salesforce CLI is excluded.
+      Positive fixtures run separately. Zero findings on a project do not establish rule agreement.</p>
     <p id="regex-method" hidden>The <a href="https://github.com/mcarvin8/aplint/blob/main/scripts/benchmark-regex.cjs">Regex benchmark</a>
       starts a fresh process for each timed run, including file discovery and JSON output. The reference
       runs Code Analyzer's Regex engine with Node.js and ripgrep. Startup costs can dominate small projects.
@@ -188,6 +192,8 @@ function tile(label, value, note) {
 async function show(app, index, file) {
   const run = await (await fetch(`../results/${file}`)).json();
   const view = app.querySelector("#run");
+  const lwc = run.lwc;
+  document.getElementById("lwc-method").hidden = !lwc;
   const regex = run.regex;
   const ax = run.appexchange;
   document.getElementById("ax-method").hidden = !ax;
@@ -196,6 +202,7 @@ async function show(app, index, file) {
       `aplint ${esc(run.aplint)} · PMD ${esc(run.pmd_version)} · code-analyzer-flow-engine ${esc(run.engine_version)} · ` +
       `${esc(run.python)} · ${esc(run.runner)} · ${fmtDate(run.date)}` +
       (ax ? " &middot; AppExchange engine " + esc(ax.version) + " (PMD " + esc(ax.pmd_version) + ")" : "") +
+      (lwc ? " &middot; code-analyzer-eslint-engine " + esc(lwc.version) : "") +
       (regex ? " &middot; code-analyzer-regex-engine " + esc(regex.version) : "") +
       (run.run_url.startsWith("https://") ? ` · <a href="${esc(run.run_url)}">workflow run</a>` : "")}),
     $("div", {class: "tiles"},
@@ -207,12 +214,15 @@ async function show(app, index, file) {
         run.flows.agreement ? `${run.flows.agreement.matched.toLocaleString()} findings matched` : ""),
       ax && tile("Faster than AppExchange PMD", x(ax.speedup_geomean), "geometric mean over projects"),
       ax && tile("AppExchange agreement", pct(ax.agreement.pct), ax.agreement.matched.toLocaleString() + " findings matched"),
+      lwc && tile("Faster than Salesforce ESLint", x(lwc.speedup_geomean), "LWC JavaScript, geometric mean"),
+      lwc && tile("LWC fixture matches", String(lwc.fixture.matched), lwc.fixture.eslint_only + " additional ESLint findings"),
       regex && tile("Faster than Salesforce Regex", x(regex.speedup_geomean), "geometric mean over projects"),
       regex && tile("Agreement with Salesforce Regex", pct(regex.agreement.pct),
         `${regex.agreement.matched.toLocaleString()} findings matched`)),
     $("div", {html: markdown(run.pmd.summary)}),
     $("div", {html: markdown(run.flows.summary)}));
   if (ax) view.append($("div", {id: "appexchange", html: markdown(ax.summary)}));
+  if (lwc) view.append($("div", {id: "lwc", html: markdown(lwc.summary)}));
   if (regex) view.append($("div", {id: "regex", html: markdown(regex.summary)}));
 }
 
@@ -230,6 +240,7 @@ async function main() {
     $("div", {class: "charts"},
       trend({title: "Speedup", note: "aplint vs each tool, geometric mean over projects (higher is faster)",
              series: [{name: "PMD", key: "pmd_speedup", color: "--s1"}, {name: "Flow Scanner", key: "flows_speedup", color: "--s2"},
+                      {name: "LWC", key: "lwc_speedup", color: "--s5"},
                       {name: "Regex", key: "regex_speedup", color: "--s3"},
                       {name: "AppExchange", key: "appexchange_speedup", color: "--s4"}],
              fmt: x}, index),
@@ -242,6 +253,7 @@ async function main() {
     $("div", {id: "run"}));
   pick.addEventListener("change", () => show(app, index, pick.value));
   await show(app, index, latest.file);
+  if (location.hash === "#lwc") document.getElementById("lwc")?.scrollIntoView();
   if (location.hash === "#appexchange") document.getElementById("appexchange")?.scrollIntoView();
 }
 main();

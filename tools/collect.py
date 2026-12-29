@@ -170,6 +170,19 @@ def appexchange_report(directory, rules, version):
                 projects=projects, summary=summary, speedup_geomean=speed, agreement=overall), counts
 
 
+def lwc_report(path, version, rules):
+    """Only attach measurements for the catalog published in this run."""
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        report = json.load(f)
+    if report['aplint'] != version or report['rules'] != rule_counts(rules)['lwc_rules']:
+        raise ValueError('LWC benchmark does not match the release catalog')
+    if not report['projects'] or not math.isfinite(report['speedup_geomean']) or report['speedup_geomean'] <= 0:
+        raise ValueError('Invalid LWC performance data')
+    return report
+
+
 def rule_counts(rules):
     """Count built-ins from the release catalog, independent of benchmark findings."""
     counts = dict(apex_rules=0, flow_rules=0, regex_rules=0, appexchange_rules=0, lwc_rules=0)
@@ -243,6 +256,9 @@ def main():
         'flows': flows,
         'rules': rule_agreement,
     }
+    lwc = lwc_report(os.environ.get('LWC_REPORT'), version, rules)
+    if lwc:
+        result['lwc'] = lwc
     if ax:
         result['appexchange'] = ax
     if regex:
@@ -267,6 +283,8 @@ def main():
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
         **rule_counts(rules),
     }]
+    if lwc:
+        index[-1].update(lwc_version=lwc['version'], lwc_speedup=lwc['speedup_geomean'])
     if regex:
         index[-1].update(regex_version=regex['version'], regex_speedup=regex['speedup_geomean'],
                          regex_agreement=regex['agreement']['pct'])
