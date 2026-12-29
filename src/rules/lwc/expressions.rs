@@ -58,6 +58,13 @@ static REASSIGN: Check = check!(
     Warning,
     "Avoid reassigning public @api properties."
 );
+static DEPRECATED: Check = check!(
+    "LW007",
+    "@lwc/lwc/",
+    "no-deprecated",
+    Warning,
+    "Avoid deprecated Lightning component APIs."
+);
 static ATTRIBUTES: Check = check!(
     "LW006",
     "@lwc/lwc/",
@@ -160,7 +167,8 @@ static APEX: Check = check!(
     "Pass an Apex method no arguments or a single object containing named parameters."
 );
 
-const CHECKS: [&Check; 17] = [
+const CHECKS: [&Check; 18] = [
+    &DEPRECATED,
     &REASSIGN,
     &ATTRIBUTES,
     &ASYNC,
@@ -192,6 +200,7 @@ pub(super) fn aliases(code: &str) -> &'static [&'static str] {
 }
 
 pub(super) struct Checks {
+    deprecated: bool,
     attributes: bool,
     timers: bool,
     children: bool,
@@ -209,6 +218,7 @@ impl Checks {
     pub(super) fn new(rules: &[&dyn Rule]) -> Self {
         let selected = |check: &Check| rules.iter().any(|r| r.meta().code == check.0.code);
         Self {
+            deprecated: selected(&DEPRECATED),
             attributes: selected(&ATTRIBUTES),
             timers: selected(&ASYNC),
             children: selected(&CHILDREN),
@@ -234,7 +244,8 @@ impl Checks {
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.attributes
+        self.deprecated
+            || self.attributes
             || self.timers
             || self.children
             || self.event
@@ -253,8 +264,7 @@ impl Checks {
             .build(program)
             .semantic;
         let nodes = semantic.nodes();
-        let base = self
-            .attributes
+        let base = (self.attributes || self.deprecated)
             .then(|| lifecycle::base_class(program))
             .flatten();
         let mut public = std::collections::HashSet::new();
@@ -266,7 +276,18 @@ impl Checks {
                     self.decorators.scan(class, hits, &mut public);
                 }
                 if let Some(name) = base {
-                    lifecycle::constructor(class, name, hits);
+                    if class
+                        .super_class
+                        .as_ref()
+                        .is_some_and(|s| s.is_specific_id(name))
+                    {
+                        if self.attributes {
+                            lifecycle::constructor(class, hits);
+                        }
+                        if self.deprecated && class.is_declaration() {
+                            lifecycle::deprecated(class, hits);
+                        }
+                    }
                 }
                 continue;
             }

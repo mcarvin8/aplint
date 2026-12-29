@@ -119,9 +119,9 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | PMD Apex | 68 | `security` for the security category |
 | AppExchange Apex | 13 | `appexchange` |
 | Flow Scanner | 15 | `flow` |
-| [LWC JavaScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript) | 46 | `lwc` |
+| [LWC JavaScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript) | 48 | `lwc` |
 | Regex | 6 | `regex` |
-| **Total** | **148** | `ALL` |
+| **Total** | **150** | `ALL` |
 
 Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --format json` for the rules selected in your project.
 

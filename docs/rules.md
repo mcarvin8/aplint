@@ -35,7 +35,7 @@ Run `aplint check force-app --select lwc` to check imports, expressions and deco
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts and
 TypeScript are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 45 rules default to warning.
+modules is best effort. LW012 defaults to error. The other 47 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
@@ -61,6 +61,26 @@ mutable bindings and unresolved values. It does not read Apex signatures or
 validate parameter names. Select it with `LT004` or
 `@salesforce/lightning/valid-apex-method-invocation`.
 
+### LW002
+
+`newer-version-available` recommends `lightning/graphql` for static imports of
+`lightning/uiGraphQLApi` unless your component needs Mobile Offline. It reports
+a separate finding for each named import of `refreshGraphQL`, including aliases.
+Use the wire adapter result's `refresh` method when migrating. Review compatibility
+before changing imports. This rule does not rewrite source files.
+
+Add project-specific recommendations in `aplint.toml`. Each entry requires
+`replacement` and `message`. The optional `removedExports` list names exports
+missing from the replacement. A project entry for an existing module replaces
+its entire built-in recommendation.
+
+```toml
+[rules.newer-version-available.modulesWithNewerVersions."c/legacy"]
+replacement = "c/current"
+message = "Migrate to c/current."
+removedExports = ["oldHelper"]
+```
+
 ### LW003
 
 `no-api-reassignments` flags assignments such as `this.value = next` when the
@@ -83,6 +103,13 @@ Assigning `this.title`, `this.role` or another property that reflects to an HTML
 attribute can render an attribute during construction. Move the assignment to
 `connectedCallback` or declare a field or accessor if the value is local state.
 The check skips computed names and assignments nested in conditionals or callbacks.
+
+### LW007
+
+`no-deprecated` reports static `observedAttributes` fields or getters and instance
+`attributeChangedCallback` methods on class declarations extending the imported
+`LightningElement`, including aliases. Each finding points to the class declaration.
+Use a getter and setter to observe changes to a global HTML attribute.
 
 ### LW008
 
