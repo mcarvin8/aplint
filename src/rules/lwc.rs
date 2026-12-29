@@ -2,15 +2,22 @@
 use super::{Category, Meta, Rule, Severity};
 use crate::{diagnostic::Diagnostic, suppress::Comments};
 use oxc_allocator::Allocator;
-use oxc_ast::ast::Statement;
+use oxc_ast::ast::{ImportDeclarationSpecifier, ModuleExportName, Statement};
 use oxc_parser::Parser;
 use oxc_span::SourceType;
 use std::path::Path;
 
+#[derive(Clone, Copy)]
+enum Target {
+    Source(fn(&str) -> bool),
+    Module(&'static str),
+    AuraExport(&'static str),
+}
+
 struct ImportRule {
     meta: &'static Meta,
     aliases: &'static [&'static str],
-    matches: fn(&str) -> bool,
+    target: Target,
 }
 
 impl Rule for ImportRule {
@@ -31,42 +38,144 @@ macro_rules! import_rule {
                 kinds: &[],
             },
             aliases: &[concat!("@lwc/lwc-platform/", $name)],
-            matches: $matches,
+            target: $matches,
         }
     };
 }
 
-static CATALOG: [ImportRule; 4] = [
+static CATALOG: [ImportRule; 21] = [
     import_rule!(
         "LP002",
         "no-aura-libs",
         "Avoid importing Aura libraries in Lightning Web Components.",
-        |s| {
+        Target::Source(|s| {
             let word = |v: &str| {
                 !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
             };
             s.split_once(':')
                 .is_some_and(|(ns, name)| word(ns) && word(name))
-        }
+        })
     ),
     // Upstream checks prefixes, including names without a slash after the prefix.
     import_rule!(
         "LP003",
         "no-community-import",
         "Community imports restrict this component to Experience Builder sites.",
-        |s| s.starts_with("@salesforce/community")
+        Target::Source(|s| s.starts_with("@salesforce/community"))
+    ),
+    import_rule!(
+        "LP010",
+        "no-interop",
+        "Avoid whole-module and default imports from aura.",
+        Target::Module("aura")
+    ),
+    import_rule!(
+        "LP011",
+        "no-interop-create",
+        "Avoid importing createComponent from Aura.",
+        Target::AuraExport("createComponent")
+    ),
+    import_rule!(
+        "LP012",
+        "no-interop-dispatch",
+        "Avoid importing dispatchGlobalEvent from Aura.",
+        Target::AuraExport("dispatchGlobalEvent")
+    ),
+    import_rule!(
+        "LP013",
+        "no-interop-execute",
+        "Avoid importing executeGlobalController from Aura.",
+        Target::AuraExport("executeGlobalController")
+    ),
+    import_rule!(
+        "LP014",
+        "no-interop-execute-controller-with-client-def",
+        "Avoid importing executeControllerWithClientSideActionDef from Aura.",
+        Target::AuraExport("executeControllerWithClientSideActionDef")
+    ),
+    import_rule!(
+        "LP015",
+        "no-interop-execute-privileged",
+        "Avoid importing unstable_executeGlobalControllerPrivileged from Aura.",
+        Target::AuraExport("unstable_executeGlobalControllerPrivileged")
+    ),
+    import_rule!(
+        "LP016",
+        "no-interop-execute-raw-response",
+        "Avoid importing executeGlobalControllerRawResponse from Aura.",
+        Target::AuraExport("executeGlobalControllerRawResponse")
+    ),
+    import_rule!(
+        "LP017",
+        "no-interop-execute-with-callback",
+        "Avoid importing executeGlobalControllerWithCallback from Aura.",
+        Target::AuraExport("executeGlobalControllerWithCallback")
+    ),
+    import_rule!(
+        "LP018",
+        "no-interop-get-event",
+        "Avoid importing getEventDef from Aura.",
+        Target::AuraExport("getEventDef")
+    ),
+    import_rule!(
+        "LP019",
+        "no-interop-get-module",
+        "Avoid importing getModule from Aura.",
+        Target::AuraExport("getModule")
+    ),
+    import_rule!(
+        "LP020",
+        "no-interop-is-external-definition",
+        "Avoid importing isExternalDefinition from Aura.",
+        Target::AuraExport("isExternalDefinition")
+    ),
+    import_rule!(
+        "LP021",
+        "no-interop-load-definitions",
+        "Avoid importing unstable_loadComponentDefs from Aura.",
+        Target::AuraExport("unstable_loadComponentDefs")
+    ),
+    import_rule!(
+        "LP022",
+        "no-interop-module-instrumentation",
+        "Avoid whole-module and default imports from aura-instrumentation.",
+        Target::Module("aura-instrumentation")
+    ),
+    import_rule!(
+        "LP023",
+        "no-interop-module-storage",
+        "Avoid whole-module and default imports from aura-storage.",
+        Target::Module("aura-storage")
+    ),
+    import_rule!(
+        "LP024",
+        "no-interop-register",
+        "Avoid importing registerModule from Aura.",
+        Target::AuraExport("registerModule")
+    ),
+    import_rule!(
+        "LP025",
+        "no-interop-render",
+        "Avoid importing renderComponent from Aura.",
+        Target::AuraExport("renderComponent")
+    ),
+    import_rule!(
+        "LP026",
+        "no-interop-sanitize",
+        "Avoid importing sanitizeDOM from Aura.",
+        Target::AuraExport("sanitizeDOM")
     ),
     import_rule!(
         "LP030",
         "no-site-import",
         "Site imports restrict this component to Experience Builder sites.",
-        |s| s.starts_with("@salesforce/site")
+        Target::Source(|s| s.starts_with("@salesforce/site"))
     ),
     import_rule!(
         "LP031",
         "no-wire-service",
         "Avoid importing the legacy wire-service module.",
-        |s| s == "wire-service"
+        Target::Source(|s| s == "wire-service")
     ),
 ];
 
@@ -115,12 +224,9 @@ impl Scanner {
         let comments = Comments::new(src);
         let mut out = Vec::new();
         let (mut cursor, mut line, mut column) = (0, 1, 1);
-        for statement in &parsed.program.body {
-            let Statement::ImportDeclaration(import) = statement else {
-                continue;
-            };
-            let source = import.source.value.as_str();
-            let offset = import.span.start as usize;
+        // Visit report sites in source order so columns need only one pass.
+        let mut report = |rule: &ImportRule, source: &str, offset: u32| {
+            let offset = offset as usize;
             for ch in src[cursor..offset].chars() {
                 if ch == '\n' {
                     line += 1;
@@ -130,19 +236,71 @@ impl Scanner {
                 }
             }
             cursor = offset;
+            let meta = rule.meta;
+            if !comments.suppresses(line, meta) {
+                out.push(Diagnostic {
+                    path: path.into(),
+                    line,
+                    column,
+                    code: meta.code.into(),
+                    rule: meta.name.into(),
+                    category: meta.category.as_str(),
+                    severity: meta.severity,
+                    message: format!("{} ({source})", meta.description),
+                });
+            }
+        };
+        for statement in &parsed.program.body {
+            let Statement::ImportDeclaration(import) = statement else {
+                continue;
+            };
+            let source = import.source.value.as_str();
+            let specs = import
+                .specifiers
+                .as_ref()
+                .map(|v| v.as_slice())
+                .unwrap_or_default();
+            let mut module_rule = None;
             for rule in &self.0 {
-                let meta = rule.meta;
-                if (rule.matches)(source) && !comments.suppresses(line, meta) {
-                    out.push(Diagnostic {
-                        path: path.into(),
-                        line,
-                        column,
-                        code: meta.code.into(),
-                        rule: meta.name.into(),
-                        category: meta.category.as_str(),
-                        severity: meta.severity,
-                        message: format!("{} ({source})", meta.description),
-                    });
+                match rule.target {
+                    Target::Source(matches) if matches(source) => {
+                        report(rule, source, import.span.start)
+                    }
+                    Target::Module(module) if source == module => {
+                        if specs.is_empty() {
+                            report(rule, source, import.span.start);
+                        }
+                        module_rule = Some(*rule);
+                    }
+                    _ => {}
+                }
+            }
+            for spec in specs {
+                use ImportDeclarationSpecifier::*;
+                match spec {
+                    ImportSpecifier(named) if source == "aura" => {
+                        // ESLint checks Identifier.name, excluding quoted export names.
+                        let ModuleExportName::IdentifierName(id) = &named.imported else {
+                            continue;
+                        };
+                        if let Some(rule) = self.0.iter().find(|r| {
+                            matches!(r.target,
+                            Target::AuraExport(export) if id.name == export)
+                        }) {
+                            report(rule, source, id.span.start);
+                        }
+                    }
+                    ImportDefaultSpecifier(default) => {
+                        if let Some(rule) = module_rule {
+                            report(rule, source, default.span.start);
+                        }
+                    }
+                    ImportNamespaceSpecifier(ns) => {
+                        if let Some(rule) = module_rule {
+                            report(rule, source, ns.span.start);
+                        }
+                    }
+                    _ => {}
                 }
             }
         }

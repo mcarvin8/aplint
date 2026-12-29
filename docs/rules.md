@@ -35,7 +35,7 @@ Run `aplint check force-app --select lwc` to check static imports in
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts,
 TypeScript, dynamic imports and re-exports are outside these checks. Parsing malformed
-modules is best effort. All four rules report warnings by default and offer no autofix.
+modules is best effort. All 21 rules report warnings by default and offer no autofix.
 
 Select a rule by code, short name or qualified name such as
 `@lwc/lwc-platform/no-wire-service`. The `LP03` prefix selects LP030 and LP031.
@@ -49,6 +49,81 @@ Both parts must contain only ASCII letters, digits or underscores.
 
 `no-community-import` flags module names starting with `@salesforce/community`,
 including `@salesforce/community/Id`. These imports restrict where a component can run.
+
+### Aura interop imports
+
+Whole-module checks flag side-effect imports, empty import lists, default imports and
+namespace imports. Named imports are checked by the original identifier, so
+`import { createComponent as make } from 'aura';` reports LP011 only.
+A mixed import can report separate findings for each restricted binding.
+
+### LP010
+
+`no-interop` flags whole-module and default imports from `aura`.
+
+### LP011
+
+`no-interop-create` flags the named `createComponent` export from `aura`.
+
+### LP012
+
+`no-interop-dispatch` flags the named `dispatchGlobalEvent` export from `aura`.
+
+### LP013
+
+`no-interop-execute` flags the named `executeGlobalController` export from `aura`.
+
+### LP014
+
+`no-interop-execute-controller-with-client-def` flags the named `executeControllerWithClientSideActionDef` export from `aura`.
+
+### LP015
+
+`no-interop-execute-privileged` flags the named `unstable_executeGlobalControllerPrivileged` export from `aura`.
+
+### LP016
+
+`no-interop-execute-raw-response` flags the named `executeGlobalControllerRawResponse` export from `aura`.
+
+### LP017
+
+`no-interop-execute-with-callback` flags the named `executeGlobalControllerWithCallback` export from `aura`.
+
+### LP018
+
+`no-interop-get-event` flags the named `getEventDef` export from `aura`.
+
+### LP019
+
+`no-interop-get-module` flags the named `getModule` export from `aura`.
+
+### LP020
+
+`no-interop-is-external-definition` flags the named `isExternalDefinition` export from `aura`.
+
+### LP021
+
+`no-interop-load-definitions` flags the named `unstable_loadComponentDefs` export from `aura`.
+
+### LP022
+
+`no-interop-module-instrumentation` flags whole-module and default imports from `aura-instrumentation`.
+
+### LP023
+
+`no-interop-module-storage` flags whole-module and default imports from `aura-storage`.
+
+### LP024
+
+`no-interop-register` flags the named `registerModule` export from `aura`.
+
+### LP025
+
+`no-interop-render` flags the named `renderComponent` export from `aura`.
+
+### LP026
+
+`no-interop-sanitize` flags the named `sanitizeDOM` export from `aura`.
 
 ### LP030
 
