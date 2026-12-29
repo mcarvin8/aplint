@@ -1,5 +1,5 @@
 {
- "aplint": "0.11.0",
+ "aplint": "0.12.0",
  "rules": [
   {
    "aliases": [],
@@ -984,6 +984,50 @@
   },
   {
    "aliases": [
+    "@lwc/lwc-platform/no-create-context-provider"
+   ],
+   "category": "lwc",
+   "code": "LP004",
+   "description": "Avoid importing createContextProvider from lwc.",
+   "name": "no-create-context-provider",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-deprecated-module-import"
+   ],
+   "category": "lwc",
+   "code": "LP005",
+   "description": "Avoid importing or re-exporting a deprecated module.",
+   "name": "no-deprecated-module-import",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-dynamic-import-identifier"
+   ],
+   "category": "lwc",
+   "code": "LP007",
+   "description": "Use a literal module path for dynamic imports.",
+   "name": "no-dynamic-import-identifier",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-inline-disable"
+   ],
+   "category": "lwc",
+   "code": "LP009",
+   "description": "Avoid disabling ESLint rules inline.",
+   "name": "no-inline-disable",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
     "@lwc/lwc-platform/no-interop"
    ],
    "category": "lwc",
@@ -1171,12 +1215,34 @@
   },
   {
    "aliases": [
+    "@lwc/lwc-platform/no-lds-aura-controller-method"
+   ],
+   "category": "lwc",
+   "code": "LP027",
+   "description": "Avoid importing UnstableAuraControllerMethod from the LDS Aura controller.",
+   "name": "no-lds-aura-controller-method",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
     "@lwc/lwc-platform/no-process-env"
    ],
    "category": "lwc",
    "code": "LP028",
    "description": "Avoid using process in Lightning Web Components.",
    "name": "no-process-env",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc-platform/no-restricted-namespaces"
+   ],
+   "category": "lwc",
+   "code": "LP029",
+   "description": "Avoid importing or re-exporting a restricted namespace.",
+   "name": "no-restricted-namespaces",
    "pmd": null,
    "severity": "warning"
   },
@@ -1204,12 +1270,89 @@
   },
   {
    "aliases": [
+    "@lwc/lwc-platform/valid-dynamic-import-hint"
+   ],
+   "category": "lwc",
+   "code": "LP032",
+   "description": "Invalid dynamic import hint.",
+   "name": "valid-dynamic-import-hint",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
     "@salesforce/lightning/valid-apex-method-invocation"
    ],
    "category": "lwc",
    "code": "LT004",
    "description": "Pass an Apex method no arguments or a single object containing named parameters.",
    "name": "valid-apex-method-invocation",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/newer-version-available"
+   ],
+   "category": "lwc",
+   "code": "LW002",
+   "description": "Review imports with newer module versions available.",
+   "name": "newer-version-available",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-api-reassignments"
+   ],
+   "category": "lwc",
+   "code": "LW003",
+   "description": "Avoid reassigning public @api properties.",
+   "name": "no-api-reassignments",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-async-operation"
+   ],
+   "category": "lwc",
+   "code": "LW005",
+   "description": "Avoid setTimeout, setInterval and requestAnimationFrame in Lightning Web Components.",
+   "name": "no-async-operation",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-attributes-during-construction"
+   ],
+   "category": "lwc",
+   "code": "LW006",
+   "description": "Avoid setting reflected attributes in the constructor.",
+   "name": "no-attributes-during-construction",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-deprecated"
+   ],
+   "category": "lwc",
+   "code": "LW007",
+   "description": "Avoid deprecated Lightning component APIs.",
+   "name": "no-deprecated",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/no-disallowed-lwc-imports"
+   ],
+   "category": "lwc",
+   "code": "LW008",
+   "description": "Use supported named exports of lwc.",
+   "name": "no-disallowed-lwc-imports",
    "pmd": null,
    "severity": "warning"
   },
@@ -1248,6 +1391,17 @@
   },
   {
    "aliases": [
+    "@lwc/lwc/no-template-children"
+   ],
+   "category": "lwc",
+   "code": "LW016",
+   "description": "Avoid direct access to the children of this.template.",
+   "name": "no-template-children",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
     "@lwc/lwc/no-unexpected-wire-adapter-usages"
    ],
    "category": "lwc",
@@ -1265,6 +1419,17 @@
    "code": "LW018",
    "description": "Use an imported adapter recognized by the Salesforce wire adapter configuration.",
    "name": "no-unknown-wire-adapters",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@lwc/lwc/prefer-custom-event"
+   ],
+   "category": "lwc",
+   "code": "LW019",
+   "description": "Use CustomEvent instead of Event to dispatch events.",
+   "name": "prefer-custom-event",
    "pmd": null,
    "severity": "warning"
   },

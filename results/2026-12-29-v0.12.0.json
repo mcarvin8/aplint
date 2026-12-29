@@ -1,0 +1,1025 @@
+{
+ "date": "2026-12-29T22:35:08Z",
+ "aplint": "0.12.0",
+ "pmd_version": "7.31.0",
+ "engine_version": "0.42.0",
+ "python": "Python 3.14.11",
+ "runner": "GitHub-hosted ubuntu-latest (x86_64)",
+ "run_url": "https://github.com/mcarvin8/aplint/actions/runs/52627463985",
+ "pmd": {
+  "projects": [
+   {
+    "name": "apex-recipes",
+    "repo": "trailheadapps/apex-recipes",
+    "sha": "40e9e72",
+    "generated": false,
+    "aplint": [
+     0.06965662660000001,
+     0.0013473389449861171
+    ],
+    "pmd": [
+     4.549511432,
+     0.13237215793611823
+    ],
+    "speedup": 65.31,
+    "aplint_rss": 20.1,
+    "pmd_rss": 429.0
+   },
+   {
+    "name": "NebulaLogger",
+    "repo": "jongpie/NebulaLogger",
+    "sha": "b792ac8",
+    "generated": false,
+    "aplint": [
+     0.5383101274000001,
+     0.009590733185424687
+    ],
+    "pmd": [
+     10.1299716694,
+     0.3385593233805362
+    ],
+    "speedup": 18.82,
+    "aplint_rss": 74.3,
+    "pmd_rss": 1274.6
+   },
+   {
+    "name": "fflib-apex-common",
+    "repo": "apex-enterprise-patterns/fflib-apex-common",
+    "sha": "785a4d2",
+    "generated": false,
+    "aplint": [
+     0.0657044246,
+     0.0009079675497812687
+    ],
+    "pmd": [
+     3.7780936786,
+     0.057405117085790734
+    ],
+    "speedup": 57.5,
+    "aplint_rss": 19.4,
+    "pmd_rss": 482.8
+   },
+   {
+    "name": "NPSP",
+    "repo": "SalesforceFoundation/NPSP",
+    "sha": "f5072b4",
+    "generated": false,
+    "aplint": [
+     1.5106877532,
+     0.010208900652701226
+    ],
+    "pmd": [
+     22.3674260906,
+     0.4741501809321194
+    ],
+    "speedup": 14.81,
+    "aplint_rss": 262.6,
+    "pmd_rss": 2362.7
+   },
+   {
+    "name": "map-eq-dispatch-bug",
+    "repo": "Traction-Rec/map-eq-dispatch-bug",
+    "sha": "5010b0c",
+    "generated": false,
+    "aplint": [
+     0.007237483,
+     0.00014885060134745863
+    ],
+    "pmd": [
+     2.4733535746,
+     0.0496499080070809
+    ],
+    "speedup": 341.74,
+    "aplint_rss": 9.6,
+    "pmd_rss": 225.4
+   }
+  ],
+  "speedup_geomean": 51.37,
+  "summary": "## aplint vs PMD\n\naplint 0.12.0 vs PMD 7.31.0, PMD limited to the 68 rules aplint implements.\n\nBoth tools use the same NPSP checkout with `npe01`, `npo02`, `npe03`, `npe4` and `npe5` declared in `plugins.dependencies`.\n\n### Speed\n\n| Project | Files | aplint | PMD | Speedup | aplint max RSS | PMD max RSS |\n|---|---:|---:|---:|---:|---:|---:|\n| [apex-recipes](https://github.com/trailheadapps/apex-recipes/tree/40e9e72) | 142 | 0.07 s \u00b1 0.00 | 4.55 s \u00b1 0.13 | 65\u00d7 | 20 MiB | 429 MiB |\n| [NebulaLogger](https://github.com/jongpie/NebulaLogger/tree/b792ac8) | 245 | 0.54 s \u00b1 0.01 | 10.13 s \u00b1 0.34 | 19\u00d7 | 74 MiB | 1275 MiB |\n| [fflib-apex-common](https://github.com/apex-enterprise-patterns/fflib-apex-common/tree/785a4d2) | 31 | 0.07 s \u00b1 0.00 | 3.78 s \u00b1 0.06 | 58\u00d7 | 19 MiB | 483 MiB |\n| [NPSP](https://github.com/SalesforceFoundation/NPSP/tree/f5072b4) | 1070 | 1.51 s \u00b1 0.01 | 22.37 s \u00b1 0.47 | 15\u00d7 | 263 MiB | 2363 MiB |\n| [map-eq-dispatch-bug](https://github.com/Traction-Rec/map-eq-dispatch-bug/tree/5010b0c) | 11 | 0.01 s \u00b1 0.00 | 2.47 s \u00b1 0.05 | 342\u00d7 | 10 MiB | 225 MiB |\n\n### Parity per rule (all projects)\n\nMatched = same file, rule and line (or within 3 lines). Agreement = matched / (matched + only PMD + only aplint).\n\n| Code | Rule | Matched | (of which near) | Only PMD | Only aplint | Agreement |\n|---|---|---:|---:|---:|---:|---:|\n| AL101 | ApexUnitTestClassShouldHaveAsserts | 577 | 0 | 0 | 0 | 100% |\n| AL102 | ApexAssertionsShouldIncludeMessage | 8120 | 0 | 0 | 6486 | 56% |\n| AL103 | ApexUnitTestMethodShouldHaveIsTestAnnotation | 760 | 0 | 0 | 0 | 100% |\n| AL104 | ApexUnitTestShouldNotUseSeeAllDataTrue | 9 | 0 | 0 | 0 | 100% |\n| AL105 | AvoidGlobalModifier | 28 | 0 | 0 | 0 | 100% |\n| AL106 | AvoidLogicInTrigger | 2 | 0 | 0 | 0 | 100% |\n| AL107 | DebugsShouldUseLoggingLevel | 48 | 0 | 0 | 0 | 100% |\n| AL108 | UnusedLocalVariable | 749 | 0 | 8 | 1 | 99% |\n| AL109 | ApexUnitTestClassShouldHaveRunAs | 5624 | 0 | 0 | 0 | 100% |\n| AL110 | ApexUnitTestClassShouldHaveRunRelevantTestsAnnotation | 168 | 0 | 0 | 0 | 100% |\n| AL111 | AvoidFutureAnnotation | 20 | 0 | 0 | 0 | 100% |\n| AL112 | QueueableWithoutFinalizer | 12 | 0 | 15 | 0 | 44% |\n| AL201 | ClassNamingConventions | 128 | 0 | 0 | 0 | 100% |\n| AL202 | MethodNamingConventions | 490 | 0 | 0 | 0 | 100% |\n| AL203 | IfStmtsMustUseBraces | 1146 | 0 | 0 | 0 | 100% |\n| AL204 | IfElseStmtsMustUseBraces | 1214 | 0 | 0 | 0 | 100% |\n| AL205 | ForLoopsMustUseBraces | 59 | 0 | 0 | 0 | 100% |\n| AL206 | WhileLoopsMustUseBraces | 1 | 0 | 0 | 0 | 100% |\n| AL207 | OneDeclarationPerLine | 62 | 0 | 0 | 0 | 100% |\n| AL208 | FieldNamingConventions | 797 | 0 | 0 | 0 | 100% |\n| AL209 | FormalParameterNamingConventions | 55 | 0 | 0 | 0 | 100% |\n| AL210 | LocalVariableNamingConventions | 377 | 0 | 0 | 0 | 100% |\n| AL211 | PropertyNamingConventions | 63 | 0 | 0 | 0 | 100% |\n| AL212 | AnnotationsNamingConventions | 2554 | 0 | 9 | 0 | 100% |\n| AL213 | FieldDeclarationsShouldBeAtStart | 346 | 0 | 0 | 0 | 100% |\n| AL301 | AvoidDeeplyNestedIfStmts | 315 | 0 | 0 | 0 | 100% |\n| AL302 | ExcessiveParameterList | 343 | 0 | 0 | 0 | 100% |\n| AL303 | CyclomaticComplexity | 529 | 0 | 0 | 0 | 100% |\n| AL304 | CognitiveComplexity | 464 | 0 | 0 | 0 | 100% |\n| AL305 | StdCyclomaticComplexity | 372 | 0 | 0 | 0 | 100% |\n| AL306 | AvoidBooleanMethodParameters | 244 | 0 | 0 | 104 | 70% |\n| AL307 | ExcessivePublicCount | 57 | 0 | 0 | 0 | 100% |\n| AL308 | TooManyFields | 18 | 0 | 0 | 0 | 100% |\n| AL309 | NcssCount | 265 | 0 | 0 | 0 | 100% |\n| AL310 | UnusedMethod | 1015 | 0 | 6 | 15 | 98% |\n| AL401 | EmptyCatchBlock | 49 | 0 | 0 | 0 | 100% |\n| AL402 | AvoidHardcodingId | 82 | 0 | 0 | 0 | 100% |\n| AL403 | AvoidDirectAccessTriggerMap | 2 | 0 | 0 | 0 | 100% |\n| AL404 | EmptyIfStmt | 13 | 0 | 0 | 0 | 100% |\n| AL405 | EmptyWhileStmt | 0 | 0 | 0 | 0 | \u2013 |\n| AL406 | EmptyTryOrFinallyBlock | 3 | 0 | 0 | 0 | 100% |\n| AL407 | MethodWithSameNameAsEnclosingClass | 1 | 0 | 0 | 0 | 100% |\n| AL408 | OverrideBothEqualsAndHashcode | 4 | 0 | 0 | 0 | 100% |\n| AL409 | TestMethodsMustBeInTestClasses | 0 | 0 | 0 | 0 | \u2013 |\n| AL410 | ApexCSRF | 0 | 0 | 0 | 0 | \u2013 |\n| AL411 | AvoidNonExistentAnnotations | 0 | 0 | 0 | 0 | \u2013 |\n| AL412 | AvoidStatefulDatabaseResult | 0 | 0 | 0 | 0 | \u2013 |\n| AL413 | EmptyStatementBlock | 196 | 0 | 0 | 0 | 100% |\n| AL414 | InaccessibleAuraEnabledGetter | 0 | 0 | 0 | 0 | \u2013 |\n| AL415 | InvocableClassNoArgConstructor | 2 | 0 | 0 | 0 | 100% |\n| AL416 | TypeShadowsBuiltInNamespace | 52 | 0 | 0 | 0 | 100% |\n| AL417 | AvoidInterfaceAsMapKey | 12 | 0 | 0 | 0 | 100% |\n| AL501 | OperationWithLimitsInLoop | 25 | 0 | 0 | 0 | 100% |\n| AL502 | AvoidDebugStatements | 135 | 0 | 0 | 0 | 100% |\n| AL503 | EagerlyLoadedDescribeSObjectResult | 149 | 0 | 0 | 0 | 100% |\n| AL504 | AvoidNonRestrictiveQueries | 144 | 0 | 0 | 0 | 100% |\n| AL505 | OperationWithHighCostInLoop | 4 | 0 | 0 | 0 | 100% |\n| AL601 | ApexSOQLInjection | 27 | 0 | 0 | 0 | 100% |\n| AL602 | ApexSharingViolations | 93 | 0 | 0 | 0 | 100% |\n| AL603 | ApexInsecureEndpoint | 0 | 0 | 0 | 0 | \u2013 |\n| AL604 | ApexSuggestUsingNamedCred | 1 | 0 | 0 | 0 | 100% |\n| AL605 | ApexBadCrypto | 0 | 0 | 0 | 0 | \u2013 |\n| AL606 | ApexDangerousMethods | 0 | 0 | 0 | 0 | \u2013 |\n| AL607 | ApexCRUDViolation | 565 | 0 | 24 | 3 | 95% |\n| AL608 | ApexXSSFromEscapeFalse | 1 | 0 | 0 | 0 | 100% |\n| AL609 | ApexOpenRedirect | 5 | 0 | 0 | 0 | 100% |\n| AL610 | ApexXSSFromURLParam | 8 | 0 | 0 | 0 | 100% |\n| AL801 | ApexDoc | 5695 | 0 | 0 | 0 | 100% |\n\nPMD reported 4 processing error(s); aplint findings in files PMD could not parse are left out of the parity table.",
+  "agreement": {
+   "matched": 34299,
+   "differ": 6671,
+   "pct": 83.72
+  }
+ },
+ "flows": {
+  "projects": [
+   {
+    "name": "LightningFlowComponents",
+    "repo": "alexed1/LightningFlowComponents",
+    "sha": "5de6df2",
+    "generated": false,
+    "aplint": [
+     0.0817736036,
+     0.0008588453144680943
+    ],
+    "flow_scanner": [
+     7.930304358400001,
+     0.049851613454427415
+    ],
+    "speedup": 96.98,
+    "aplint_rss": 28.9,
+    "flow_scanner_rss": 61.3
+   },
+   {
+    "name": "dreamhouse-lwc",
+    "repo": "trailheadapps/dreamhouse-lwc",
+    "sha": "3352f7c",
+    "generated": false,
+    "aplint": [
+     0.0034658296000000003,
+     8.299419062982665e-05
+    ],
+    "flow_scanner": [
+     0.08501125420000001,
+     0.00038959348008045763
+    ],
+    "speedup": 24.53,
+    "aplint_rss": 8.1,
+    "flow_scanner_rss": 21.1
+   },
+   {
+    "name": "coral-cloud",
+    "repo": "trailheadapps/coral-cloud",
+    "sha": "8542167",
+    "generated": false,
+    "aplint": [
+     0.005395997600000001,
+     0.00010996771697320979
+    ],
+    "flow_scanner": [
+     0.1132451824,
+     0.0006594943449835656
+    ],
+    "speedup": 20.99,
+    "aplint_rss": 8.7,
+    "flow_scanner_rss": 21.7
+   },
+   {
+    "name": "easy-spaces-lwc",
+    "repo": "trailheadapps/easy-spaces-lwc",
+    "sha": "d68a09f",
+    "generated": false,
+    "aplint": [
+     0.003908863,
+     0.00014049573500822014
+    ],
+    "flow_scanner": [
+     0.0905071412,
+     0.0005488224236050288
+    ],
+    "speedup": 23.15,
+    "aplint_rss": 8.3,
+    "flow_scanner_rss": 21.1
+   },
+   {
+    "name": "code-analyzer-core",
+    "repo": "forcedotcom/code-analyzer-core",
+    "sha": "289292a",
+    "generated": false,
+    "aplint": [
+     0.0088489226,
+     0.0002677941574162887
+    ],
+    "flow_scanner": [
+     0.123886176,
+     0.0007204401785870212
+    ],
+    "speedup": 14.0,
+    "aplint_rss": 8.8,
+    "flow_scanner_rss": 22.0
+   },
+   {
+    "name": "lightning-flow-scanner",
+    "repo": "Flow-Scanner/lightning-flow-scanner",
+    "sha": "1afab31",
+    "generated": false,
+    "aplint": [
+     0.005465057400000001,
+     0.00015384467377780757
+    ],
+    "flow_scanner": [
+     0.23116767259999998,
+     0.0012243359049653384
+    ],
+    "speedup": 42.3,
+    "aplint_rss": 8.7,
+    "flow_scanner_rss": 23.6
+   },
+   {
+    "name": "subflow-cycles",
+    "repo": "(generated)",
+    "sha": "-",
+    "generated": true,
+    "aplint": [
+     0.0334337722,
+     0.00017555090699623475
+    ],
+    "flow_scanner": [
+     20.713053035799998,
+     0.07494443552088283
+    ],
+    "speedup": 619.52,
+    "aplint_rss": 18.3,
+    "flow_scanner_rss": 30.8
+   }
+  ],
+  "speedup_geomean": 29.69,
+  "summary": "# aplint vs Code Analyzer Flow Scanner\n\naplint 0.12.0, code-analyzer-flow-engine 0.42.0 (Flow Scanner run directly with `python -m flow_scanner`, without the `sf` CLI).\n\n## Speed\n\n| Corpus | Flows | aplint | Flow Scanner | Speedup | aplint max RSS | Flow Scanner max RSS |\n|---|---:|---:|---:|---:|---:|---:|\n| LightningFlowComponents | 281 | 81.8 ms \u00b1 0.9 | 7.93 s \u00b1 0.05 | 97\u00d7 | 29 MB | 61 MB |\n| dreamhouse-lwc | 1 | 3.5 ms \u00b1 0.1 | 85.0 ms \u00b1 0.4 | 25\u00d7 | 8 MB | 21 MB |\n| coral-cloud | 10 | 5.4 ms \u00b1 0.1 | 113.2 ms \u00b1 0.7 | 21\u00d7 | 9 MB | 22 MB |\n| easy-spaces-lwc | 2 | 3.9 ms \u00b1 0.1 | 90.5 ms \u00b1 0.5 | 23\u00d7 | 8 MB | 21 MB |\n| code-analyzer-core | 13 | 8.8 ms \u00b1 0.3 | 123.9 ms \u00b1 0.7 | 14\u00d7 | 9 MB | 22 MB |\n| lightning-flow-scanner | 58 | 5.5 ms \u00b1 0.2 | 231.2 ms \u00b1 1.2 | 42\u00d7 | 9 MB | 24 MB |\n| subflow-cycles | 560 | 33.4 ms \u00b1 0.2 | 20.71 s \u00b1 0.07 | 620\u00d7 | 18 MB | 31 MB |\n\n## Parity\n\nFindings on the same file and line, by rule. \"Explained\" are findings that differ for a documented reason (see `scripts/flow_parity.py` and `scripts/flow-parity-known.txt`).\n\n| Rule | Flow Scanner | aplint | Both | Only Flow Scanner | Only aplint | Explained |\n|---|---:|---:|---:|---:|---:|---:|\n| CyclicSubflow | 450 | 450 | 450 | 0 | 0 | 0 |\n| DbInLoop | 7 | 7 | 7 | 0 | 0 | 0 |\n| DefaultCopy | 5 | 5 | 5 | 0 | 0 | 0 |\n| HardcodedId | 25 | 25 | 25 | 0 | 0 | 0 |\n| MissingDescription | 11504 | 11504 | 11504 | 0 | 0 | 0 |\n| MissingFaultHandler | 2686 | 2686 | 2686 | 0 | 0 | 0 |\n| MissingNextValueConnector | 3 | 3 | 3 | 0 | 0 | 0 |\n| PreventPassingUserDataIntoElementWithSharing | 7 | 7 | 7 | 0 | 0 | 0 |\n| PreventPassingUserDataIntoElementWithoutSharing | 16 | 16 | 16 | 0 | 0 | 0 |\n| SameRecordUpdate | 4 | 4 | 4 | 0 | 0 | 0 |\n| TriggerCallout | 0 | 0 | 0 | 0 | 0 | 0 |\n| TriggerEntryCriteria | 17 | 17 | 17 | 0 | 0 | 0 |\n| TriggerWaitEvent | 0 | 0 | 0 | 0 | 0 | 0 |\n| UnreachableElement | 75 | 78 | 75 | 0 | 0 | 3 |\n| UnusedResource | 360 | 304 | 304 | 0 | 0 | 56 |\n\n920 flows compared; Flow Scanner failed on 5 and reported nothing for them, so they are left out.\n\nNo unexplained differences.",
+  "agreement": {
+   "matched": 15103,
+   "differ": 0,
+   "pct": 100.0
+  }
+ },
+ "rules": {
+  "AL101": {
+   "matched": 577,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL102": {
+   "matched": 8120,
+   "differ": 6486,
+   "pct": 55.59
+  },
+  "AL103": {
+   "matched": 760,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL104": {
+   "matched": 9,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL105": {
+   "matched": 28,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL106": {
+   "matched": 2,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL107": {
+   "matched": 48,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL108": {
+   "matched": 749,
+   "differ": 9,
+   "pct": 98.81
+  },
+  "AL109": {
+   "matched": 5624,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL110": {
+   "matched": 168,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL111": {
+   "matched": 20,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL112": {
+   "matched": 12,
+   "differ": 15,
+   "pct": 44.44
+  },
+  "AL201": {
+   "matched": 128,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL202": {
+   "matched": 490,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL203": {
+   "matched": 1146,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL204": {
+   "matched": 1214,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL205": {
+   "matched": 59,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL206": {
+   "matched": 1,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL207": {
+   "matched": 62,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL208": {
+   "matched": 797,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL209": {
+   "matched": 55,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL210": {
+   "matched": 377,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL211": {
+   "matched": 63,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL212": {
+   "matched": 2554,
+   "differ": 9,
+   "pct": 99.65
+  },
+  "AL213": {
+   "matched": 346,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL301": {
+   "matched": 315,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL302": {
+   "matched": 343,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL303": {
+   "matched": 529,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL304": {
+   "matched": 464,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL305": {
+   "matched": 372,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL306": {
+   "matched": 244,
+   "differ": 104,
+   "pct": 70.11
+  },
+  "AL307": {
+   "matched": 57,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL308": {
+   "matched": 18,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL309": {
+   "matched": 265,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL310": {
+   "matched": 1015,
+   "differ": 21,
+   "pct": 97.97
+  },
+  "AL401": {
+   "matched": 49,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL402": {
+   "matched": 82,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL403": {
+   "matched": 2,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL404": {
+   "matched": 13,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL405": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL406": {
+   "matched": 3,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL407": {
+   "matched": 1,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL408": {
+   "matched": 4,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL409": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL410": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL411": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL412": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL413": {
+   "matched": 196,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL414": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL415": {
+   "matched": 2,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL416": {
+   "matched": 52,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL417": {
+   "matched": 12,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL501": {
+   "matched": 25,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL502": {
+   "matched": 135,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL503": {
+   "matched": 149,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL504": {
+   "matched": 144,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL505": {
+   "matched": 4,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL601": {
+   "matched": 27,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL602": {
+   "matched": 93,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL603": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL604": {
+   "matched": 1,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL605": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL606": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL607": {
+   "matched": 565,
+   "differ": 27,
+   "pct": 95.44
+  },
+  "AL608": {
+   "matched": 1,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL609": {
+   "matched": 5,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL610": {
+   "matched": 8,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL801": {
+   "matched": 5695,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL701": {
+   "matched": 450,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL702": {
+   "matched": 7,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL703": {
+   "matched": 5,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL704": {
+   "matched": 25,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL705": {
+   "matched": 11504,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL706": {
+   "matched": 2686,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL707": {
+   "matched": 3,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL708": {
+   "matched": 7,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL709": {
+   "matched": 16,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL710": {
+   "matched": 4,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL711": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL712": {
+   "matched": 17,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL713": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL714": {
+   "matched": 75,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL715": {
+   "matched": 304,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL901": {
+   "matched": 8706,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL902": {
+   "matched": 4496,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL903": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL904": {
+   "matched": 1339,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL905": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL906": {
+   "matched": 33,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL001": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL002": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL003": {
+   "matched": 2,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL004": {
+   "matched": 49,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL005": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL006": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL007": {
+   "matched": 1,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL008": {
+   "matched": 1,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "AL009": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL010": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL011": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  },
+  "AL012": {
+   "matched": 0,
+   "differ": 2,
+   "pct": 0.0
+  },
+  "AL013": {
+   "matched": 0,
+   "differ": 0,
+   "pct": null
+  }
+ },
+ "lwc": {
+  "aplint": "0.12.0",
+  "version": "0.48.0",
+  "node": "v24.24.0",
+  "rules": 48,
+  "fixture": {
+   "matched": 293,
+   "eslint_only": 1
+  },
+  "projects": [
+   {
+    "name": "lwc-recipes",
+    "revision": "d8585027681f2889f154eb4e06b8071262ff682b",
+    "files": 133,
+    "findings": 7,
+    "aplint_ms": [
+     7.746635999999853,
+     7.693296999999802,
+     8.13945799999965,
+     7.3899099999980535,
+     7.121747000001051
+    ],
+    "eslint_ms": [
+     3627.175698,
+     3658.6978710000003,
+     3540.409518000002,
+     3547.692234000002,
+     3419.273438
+    ],
+    "speedup": 467.12415891000813,
+    "aplint_mib": 8.3203125,
+    "eslint_mib": 623.0078125
+   },
+   {
+    "name": "dreamhouse-lwc",
+    "revision": "3352f7cc61d3ad00ad1cd822822d11a07a9188bb",
+    "files": 17,
+    "findings": 1,
+    "aplint_ms": [
+     4.881343000000925,
+     4.827643000004173,
+     4.27075099999638,
+     4.892781000002287,
+     4.510285999996995
+    ],
+    "eslint_ms": [
+     2867.5303710000007,
+     2867.4677200000006,
+     2899.7940000000017,
+     2846.6744919999983,
+     2858.058256000004
+    ],
+    "speedup": 613.2508675606031,
+    "aplint_mib": 7.9296875,
+    "eslint_mib": 521.34375
+   }
+  ],
+  "speedup_geomean": 535.2235941268651,
+  "summary": "## LWC JavaScript\n\naplint 0.12.0 vs code-analyzer-eslint-engine 0.48.0 on Node v24.24.0. 48 shared rules. 293 matching fixture findings outside timing. Only fixtures configure c/legacy as deprecated for LP005. Code Analyzer alone flagged one LW028 name mixing uppercase and underscores.\n\nMean of 5 fresh processes after one warmup. Peak RSS measured separately on Linux.\n\n| Project | Revision | Files | Matched | aplint ms | ESLint ms | Speedup | aplint MiB | ESLint MiB |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n|lwc-recipes|d858502|133|7|7.62|3558.65|467.12x|8.3|623.0|\n|dreamhouse-lwc|3352f7c|17|1|4.68|2867.90|613.25x|7.9|521.3|\n\nGeometric mean speedup across projects: 535.22x.\n"
+ },
+ "appexchange": {
+  "version": "0.48.0",
+  "pmd_version": "7.29.0",
+  "projects": [
+   {
+    "project": "apex-recipes",
+    "pmdVersion": "7.29.0",
+    "skipped": [],
+    "peakMiB": {
+     "aplint": 10.3515625,
+     "pmd": 259.0546875
+    },
+    "matched": {
+     "AvoidHardcodedCredentialsInFieldDecls": 39,
+     "AvoidHardcodedCredentialsInVarAssign": 1
+    },
+    "onlyAplint": {},
+    "onlyPMD": {},
+    "differences": {
+     "onlyAplint": [],
+     "onlyPMD": []
+    },
+    "repo": "trailheadapps/apex-recipes",
+    "sha": "40e9e72def61f4c29d12448a16769aff3c3e48a7",
+    "seconds": {
+     "aplint": [
+      0.027423664000000514,
+      0.02386979999999994,
+      0.02423962299999971,
+      0.024902775000001043,
+      0.02348716800000261
+     ],
+     "pmd": [
+      1.2312637680000016,
+      1.231435458,
+      1.2429833749999943,
+      1.1915851429999975,
+      1.1630282999999935
+     ]
+    }
+   },
+   {
+    "project": "NebulaLogger",
+    "pmdVersion": "7.29.0",
+    "skipped": [],
+    "peakMiB": {
+     "aplint": 32.1484375,
+     "pmd": 602.75
+    },
+    "matched": {},
+    "onlyAplint": {
+     "AvoidUnauthorizedGetSessionIdInApex": 1
+    },
+    "onlyPMD": {},
+    "differences": {
+     "onlyAplint": [
+      {
+       "rule": "AvoidUnauthorizedGetSessionIdInApex",
+       "file": "nebula-logger/core/main/logger-engine/classes/Logger.cls",
+       "line": 4109,
+       "count": 1
+      }
+     ],
+     "onlyPMD": []
+    },
+    "repo": "jongpie/NebulaLogger",
+    "sha": "b792ac8d8b4eb31b14a164a24951c3cb4125a616",
+    "seconds": {
+     "aplint": [
+      0.1838550760000004,
+      0.18256929399999677,
+      0.1797951650000016,
+      0.18240059499999717,
+      0.1845098450000009
+     ],
+     "pmd": [
+      2.4859944940000034,
+      2.4624497530000014,
+      2.404412090000001,
+      2.552033673000004,
+      2.7366819840000005
+     ]
+    }
+   },
+   {
+    "project": "fflib-apex-common",
+    "pmdVersion": "7.29.0",
+    "skipped": [],
+    "peakMiB": {
+     "aplint": 11.12109375,
+     "pmd": 323.46484375
+    },
+    "matched": {},
+    "onlyAplint": {},
+    "onlyPMD": {},
+    "differences": {
+     "onlyAplint": [],
+     "onlyPMD": []
+    },
+    "repo": "apex-enterprise-patterns/fflib-apex-common",
+    "sha": "785a4d23ec874c9f4a1cba8666c3a770d6f8600c",
+    "seconds": {
+     "aplint": [
+      0.019963181000001384,
+      0.019608183999999085,
+      0.018488630999996758,
+      0.01904652900000059,
+      0.018912579999998513
+     ],
+     "pmd": [
+      1.2303273870000027,
+      1.2108825870000004,
+      1.2164988550000047,
+      1.2383150250000057,
+      1.2885945709999973
+     ]
+    }
+   },
+   {
+    "project": "NPSP",
+    "pmdVersion": "7.29.0",
+    "skipped": [],
+    "peakMiB": {
+     "aplint": 16.12890625,
+     "pmd": 1431.0546875
+    },
+    "matched": {
+     "AvoidHardcodedCredentialsInFieldDecls": 10,
+     "AvoidHardcodedCredentialsInVarDecls": 1,
+     "AvoidGlobalInstallUninstallHandlers": 2
+    },
+    "onlyAplint": {
+     "AvoidUnauthorizedGetSessionIdInApex": 1
+    },
+    "onlyPMD": {},
+    "differences": {
+     "onlyAplint": [
+      {
+       "rule": "AvoidUnauthorizedGetSessionIdInApex",
+       "file": "main/default/classes/CMT_MetadataAPI.cls",
+       "line": 140,
+       "count": 1
+      }
+     ],
+     "onlyPMD": []
+    },
+    "repo": "SalesforceFoundation/NPSP",
+    "sha": "f5072b44781e7f31cb396c6919cfa7d0ead0ec6a",
+    "seconds": {
+     "aplint": [
+      0.4317703329999887,
+      0.4326886710000082,
+      0.4360537050000062,
+      0.4538672789999936,
+      0.43742249799998945
+     ],
+     "pmd": [
+      5.4585829969999935,
+      5.412233732000004,
+      5.279234725000009,
+      5.5684604140000005,
+      5.595768919999998
+     ]
+    }
+   },
+   {
+    "project": "map-eq-dispatch-bug",
+    "pmdVersion": "7.29.0",
+    "skipped": [],
+    "peakMiB": {
+     "aplint": 8.69921875,
+     "pmd": 113.06640625
+    },
+    "matched": {},
+    "onlyAplint": {},
+    "onlyPMD": {},
+    "differences": {
+     "onlyAplint": [],
+     "onlyPMD": []
+    },
+    "repo": "Traction-Rec/map-eq-dispatch-bug",
+    "sha": "5010b0c3529c6ca280b96d0e2f58a3e96e17c6a2",
+    "seconds": {
+     "aplint": [
+      0.004490375000003155,
+      0.004786244000001716,
+      0.004069880999992392,
+      0.004569321999994713,
+      0.00399123500000087
+     ],
+     "pmd": [
+      0.625074730999998,
+      0.6455183369999986,
+      0.6324385399999954,
+      0.614297073000003,
+      0.5969911050000007
+     ]
+    }
+   }
+  ],
+  "summary": "## AppExchange Apex comparison\n\naplint 0.12.0 vs Salesforce PMD engine 0.48.0 (PMD 7.29.0).\nBoth tools detected all 13 rules on fixtures. Fixtures are excluded below.\n\nMean seconds over 5 fresh processes after one warmup. Includes JSON output and JVM startup. Peak RSS is measured separately in MiB.\n\n| Project | aplint | PMD | Speedup | aplint RSS | PMD RSS | Parse exclusions |\n|---|---:|---:|---:|---:|---:|---:|\n| [apex-recipes](https://github.com/trailheadapps/apex-recipes/tree/40e9e72def61f4c29d12448a16769aff3c3e48a7) | 0.025 | 1.212 | 48.9x | 10 | 259 | 0 |\n| [NebulaLogger](https://github.com/jongpie/NebulaLogger/tree/b792ac8d8b4eb31b14a164a24951c3cb4125a616) | 0.183 | 2.528 | 13.8x | 32 | 603 | 0 |\n| [fflib-apex-common](https://github.com/apex-enterprise-patterns/fflib-apex-common/tree/785a4d23ec874c9f4a1cba8666c3a770d6f8600c) | 0.019 | 1.237 | 64.4x | 11 | 323 | 0 |\n| [NPSP](https://github.com/SalesforceFoundation/NPSP/tree/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a) | 0.438 | 5.463 | 12.5x | 16 | 1431 | 0 |\n| [map-eq-dispatch-bug](https://github.com/Traction-Rec/map-eq-dispatch-bug/tree/5010b0c3529c6ca280b96d0e2f58a3e96e17c6a2) | 0.004 | 0.623 | 142.2x | 9 | 113 | 0 |\n\nExact matches require the same rule, relative file and line, including repeats. Files PMD cannot parse are excluded on both sides. See results.json for locations.\n\n| Code | Rule | Matched | Only PMD | Only aplint | Agreement |\n|---|---|---:|---:|---:|---:|\n| AL001 | AvoidChangeProtectionUnprotected | 0 | 0 | 0 | n/a |\n| AL002 | AvoidGetInstanceWithTaint | 0 | 0 | 0 | n/a |\n| AL003 | AvoidGlobalInstallUninstallHandlers | 2 | 0 | 0 | 100.0% |\n| AL004 | AvoidHardcodedCredentialsInFieldDecls | 49 | 0 | 0 | 100.0% |\n| AL005 | AvoidHardcodedCredentialsInHttpHeader | 0 | 0 | 0 | n/a |\n| AL006 | AvoidHardcodedCredentialsInSetPassword | 0 | 0 | 0 | n/a |\n| AL007 | AvoidHardcodedCredentialsInVarAssign | 1 | 0 | 0 | 100.0% |\n| AL008 | AvoidHardcodedCredentialsInVarDecls | 1 | 0 | 0 | 100.0% |\n| AL009 | AvoidInvalidCrudContentDistribution | 0 | 0 | 0 | n/a |\n| AL010 | AvoidSecurityEnforcedOldApiVersion | 0 | 0 | 0 | n/a |\n| AL011 | AvoidUnauthorizedApiSessionIdInApex | 0 | 0 | 0 | n/a |\n| AL012 | AvoidUnauthorizedGetSessionIdInApex | 0 | 0 | 2 | 0.0% |\n| AL013 | AvoidUnsafePasswordManagementUse | 0 | 0 | 0 | n/a |\n| | **Total** | 53 | 0 | 2 | 96.4% |",
+  "speedup_geomean": 37.81,
+  "agreement": {
+   "matched": 53,
+   "differ": 2,
+   "pct": 96.36
+  }
+ },
+ "regex": {
+  "version": "0.41.0",
+  "speedup_geomean": 10.76,
+  "agreement": {
+   "matched": 14574,
+   "differ": 0,
+   "pct": 100.0
+  },
+  "summary": "## aplint vs Salesforce Regex\n\naplint 0.12.0 vs code-analyzer-regex-engine 0.41.0 on Node v24.24.0 with ripgrep discovery. Each run starts a fresh process and emits JSON.\n\nMean \u00b1 sample standard deviation in ms over 5 runs after one warmup. Peak RSS in MiB comes from a separate GNU time run on Linux.\n\n| Project | Commit | aplint (ms) | Regex (ms) | Speedup | aplint MiB | Regex MiB |\n|---|---|---:|---:|---:|---:|---:|\n|apex-recipes|40e9e72|10.4 \u00b1 0.4|127.9 \u00b1 2.2|12.29\u00d7|9.3|82.7|\n|NebulaLogger|b792ac8|24.1 \u00b1 0.4|278.8 \u00b1 5.4|11.58\u00d7|11.5|125.9|\n|fflib-apex-common|785a4d2|9.7 \u00b1 0.3|88.7 \u00b1 1.8|9.17\u00d7|11.0|68.2|\n|NPSP|f5072b4|127.9 \u00b1 1.6|1546.6 \u00b1 19.0|12.09\u00d7|25.0|315.4|\n|map-eq-dispatch-bug|5010b0c|6.3 \u00b1 0.3|58.1 \u00b1 3.7|9.16\u00d7|8.6|61.4|\n\nGeometric mean speedup across projects is 10.76\u00d7.\n\n### Regex findings by rule\n\nMatches include file, line, column and repeated findings.\n\n| Rule | Both tools | Only Regex | Only aplint |\n|---|---:|---:|---:|\n|NoTrailingWhitespace|8706|0|0|\n|NoMixedIndentation|4496|0|0|\n|AvoidTermsWithImplicitBias|0|0|0|\n|AvoidOldSalesforceApiVersions|1339|0|0|\n|AvoidGetHeapSizeInLoop|0|0|0|\n|MinVersionForAbstractVirtualClassesWithPrivateMethod|33|0|0|"
+ }
+}
