@@ -1,12 +1,13 @@
 //! LWC ESLint matches decorator identifiers by spelling, including unbound names.
 use super::{API, Meta, TRACK, UPPER};
-use oxc_ast::ast::{Class, ClassElement, Expression, PropertyKey};
+use oxc_ast::ast::{Class, ClassElement, Expression, MethodDefinitionKind, PropertyKey};
 use oxc_span::GetSpan;
 use std::collections::HashSet;
 
 type Hits = Vec<(u32, &'static Meta, String)>;
 
 pub(super) struct Checks {
+    pub reassign: bool,
     pub upper: bool,
     pub api: bool,
     pub track: bool,
@@ -14,10 +15,15 @@ pub(super) struct Checks {
 
 impl Checks {
     pub fn enabled(&self) -> bool {
-        self.upper || self.api || self.track
+        self.reassign || self.upper || self.api || self.track
     }
 
-    pub fn scan(&self, class: &Class<'_>, hits: &mut Hits) {
+    pub fn scan<'a>(
+        &self,
+        class: &'a Class<'_>,
+        hits: &mut Hits,
+        properties: &mut HashSet<(u32, &'a str)>,
+    ) {
         let mut seen = HashSet::new();
         for decorator in &class.decorators {
             self.validate_target(&decorator.expression, decorator.span.start, false, hits);
@@ -63,6 +69,14 @@ impl Checks {
                 PropertyKey::Identifier(id) => id.name.as_str(),
                 _ => continue,
             };
+            if self.reassign
+                && !matches!(
+                    member.method_definition_kind(),
+                    Some(MethodDefinitionKind::Method | MethodDefinitionKind::Constructor)
+                )
+            {
+                properties.insert((class.body.span.start, name));
+            }
             // Upstream reports naming violations on the class body, once per member.
             if self.upper
                 && name

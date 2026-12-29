@@ -10,6 +10,7 @@ use oxc_span::GetSpan;
 mod apex;
 mod browser;
 mod decorators;
+mod lifecycle;
 mod wire;
 
 struct Check(&'static Meta, &'static [&'static str]);
@@ -49,6 +50,20 @@ static PROCESS: Check = check!(
     "no-process-env",
     Warning,
     "Avoid using process in Lightning Web Components."
+);
+static REASSIGN: Check = check!(
+    "LW003",
+    "@lwc/lwc/",
+    "no-api-reassignments",
+    Warning,
+    "Avoid reassigning public @api properties."
+);
+static ATTRIBUTES: Check = check!(
+    "LW006",
+    "@lwc/lwc/",
+    "no-attributes-during-construction",
+    Warning,
+    "Avoid setting reflected attributes in the constructor."
 );
 static ASYNC: Check = check!(
     "LW005",
@@ -145,9 +160,24 @@ static APEX: Check = check!(
     "Pass an Apex method no arguments or a single object containing named parameters."
 );
 
-const CHECKS: [&Check; 15] = [
-    &ASYNC, &CHILDREN, &EVENT, &AURA, &PROCESS, &QUERY, &HTML, &UPPER, &API, &TRACK, &USAGE,
-    &UNKNOWN, &GRAPHQL, &WIRE, &APEX,
+const CHECKS: [&Check; 17] = [
+    &REASSIGN,
+    &ATTRIBUTES,
+    &ASYNC,
+    &CHILDREN,
+    &EVENT,
+    &AURA,
+    &PROCESS,
+    &QUERY,
+    &HTML,
+    &UPPER,
+    &API,
+    &TRACK,
+    &USAGE,
+    &UNKNOWN,
+    &GRAPHQL,
+    &WIRE,
+    &APEX,
 ];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
@@ -162,6 +192,7 @@ pub(super) fn aliases(code: &str) -> &'static [&'static str] {
 }
 
 pub(super) struct Checks {
+    attributes: bool,
     timers: bool,
     children: bool,
     event: bool,
@@ -178,6 +209,7 @@ impl Checks {
     pub(super) fn new(rules: &[&dyn Rule]) -> Self {
         let selected = |check: &Check| rules.iter().any(|r| r.meta().code == check.0.code);
         Self {
+            attributes: selected(&ATTRIBUTES),
             timers: selected(&ASYNC),
             children: selected(&CHILDREN),
             event: selected(&EVENT),
@@ -193,6 +225,7 @@ impl Checks {
                 valid: selected(&WIRE),
             },
             decorators: decorators::Checks {
+                reassign: selected(&REASSIGN),
                 upper: selected(&UPPER),
                 api: selected(&API),
                 track: selected(&TRACK),
@@ -201,7 +234,8 @@ impl Checks {
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.timers
+        self.attributes
+            || self.timers
             || self.children
             || self.event
             || self.apex
@@ -219,14 +253,33 @@ impl Checks {
             .build(program)
             .semantic;
         let nodes = semantic.nodes();
+        let base = self
+            .attributes
+            .then(|| lifecycle::base_class(program))
+            .flatten();
+        let mut public = std::collections::HashSet::new();
         for node in nodes.iter() {
             let kind = node.kind();
             self.wire.visit(node, &semantic, hits);
             if let AstKind::Class(class) = kind {
                 if self.decorators.enabled() {
-                    self.decorators.scan(class, hits);
+                    self.decorators.scan(class, hits, &mut public);
+                }
+                if let Some(name) = base {
+                    lifecycle::constructor(class, name, hits);
                 }
                 continue;
+            }
+            if let AstKind::AssignmentExpression(expr) = kind {
+                if !public.is_empty() {
+                    if let Some(name) = lifecycle::reassigned(expr, node, &semantic, &public) {
+                        hits.push((
+                            expr.span.start,
+                            REASSIGN.0,
+                            format!("Avoid reassigning the public property '{name}'."),
+                        ));
+                    }
+                }
             }
             if self.children {
                 if let Some(pos) = browser::template_child(kind) {

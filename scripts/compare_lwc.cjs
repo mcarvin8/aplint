@@ -15,6 +15,8 @@ const babel = load('@babel/eslint-parser');
 const config = load('@salesforce/eslint-config-lwc/base')[0].rules;
 const lightning = load('@salesforce/eslint-plugin-lightning');
 const names = {
+  LW003: 'no-api-reassignments',
+  LW006: 'no-attributes-during-construction',
   LW005: 'no-async-operation',
   LW016: 'no-template-children',
   LW019: 'prefer-custom-event',

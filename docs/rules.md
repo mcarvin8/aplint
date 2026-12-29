@@ -35,7 +35,7 @@ Run `aplint check force-app --select lwc` to check imports, expressions and deco
 `lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
 in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts and
 TypeScript are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 43 rules default to warning.
+modules is best effort. LW012 defaults to error. The other 45 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as
@@ -61,11 +61,28 @@ mutable bindings and unresolved values. It does not read Apex signatures or
 validate parameter names. Select it with `LT004` or
 `@salesforce/lightning/valid-apex-method-invocation`.
 
+### LW003
+
+`no-api-reassignments` flags assignments such as `this.value = next` when the
+class declares `value` as an `@api` field, getter or setter. Arrow functions
+inherit the surrounding receiver. Nested functions and classes have their own
+receiver. The check skips public methods, updates such as `this.value++` and
+writes to nested properties such as `this.value.name`.
+
 ### LW005
 
 `no-async-operation` flags calls to the global `setTimeout`, `setInterval` and
 `requestAnimationFrame` functions, including calls through `window`. Local bindings
 with the same names are skipped.
+
+### LW006
+
+`no-attributes-during-construction` checks direct assignment statements in the
+constructor of a class extending `LightningElement`, including an imported alias.
+Assigning `this.title`, `this.role` or another property that reflects to an HTML
+attribute can render an attribute during construction. Move the assignment to
+`connectedCallback` or declare a field or accessor if the value is local state.
+The check skips computed names and assignments nested in conditionals or callbacks.
 
 ### LW008
 
