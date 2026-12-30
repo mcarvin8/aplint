@@ -13,6 +13,7 @@ on:
         options:
           - all
           - pmd
+          - cpd
           - appexchange
           - flow
           - regex
@@ -42,6 +43,9 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
+      - 'src/cpd.rs'
+      - 'src/cpd/**'
+      - 'tests/cpd.rs'
       - '.github/actions/benchmark-aura/**'
       - 'src/rules/aura.rs'
       - 'src/rules/aura/**'
@@ -75,6 +79,7 @@ jobs:
       lwc_benchmark: ${{ steps.filter.outputs.lwc_benchmark == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc' }}
       lwc: ${{ steps.filter.outputs.lwc == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc' }}
       appexchange: ${{ steps.filter.outputs.appexchange == 'true' || inputs.engine == 'all' || inputs.engine == 'appexchange' }}
+      cpd: ${{ steps.filter.outputs.cpd == 'true' || inputs.engine == 'all' || inputs.engine == 'cpd' }}
       pmd: ${{ steps.filter.outputs.pmd == 'true' || inputs.engine == 'all' || inputs.engine == 'pmd' }}
       flow: ${{ steps.filter.outputs.flow == 'true' || inputs.engine == 'all' || inputs.engine == 'flow' }}
       regex: ${{ steps.filter.outputs.regex == 'true' || inputs.engine == 'all' || inputs.engine == 'regex' }}
@@ -118,6 +123,13 @@ jobs:
               - 'scripts/parity.py'
               - 'scripts/corpus.txt'
               - 'tests/fixtures/rules/AL0*'
+            cpd:
+              - 'src/cpd.rs'
+              - 'src/cpd/**'
+              - 'tests/cpd.rs'
+              - 'scripts/compare_cpd.py'
+              - 'scripts/test_compare_cpd.py'
+              - 'scripts/corpus.txt'
             pmd:
               - 'scripts/compare.sh'
               - 'scripts/parity.py'
@@ -133,6 +145,57 @@ jobs:
               - 'scripts/benchmark-regex.cjs'
               - 'scripts/compare-regex.cjs'
               - 'scripts/corpus.txt'
+
+  cpd:
+    needs: changes
+    if: needs.changes.outputs.cpd == 'true'
+    name: Apex CPD parity and performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: python3 -m unittest discover -s scripts -p test_compare_cpd.py
+      - run: cargo build --release --locked
+      - name: Install PMD
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.pmd_version || 'latest' }}
+        run: |
+          if [[ "$VERSION" == latest ]]; then
+            tag=$(gh api repos/pmd/pmd/releases/latest --jq .tag_name)
+            VERSION=${tag##*/}
+          fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "pmd_releases/$VERSION" -R pmd/pmd \
+            -p "pmd-dist-$VERSION-bin.zip" -O "$RUNNER_TEMP/pmd.zip"
+          unzip -q "$RUNNER_TEMP/pmd.zip" -d "$RUNNER_TEMP"
+          echo "PMD_HOME=$RUNNER_TEMP/pmd-bin-$VERSION" >> "$GITHUB_ENV"
+      - name: Compare duplicate detection
+        env:
+          RUNS: ${{ inputs.runs || '5' }}
+        run: |
+          python3 scripts/compare_cpd.py
+          cat target/compare-cpd-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compare-cpd
+          path: target/compare-cpd-out/
+          retention-days: 30
+          if-no-files-found: warn
 
   compare:
     needs: changes

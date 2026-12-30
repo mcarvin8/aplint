@@ -18,8 +18,40 @@ The [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) runs the la
 - The [LWC parity job](lwc-audit.md#automated-parity-checks) compares findings against pinned ESLint plugins on rule fixtures and LWC Recipes. Changes to LWC rules, tests, fixtures or comparison dependencies trigger this check. The separate LWC benchmark runs on benchmark script or action changes and manual `lwc` or `all` runs.
 - [`pages.yml`](../.github/workflows/pages.yml): runs the five performance comparisons with the latest release's Linux binary (not a build of `main`), the latest PMD, Flow Scanner and Regex engines, after each release and weekly, and adds the result to the [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) (the `gh-pages` branch).
 - [`bench.yml`](../.github/workflows/bench.yml): CodSpeed CPU-simulation benchmarks (`benches/lint.rs`) on every PR, compared with `main`.
-- [`compare.yml`](../.github/workflows/compare.yml) runs only the comparisons affected by a pull request. Changes to `scripts/corpus.txt` run PMD, AppExchange, and Regex. Manual runs can select one engine or all five. The PMD job runs aplint (upstream PMD rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](../scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](../scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine). A third job measures [Regex rules](rules.md#regex-rules) on the Apex corpus and compares findings by rule, file, line and column.
+- [`compare.yml`](../.github/workflows/compare.yml) runs only the comparisons affected by a pull request. Changes to `scripts/corpus.txt` run PMD, CPD, AppExchange, and Regex. Manual runs can select one engine or all engines. The PMD job runs aplint (upstream PMD rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](../scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](../scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine). A third job measures [Regex rules](rules.md#regex-rules) on the Apex corpus and compares findings by rule, file, line and column.
 - The `appexchange` job runs the bundled AppExchange Apex rules directly through PMD using JDK 21. It checks that both tools detect all 13 rules on fixtures, then measures the five Apex projects (only `force-app` for NPSP). Fixtures do not contribute to project agreement. Exact matches preserve duplicate counts and require the same rule, relative file and line. The `compare-appexchange` artifact includes sample times, Linux peak RSS, project revisions, excluded parse failures and unmatched locations. Differences are informational.
+
+## Apex CPD comparison
+
+Choose `cpd` in **Compare with External Tools** or change the CPD implementation,
+tests or comparison scripts in a PR. Run locally with Python 3.10+, Git, Java 21
+on PATH and an extracted PMD 7 distribution.
+
+```bash
+cargo build --release --locked
+PMD_HOME=/path/to/pmd-bin-7.30.0 RUNS=5 python3 scripts/compare_cpd.py
+```
+
+Both tools scan the same tracked Apex classes and triggers from each project
+(only `force-app` for NPSP) at a minimum of 100 tokens. Set `CORPUS` to reuse
+existing project checkouts named as in [corpus.txt](../scripts/corpus.txt).
+Use clean checkouts because the benchmark reads tracked files from disk.
+Set `APLINT` to test another binary and `OUT` to change the output directory.
+
+One untimed scan per tool collects findings and Linux peak RSS. The timed
+runs alternate tool order and include startup, parsing and report generation
+(aplint JSON and PMD XML). Speedup is mean PMD time divided by mean aplint time.
+
+An exact group has the same token count and source ranges, including columns,
+regardless of location order. Shared starts count unique relative paths and
+start lines. This second measure can agree even when grouping or ranges differ.
+Corpus differences are informational. A synthetic duplicate must match exactly
+before timing begins.
+
+The `compare-cpd` artifact mirrors `target/compare-cpd-out/`. See `summary.md`
+for the tables and `results.json` for revisions, samples, RSS and unmatched groups
+and starts. Group differences list the token count followed by locations in
+`[path, start line, start column, end line, end column]` order.
 
 ## AppExchange comparison
 
