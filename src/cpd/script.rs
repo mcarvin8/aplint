@@ -60,7 +60,7 @@ pub(super) fn tokenize<'a>(
     let lexer = match language {
         Language::Javascript => &*JS,
         Language::Typescript => &*TS,
-        Language::Apex | Language::Html => unreachable!(),
+        Language::Apex | Language::Html | Language::Visualforce => unreachable!(),
     };
     let mut offset = 0;
     let mut previous = "";

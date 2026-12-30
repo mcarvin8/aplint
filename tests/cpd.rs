@@ -279,3 +279,74 @@ fn html_manifest_matches_only_lightning_templates() {
     assert!(out.contains("alternate.html"));
     assert!(out.contains("Panel.cmp"));
 }
+
+#[test]
+fn visualforce_pages_components_and_manifests() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let source = r#"<apex:outputText value="{!Account.Name}"/>"#;
+    for file in [
+        "Card.page",
+        "Panel.component",
+        "Card.component",
+        "Panel.page",
+        "A.page-meta.xml",
+        "A.cmp",
+        "A.html",
+    ] {
+        fs::write(dir.join(file), source).unwrap();
+    }
+    fs::write(dir.join("Other.page"), source.replace("Name", "Phone")).unwrap();
+    let args = ["--language", "visualforce", "--minimum-tokens", "12"];
+    let text = scan(dir, &args, 1);
+    assert!(
+        text.contains("DetectCopyPasteForVisualforce: 12 tokens in 4 locations"),
+        "{text}"
+    );
+    scan(
+        dir,
+        &["--language", "visualforce", "--minimum-tokens", "13"],
+        0,
+    );
+    scan(
+        dir,
+        &[
+            "--language",
+            "visualforce",
+            "--minimum-tokens",
+            "12",
+            "Card.page",
+            "A.html",
+        ],
+        0,
+    );
+    for (file, kind, name) in [
+        ("page.xml", "ApexPage", "card"),
+        ("component.xml", "ApexComponent", "Panel"),
+        ("all.xml", "ApexPage", "*"),
+    ] {
+        fs::write(
+            dir.join(file),
+            format!(
+                "<Package><types><members>{name}</members><name>{kind}</name></types></Package>"
+            ),
+        )
+        .unwrap();
+    }
+    let mut scoped = args.to_vec();
+    scoped.extend(["--manifest", "page.xml"]);
+    scan(dir, &scoped, 0);
+    scoped.extend(["--manifest", "component.xml", "--format", "json"]);
+    let report: Value = serde_json::from_str(&scan(dir, &scoped, 1)).unwrap();
+    let sites = report[0]["locations"].as_array().unwrap();
+    assert_eq!(sites.len(), 2);
+    for (site, file) in sites.iter().zip(["Card.page", "Panel.component"]) {
+        assert!(Path::new(site["path"].as_str().unwrap()).ends_with(file));
+        assert_eq!(site["start_column"], 1);
+        assert_eq!(site["end_column"], source.len() + 1);
+    }
+    let mut wildcard = args.to_vec();
+    wildcard.extend(["--manifest", "all.xml"]);
+    let text = scan(dir, &wildcard, 1);
+    assert!(text.contains("2 locations") && !text.contains(".component"));
+}

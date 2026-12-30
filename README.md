@@ -112,7 +112,8 @@ Use [incremental caching](https://github.com/mcarvin8/aplint/blob/main/docs/ci.m
 ### Duplicate code
 
 Run `aplint cpd force-app` to find repeated Apex blocks of at least 100 tokens.
-Use `--language html` for LWC templates and Aura components, or choose
+Use `--language html` for LWC templates and Aura components,
+`--language visualforce` for pages and components, or choose
 `--language javascript` or `--language typescript` for scripts.
 See [duplicate detection](https://github.com/mcarvin8/aplint/blob/main/docs/cpd.md)
 for thresholds, manifest scope and JSON output.
