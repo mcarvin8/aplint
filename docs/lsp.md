@@ -15,7 +15,10 @@ The server analyzes the current editor buffer, including unsaved changes.
 | Arguments | `["server"]` |
 | Transport | Standard input and output |
 | Workspace | One Salesforce project per server |
-| Files | `*.cls`, `*.trigger`, `*.flow-meta.xml` and files targeted by your Regex rules |
+| Files | `*.cls`, `*.trigger`, `*.flow-meta.xml`, Aura scripts, `**/lwc/*/*.js`, `**/lwc/*/*.ts` and files targeted by your Regex rules |
+
+For LWC TypeScript, configure your client to send `**/lwc/*/*.ts` documents.
+The server uses the file path to select the parser, including for unsaved edits.
 
 For a development build, run `cargo build` and point the client at `target/debug/aplint`
 (`aplint.exe` on Windows). Running `aplint server` in a terminal waits for protocol messages.

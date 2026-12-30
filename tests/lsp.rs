@@ -547,6 +547,17 @@ fn lwc_imports_use_utf16_ranges_on_unsaved_edits() {
 }
 
 #[test]
+fn typescript_lwc_imports_use_utf16_ranges_on_unsaved_edits() {
+    javascript_edit(
+        "lwc",
+        "lwc/example/example.ts",
+        "import 'wire-service'; export const id: string = 'abc';",
+        "import { wire } from 'lwc'; export const id: string = 'abc';",
+        "LP031",
+    );
+}
+
+#[test]
 fn aura_events_use_utf16_ranges_on_unsaved_edits() {
     javascript_edit(
         "aura",

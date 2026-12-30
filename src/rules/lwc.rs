@@ -1,4 +1,4 @@
-//! Native checks on JavaScript in Lightning Web Component modules.
+//! Native checks on JavaScript and TypeScript in Lightning Web Component modules.
 use super::{Category, Meta, Rule, Severity};
 use crate::diagnostic::Diagnostic;
 use oxc_allocator::Allocator;
@@ -264,10 +264,12 @@ pub(super) fn aliases(code: &str) -> &'static [&'static str] {
         .map_or_else(|| expressions::aliases(code), |r| r.aliases)
 }
 
-/// Only JavaScript modules directly inside lwc/<bundle>/ are in scope.
+/// Only JS and TS implementation modules directly inside lwc/<bundle>/ are in scope.
 pub(crate) fn bundle(path: &Path) -> Option<&str> {
-    if path.extension()? != "js" {
-        return None;
+    match path.extension()?.to_str()? {
+        "js" => {}
+        "ts" if !path.file_name()?.to_str()?.ends_with(".d.ts") => {}
+        _ => return None,
     }
     let dir = path.parent()?;
     if dir.parent()?.file_name()? != "lwc" {
@@ -302,16 +304,11 @@ impl Scanner {
         src: &str,
         options: &super::options::Options,
     ) -> Vec<Diagnostic> {
-        self.scan_as(path, src, options, SourceType::mjs())
-    }
-
-    fn scan_as(
-        &self,
-        path: &str,
-        src: &str,
-        options: &super::options::Options,
-        source_type: SourceType,
-    ) -> Vec<Diagnostic> {
+        let source_type = if path.ends_with(".ts") {
+            SourceType::ts()
+        } else {
+            SourceType::mjs()
+        };
         let arena = Allocator::default();
         let parsed = Parser::new(&arena, src, source_type)
             .with_options(ParseOptions {
@@ -410,16 +407,16 @@ mod tests {
         for rule in rules {
             let code = rule.meta().code;
             let src = std::fs::read_to_string(format!("tests/fixtures/rules/{code}.js")).unwrap();
-            let findings = |kind| {
+            let findings = |path: &str| {
                 scanner
-                    .scan_as("lwc/card/card.ts", &src, &options, kind)
+                    .scan(path, &src, &options)
                     .into_iter()
                     .map(|d| (d.code, d.line, d.column))
                     .collect::<Vec<_>>()
             };
             assert_eq!(
-                findings(SourceType::ts()),
-                findings(SourceType::mjs()),
+                findings("lwc/card/card.ts"),
+                findings("lwc/card/card.js"),
                 "{code}"
             );
         }
@@ -445,12 +442,7 @@ export default class Card extends LightningElement {
         let arena = Allocator::default();
         let parsed = Parser::new(&arena, src, SourceType::ts()).parse();
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let hits = scanner.scan_as(
-            "lwc/card/card.ts",
-            src,
-            &Default::default(),
-            SourceType::ts(),
-        );
+        let hits = scanner.scan("lwc/card/card.ts", src, &Default::default());
         let mut codes = hits
             .iter()
             .map(|d| (d.code.as_ref(), d.line))

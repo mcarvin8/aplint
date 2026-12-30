@@ -61,7 +61,8 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] Check public property writes and reflected attributes during construction
 - [x] Check deprecated component APIs and module upgrades, completing the [48 audited Code Analyzer JavaScript rules](lwc-audit.md#scope-and-evidence)
 - [x] [Audit TypeScript rule scope and test the native parser](lwc-audit.md#lwc-typescript-audit)
-- [ ] Expand LWC checks to TypeScript
+- [x] Discover and lint LWC TypeScript in the CLI, workspace API and language server
+- [ ] Validate TypeScript-specific syntax and compare typed LWC findings with the Lightning plugins
 - [x] Discover Aura controller, helper and renderer scripts and check event prefixes
 - [x] Check deprecated Aura error, component creation and event APIs
 - [x] Validate global Aura API members and service calls

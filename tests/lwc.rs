@@ -1,4 +1,4 @@
-use aplint::{Workspace, config::Config, diagnostic::Severity};
+use aplint::{Workspace, config::Config, diagnostic::Severity, manifest::Manifest};
 use std::{fs, path::Path, process::Command};
 
 fn workspace(config: &str) -> Workspace {
@@ -35,7 +35,14 @@ fn only_bundle_modules_receive_import_checks() {
         "sample.js",
         "src/sample.js",
         "aura/test/test.js",
-        "lwc/a/a.ts",
+        "src/sample.ts",
+        "aura/test/testController.ts",
+        "lwc/a/a.d.ts",
+        "lwc/a/a.tsx",
+        "lwc/a/__tests__/a.ts",
+        "lwc/__mocks__/a.ts",
+        "lwc/__tests__/a.ts",
+        "lwc/node_modules/a.ts",
         "lwc/a/__tests__/a.js",
         "lwc/__mocks__/a.js",
         "lwc/__tests__/a.js",
@@ -45,6 +52,7 @@ fn only_bundle_modules_receive_import_checks() {
         assert!(lint.lint(path, src).is_empty(), "{path}");
     }
     assert_eq!(lint.lint("src/lwc/sample/helpers.js", src).len(), 2);
+    assert_eq!(lint.lint("src/lwc/sample/helpers.ts", src).len(), 2);
     assert!(
         workspace("select=['AL401']")
             .linter()
@@ -52,6 +60,30 @@ fn only_bundle_modules_receive_import_checks() {
             .is_empty()
     );
     assert!(lint.lint("lwc/a/a.js", "import {").is_empty());
+}
+
+#[test]
+fn typed_bundle_members_and_default_source_checks() {
+    let path = "force-app/main/default/lwc/card/helper.ts";
+    for member in ["CARD", "*"] {
+        let manifest = Manifest::parse(&format!(
+            "<Package><types><members>{member}</members><name>LightningComponentBundle</name></types></Package>"
+        )).unwrap();
+        assert!(manifest.includes(Path::new(path)));
+        assert!(manifest.missing(&[path]).is_empty());
+        assert!(!manifest.includes(Path::new("lwc/card/types.d.ts")));
+        assert!(!manifest.includes(Path::new("aura/card/cardHelper.ts")));
+    }
+    let src = r#"import find from '@salesforce/apex/Search.find';
+export function run(): void {
+    // aplint-disable-next-line LT004
+    find('Skip');
+    find('Acme');
+}"#;
+    let hits = workspace("").linter().lint(path, src);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].code, "LT004");
+    assert_eq!(hits[0].line, 5);
 }
 
 #[test]
@@ -81,6 +113,10 @@ fn bundle_manifest_cache_baseline_and_sarif() {
     for path in [
         "lwc/example/example.js",
         "lwc/example/helper.js",
+        "lwc/example/typed.ts",
+        "lwc/example/typed.d.ts",
+        "lwc/example/__tests__/example.ts",
+        "lwc/other/other.ts",
         "lwc/other/other.js",
         "lwc/example/__tests__/example.js",
         "aura/a/a.js",
@@ -105,10 +141,16 @@ fn bundle_manifest_cache_baseline_and_sarif() {
     let (first, _) = run(&args);
     let (second, log) = run(&args);
     assert_eq!(first, second);
-    assert!(log.contains("hits=2"), "{log}");
+    assert!(log.contains("hits=3"), "{log}");
     let data: serde_json::Value = serde_json::from_str(&first).unwrap();
     let rows = data["runs"][0]["results"].as_array().unwrap();
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
+    assert!(rows.iter().any(|row| {
+        row["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+            .as_str()
+            .unwrap()
+            .ends_with("lwc/example/typed.ts")
+    }));
     for row in rows {
         assert_eq!(row["ruleId"], "LP031");
         assert!(
@@ -118,6 +160,14 @@ fn bundle_manifest_cache_baseline_and_sarif() {
                 .contains("lwc/example/")
         );
     }
+    fs::write(
+        root.join("lwc/example/typed.ts"),
+        "export const value: number = 1;",
+    )
+    .unwrap();
+    let (updated, log) = run(&args);
+    assert!(log.contains("hits=2"), "{log}");
+    assert!(!updated.contains("typed.ts"));
     run(&["--generate-baseline", "known.json"]);
     assert_eq!(
         run(&["--baseline", "known.json", "--format", "json"])
@@ -131,7 +181,7 @@ fn bundle_manifest_cache_baseline_and_sarif() {
     )
     .unwrap();
     let hits: serde_json::Value = serde_json::from_str(&run(&["--format", "json"]).0).unwrap();
-    assert_eq!(hits.as_array().unwrap().len(), 2);
+    assert_eq!(hits.as_array().unwrap().len(), 3);
 }
 
 #[test]

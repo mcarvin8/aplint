@@ -42,7 +42,7 @@ fn member(path: &Path) -> Option<(usize, &str)> {
     match path.extension()?.to_str()? {
         "cls" => Some((0, stem)),
         "trigger" => Some((1, stem)),
-        "js" => crate::rules::lwc::bundle(path)
+        "js" | "ts" => crate::rules::lwc::bundle(path)
             .map(|name| (3, name))
             .or_else(|| crate::rules::aura::bundle(path).map(|name| (4, name))),
         _ => None,
