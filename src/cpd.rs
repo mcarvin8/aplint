@@ -2,6 +2,7 @@
 mod html;
 mod matching;
 mod script;
+mod visualforce;
 
 use crate::{config::Config, is_apex_path, manifest::Manifest};
 use anyhow::{Context, Result};
@@ -21,6 +22,7 @@ pub enum Language {
     #[value(alias = "ts")]
     Typescript,
     Html,
+    Visualforce,
 }
 
 impl Language {
@@ -30,6 +32,7 @@ impl Language {
             Self::Apex => is_apex_path(path),
             Self::Javascript => matches!(ext, Some("js" | "mjs" | "cjs")),
             Self::Typescript => ext == Some("ts"),
+            Self::Visualforce => crate::workspace::is_visualforce(path),
             Self::Html => matches!(
                 ext,
                 Some("html" | "htm" | "xhtml" | "xht" | "shtml" | "cmp")
@@ -134,6 +137,7 @@ impl Corpus {
                     emit(token, text.starts_with("//") || text.starts_with("/*"));
                 }
             }
+            Language::Visualforce => visualforce::tokenize(src, push),
             Language::Html => html::tokenize(src, push),
             _ => script::tokenize(src, language, emit),
         }
@@ -167,7 +171,7 @@ pub fn scan(
     let mut seen = HashSet::new();
     let mut corpus = Corpus::default();
     for (file, path) in files.iter().enumerate() {
-        if !language.includes(path) || manifest.is_some_and(|m| !m.includes(path)) {
+        if !language.includes(path) || manifest.is_some_and(|m| !m.includes_cpd(path)) {
             continue;
         }
         if !seen.insert(path.canonicalize()?) {

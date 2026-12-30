@@ -384,7 +384,7 @@ fn is_lintable(p: &Path) -> bool {
     crate::is_apex_path(p) || p.to_str().is_some_and(crate::flow::is_flow_path)
 }
 
-fn is_visualforce(p: &Path) -> bool {
+pub(crate) fn is_visualforce(p: &Path) -> bool {
     matches!(
         p.extension().and_then(|s| s.to_str()),
         Some("page" | "component")

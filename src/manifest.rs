@@ -69,6 +69,10 @@ fn member(path: &Path) -> Option<(usize, &str)> {
 pub struct Manifest {
     /// One per [`TYPES`] entry.
     members: [Members; TYPES.len()],
+    // These files are CPD inputs, not lint targets. Keep them out of the
+    // ordinary check command's empty-manifest and missing-member warnings.
+    pages: Members,
+    components: Members,
 }
 
 impl Manifest {
@@ -115,13 +119,17 @@ impl Manifest {
             .children()
             .filter(|c| c.is_element() && c.tag_name().name() == "types")
         {
-            let Some(i) = children(types, "name")
-                .first()
-                .and_then(|n| TYPES.iter().position(|t| t == n))
-            else {
-                continue;
+            let members = match children(types, "name").first().copied() {
+                Some("ApexPage") => &mut self.pages,
+                Some("ApexComponent") => &mut self.components,
+                Some(kind) => {
+                    let Some(i) = TYPES.iter().position(|&t| t == kind) else {
+                        continue;
+                    };
+                    &mut self.members[i]
+                }
+                None => continue,
             };
-            let members = &mut self.members[i];
             for name in children(types, "members") {
                 if name == "*" {
                     members.all = true;
@@ -135,13 +143,27 @@ impl Manifest {
     }
 
     fn merge(&mut self, other: Manifest) {
-        for (mine, theirs) in self.members.iter_mut().zip(other.members) {
+        for (mine, theirs) in self.members.iter_mut().zip(other.members).chain([
+            (&mut self.pages, other.pages),
+            (&mut self.components, other.components),
+        ]) {
             mine.all |= theirs.all;
             mine.names.extend(theirs.names);
         }
     }
 
-    /// True if the manifest lists no supported members.
+    pub(crate) fn includes_cpd(&self, path: &Path) -> bool {
+        let members = match path.extension().and_then(|s| s.to_str()) {
+            Some("page") => &self.pages,
+            Some("component") => &self.components,
+            _ => return self.includes(path),
+        };
+        path.file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|name| members.matches(name))
+    }
+
+    /// True if the manifest lists no supported lint targets.
     pub fn is_empty(&self) -> bool {
         self.members.iter().all(|m| !m.all && m.names.is_empty())
     }
