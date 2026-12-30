@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0](https://github.com/mcarvin8/aplint/compare/v0.12.0...v0.13.0) - 2026-12-30
+
+### ⛰️ Features
+
+
+- *(aura)* Add opt-in Lightning Locker checks ([#117](https://github.com/mcarvin8/aplint/pull/117)) - ([e3e14af](https://github.com/mcarvin8/aplint/commit/e3e14af332699076d4131cd19769f7ef3538725d))
+- *(aura)* Validate global Aura API members and service calls ([#116](https://github.com/mcarvin8/aplint/pull/116)) - ([c1d62bf](https://github.com/mcarvin8/aplint/commit/c1d62bf020eb6e3ca173115d09dc0f268801f173))
+- *(aura)* Flag deprecated error, component and event APIs ([#115](https://github.com/mcarvin8/aplint/pull/115)) - ([9d56237](https://github.com/mcarvin8/aplint/commit/9d56237480398b15fa0c24670a20071e19f1adf3))
+- *(aura)* Discover bundle scripts and check event markup prefixes ([#113](https://github.com/mcarvin8/aplint/pull/113)) - ([5e4c7f5](https://github.com/mcarvin8/aplint/commit/5e4c7f5fcb96fe23b944a51cdbd2cac243908be1))
+
+### ⚡ Performance
+
+
+- *(aura)* Compare parity and CLI performance with Salesforce ESLint ([#118](https://github.com/mcarvin8/aplint/pull/118)) - ([f98a2aa](https://github.com/mcarvin8/aplint/commit/f98a2aa4bc8d126ee9790f4be1a15eda143ce5dc))
+
+
 ## [0.12.0](https://github.com/mcarvin8/aplint/compare/v0.11.0...v0.12.0) - 2026-12-29
 
 ### ⛰️ Features
