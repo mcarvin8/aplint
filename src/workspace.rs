@@ -391,7 +391,7 @@ fn is_visualforce(p: &Path) -> bool {
     )
 }
 
-fn collect_matching(
+pub(crate) fn collect_matching(
     paths: &[impl AsRef<Path>],
     config: &Config,
     strict: bool,

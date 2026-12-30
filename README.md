@@ -107,6 +107,12 @@ Use `--select` and `--ignore` with a category, rule name, code, code prefix or F
 
 Use [incremental caching](https://github.com/mcarvin8/aplint/blob/main/docs/ci.md#incremental-caching) for repeated checks. Add `--cache` to reuse unchanged findings and `--stats` to see hit counts.
 
+### Duplicate code
+
+Run `aplint cpd force-app` to find repeated Apex blocks of at least 100 tokens.
+See [duplicate detection](https://github.com/mcarvin8/aplint/blob/main/docs/cpd.md)
+for thresholds, manifest scope and JSON output.
+
 ### Editor integration
 
 Run `aplint server` from an LSP client for live diagnostics, quick fixes and fix all on unsaved files. Use `aplint server --project` to include cross-file Apex references and Flow subflows. See [language server setup](https://github.com/mcarvin8/aplint/blob/main/docs/lsp.md) for client settings and analysis scope.
