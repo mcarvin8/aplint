@@ -302,8 +302,18 @@ impl Scanner {
         src: &str,
         options: &super::options::Options,
     ) -> Vec<Diagnostic> {
+        self.scan_as(path, src, options, SourceType::mjs())
+    }
+
+    fn scan_as(
+        &self,
+        path: &str,
+        src: &str,
+        options: &super::options::Options,
+        source_type: SourceType,
+    ) -> Vec<Diagnostic> {
         let arena = Allocator::default();
-        let parsed = Parser::new(&arena, src, SourceType::mjs())
+        let parsed = Parser::new(&arena, src, source_type)
             .with_options(ParseOptions {
                 preserve_parens: false,
                 ..Default::default()
@@ -391,6 +401,66 @@ impl Scanner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typescript_parser_preserves_javascript_fixture_findings() {
+        let rules = rules().collect::<Vec<_>>();
+        let scanner = Scanner::new(&rules);
+        let options = Default::default();
+        for rule in rules {
+            let code = rule.meta().code;
+            let src = std::fs::read_to_string(format!("tests/fixtures/rules/{code}.js")).unwrap();
+            let findings = |kind| {
+                scanner
+                    .scan_as("lwc/card/card.ts", &src, &options, kind)
+                    .into_iter()
+                    .map(|d| (d.code, d.line, d.column))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                findings(SourceType::ts()),
+                findings(SourceType::mjs()),
+                "{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn typescript_decorators_and_apex_calls() {
+        let scanner = Scanner::new(&rules().collect::<Vec<_>>());
+        let src = r#"import { LightningElement, api, wire } from 'lwc';
+import type { Account } from './types';
+import find from '@salesforce/apex/Search.find';
+import 'wire-service';
+export default class Card extends LightningElement {
+    @api title!: string;
+    @wire(find) accounts?: Account[];
+    @wire() invalid?: Account;
+    run(term: string): void {
+        find(term);
+        find('Acme');
+        new Event('ready');
+    }
+}"#;
+        let arena = Allocator::default();
+        let parsed = Parser::new(&arena, src, SourceType::ts()).parse();
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let hits = scanner.scan_as(
+            "lwc/card/card.ts",
+            src,
+            &Default::default(),
+            SourceType::ts(),
+        );
+        let mut codes = hits
+            .iter()
+            .map(|d| (d.code.as_ref(), d.line))
+            .collect::<Vec<_>>();
+        codes.sort_unstable();
+        assert_eq!(
+            codes,
+            [("LP031", 4), ("LT004", 11), ("LW019", 12), ("LW031", 8)]
+        );
+    }
 
     #[test]
     fn import_only_selection_skips_semantic_analysis() {
