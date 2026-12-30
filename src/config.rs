@@ -333,7 +333,13 @@ impl Config {
         }
         Ok(all
             .into_iter()
-            .filter(|r| select.is_empty() || select.iter().any(|s| rules::matches(r.meta(), s)))
+            .filter(|r| {
+                if select.is_empty() {
+                    r.meta().category != rules::Category::Locker
+                } else {
+                    select.iter().any(|s| rules::matches(r.meta(), s))
+                }
+            })
             .filter(|r| !ignore.iter().any(|s| rules::matches(r.meta(), s)))
             .collect())
     }

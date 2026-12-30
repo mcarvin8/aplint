@@ -9,7 +9,7 @@ Start with just the settings you want to change. For an existing PMD or Salesfor
 The example below shows the supported options together. Copy individual tables into your file as needed. See [rule selectors](rules.md) for the available names and categories.
 
 ```toml
-# Rules to run (default: all) and to skip. Same selectors as the CLI.
+# Omit select for default checks. Explicit ALL includes Lightning Locker.
 select = ["ALL"]
 ignore = ["AL207"]
 

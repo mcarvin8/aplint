@@ -7,7 +7,7 @@ and scope bindings. Import-only selections skip semantic analysis. Class checks 
 The [48 LWC JavaScript rules](rules.md#lwc-javascript) cover every rule in the
 [Code Analyzer 5.17.0 inventory](#scope-and-evidence) for the audited Salesforce
 namespaces. They run natively with Oxc 0.75.0. Rows with a dash in the CA column
-are outside that inventory. [AU001 and AU003 through AU006](rules.md#au001) are available for Aura scripts. ESLint is only needed for comparison.
+are outside that inventory. [AU001 through AU008](rules.md#au001) are available for Aura scripts. ESLint is only needed for comparison.
 
 ## Automated parity checks
 
@@ -120,7 +120,7 @@ before enabling it. Use the Aura plugin's recommended preset for Aura comparison
 
 Join exported rule keys to `rules.json` by the full heading prefix and rule name.
 CA gives the numeric severity. Propose aplint error for 2 and warning for 3.
-A dash means absent in that column. AU001 and AU003 through AU006 run by default on Aura scripts. AU006 is outside the plugin recommended preset. Keep Locker checks opt-in.
+A dash means absent in that column. AU001 and AU003 through AU006 run by default on Aura scripts. AU006 is outside the plugin recommended preset. Select `locker` to enable AU002, AU007 and AU008.
 
 Preset summarizes explicit error settings in the JS
 [Salesforce LWC config 4.1.2](https://www.npmjs.com/package/@salesforce/eslint-config-lwc/v/4.1.2)
@@ -213,6 +213,11 @@ With AU001 and AU003 through AU006 enabled explicitly in script mode, aplint and
 `@salesforce/eslint-plugin-aura` 3.0.0 reported the same 42 findings across the
 five rule fixtures by rule, line, Unicode column and severity.
 
+With all eight rules enabled, both tools reported the same 55 findings across the
+eight fixtures. Separate probes matched on 387 findings across 918 intrinsic
+expressions, 144 across 520 document expressions and 82 across 82 blocked window
+accesses and calls.
+
 AU001 checks 34 top-level members and 293 members across 11 services. A separate
 probe compared the member itself, `.apply()`, `.call()`, an invalid child and an
 unknown name for every entry. Both tools reported the same 654 findings across
@@ -230,7 +235,7 @@ Quoted property names such as `$A['error']()` are skipped.
 | AU005 | `no-deprecated-component-creation` | - | R | M | Deprecated creation call paths |
 | AU006 | `no-deprecated-event-creation` | - | - | M | Deprecated event factories |
 | AU007 | `secure-document` | - | K | H | Locker document allowlist |
-| AU008 | `secure-window` | - | K | H | Locker window allowlist |
+| AU008 | `secure-window` | - | K | H | Locker window blocklist |
 
 ### `@salesforce/lightning/`
 
