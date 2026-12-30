@@ -1,6 +1,8 @@
 <br />
 <div align="center">  
-  <img src="https://github.com/mcarvin8/aplint-vscode/blob/main/images/icon.png" width="128" alt="SGD logo">
+  <img src="https://raw.githubusercontent.com/mcarvin8/aplint-vscode/main/images/icon.png"
+      width="128"
+      alt="APLint logo">
   <h1 align="center">APLint </h1>
 
   <p align="center">
