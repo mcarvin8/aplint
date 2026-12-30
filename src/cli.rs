@@ -112,12 +112,15 @@ enum Command {
         #[arg(long, value_name = "PATH")]
         manifest: Vec<PathBuf>,
     },
-    /// Detect duplicate token sequences in Apex classes and triggers.
+    /// Detect duplicate blocks in Apex, JavaScript or TypeScript.
     Cpd {
         #[arg(default_value = ".")]
         paths: Vec<PathBuf>,
         #[command(flatten)]
         project_config: ProjectConfig,
+        /// Scan a single language per invocation.
+        #[arg(long, value_enum, default_value = "apex")]
+        language: crate::cpd::Language,
         /// Shortest duplicate block to report, in tokens.
         #[arg(long, default_value = "100")]
         minimum_tokens: std::num::NonZeroUsize,
@@ -203,6 +206,7 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             paths,
             project_config,
             minimum_tokens,
+            language,
             manifest,
             format,
             exit_zero,
@@ -211,7 +215,8 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             let scope = (!manifest.is_empty())
                 .then(|| crate::manifest::Manifest::load(&manifest))
                 .transpose()?;
-            let groups = crate::cpd::apex(&paths, &config, scope.as_ref(), minimum_tokens)?;
+            let groups =
+                crate::cpd::scan(&paths, &config, scope.as_ref(), minimum_tokens, language)?;
             let mut out = io::stdout().lock();
             match format {
                 CpdFormat::Json => {
@@ -222,7 +227,7 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
                     for group in &groups {
                         writeln!(
                             out,
-                            "DetectCopyPasteForApex: {} tokens in {} locations",
+                            "DetectCopyPasteFor{language:?}: {} tokens in {} locations",
                             group.tokens,
                             group.locations.len()
                         )?;
