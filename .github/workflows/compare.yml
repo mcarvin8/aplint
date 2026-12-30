@@ -41,6 +41,7 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
+      - '.github/actions/benchmark-aura/**'
       - 'src/rules/aura.rs'
       - 'src/rules/aura/**'
       - 'tests/aura.rs'
@@ -86,6 +87,7 @@ jobs:
               - 'tests/aura.rs'
               - 'tests/fixtures/rules/AU*.js'
               - 'scripts/aura/**'
+              - '.github/actions/benchmark-aura/**'
               - 'src/rules/javascript.rs'
             lwc_benchmark:
               - '.github/actions/benchmark-lwc/**'
@@ -458,24 +460,10 @@ jobs:
         with:
           cache-bin: false
       - run: cargo build --release --locked
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/benchmark-aura
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: scripts/aura/package-lock.json
-      - uses: actions/checkout@v7
-        with:
-          repository: SalesforceFoundation/NPSP
-          ref: f5072b44781e7f31cb396c6919cfa7d0ead0ec6a
-          path: target/aura-npsp
-          persist-credentials: false
-      - run: npm ci --prefix scripts/aura --ignore-scripts --no-audit --no-fund
-      - name: Compare all eight Aura rules with Salesforce ESLint
-        env:
-          RUNS: ${{ inputs.runs || '5' }}
-        run: |
-          node scripts/aura/compare.cjs
-          cat target/compare-aura-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          binary: target/release/aplint
+          runs: ${{ inputs.runs || '5' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
