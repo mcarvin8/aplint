@@ -192,6 +192,7 @@ function tile(label, value, note) {
 async function show(app, index, file) {
   const run = await (await fetch(`../results/${file}`)).json();
   const view = app.querySelector("#run");
+  const aura = run.aura;
   const lwc = run.lwc;
   document.getElementById("lwc-method").hidden = !lwc;
   const regex = run.regex;
@@ -214,6 +215,8 @@ async function show(app, index, file) {
         run.flows.agreement ? `${run.flows.agreement.matched.toLocaleString()} findings matched` : ""),
       ax && tile("Faster than AppExchange PMD", x(ax.speedup_geomean), "geometric mean over projects"),
       ax && tile("AppExchange agreement", pct(ax.agreement.pct), ax.agreement.matched.toLocaleString() + " findings matched"),
+      aura && tile("Faster than Aura ESLint", x(aura.speedup), "NPSP scripts, including Locker"),
+      aura && tile("Aura findings matched", String(aura.results.reduce((n, r) => n + r.findings, 0)), "Fixtures and NPSP"),
       lwc && tile("Faster than Salesforce ESLint", x(lwc.speedup_geomean), "LWC JavaScript, geometric mean"),
       lwc && tile("LWC fixture matches", String(lwc.fixture.matched), lwc.fixture.eslint_only + " additional ESLint findings"),
       regex && tile("Faster than Salesforce Regex", x(regex.speedup_geomean), "geometric mean over projects"),
@@ -222,6 +225,10 @@ async function show(app, index, file) {
     $("div", {html: markdown(run.pmd.summary)}),
     $("div", {html: markdown(run.flows.summary)}));
   if (ax) view.append($("div", {id: "appexchange", html: markdown(ax.summary)}));
+  if (aura) view.append($("div", {id: "aura", html:
+    `<h2>Aura JavaScript</h2><p>The <a href="https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#aura-parity-and-performance">Aura benchmark</a>
+    runs @salesforce/eslint-plugin-aura ${esc(aura.version)} directly. The headline speedup uses
+    NPSP only. Fixtures exercise every rule.</p>` + markdown(aura.summary)}));
   if (lwc) view.append($("div", {id: "lwc", html: markdown(lwc.summary)}));
   if (regex) view.append($("div", {id: "regex", html: markdown(regex.summary)}));
 }
@@ -240,6 +247,7 @@ async function main() {
     $("div", {class: "charts"},
       trend({title: "Speedup", note: "aplint vs each tool, geometric mean over projects (higher is faster)",
              series: [{name: "PMD", key: "pmd_speedup", color: "--s1"}, {name: "Flow Scanner", key: "flows_speedup", color: "--s2"},
+                      {name: "Aura (NPSP)", key: "aura_speedup", color: "--s6"},
                       {name: "LWC", key: "lwc_speedup", color: "--s5"},
                       {name: "Regex", key: "regex_speedup", color: "--s3"},
                       {name: "AppExchange", key: "appexchange_speedup", color: "--s4"}],
@@ -253,6 +261,7 @@ async function main() {
     $("div", {id: "run"}));
   pick.addEventListener("change", () => show(app, index, pick.value));
   await show(app, index, latest.file);
+  if (location.hash === "#aura") document.getElementById("aura")?.scrollIntoView();
   if (location.hash === "#lwc") document.getElementById("lwc")?.scrollIntoView();
   if (location.hash === "#appexchange") document.getElementById("appexchange")?.scrollIntoView();
 }

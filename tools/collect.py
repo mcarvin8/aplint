@@ -183,12 +183,39 @@ def lwc_report(path, version, rules):
     return report
 
 
+def aura_report(path, version, rules):
+    """Use the real project for the speedup, keeping fixtures separate."""
+    codes = {r['code'] for r in rules if r['category'] in ('aura', 'locker')}
+    if not path or not codes:
+        return None
+    with open(path, encoding='utf-8') as f:
+        report = json.load(f)
+    rows = report['results']
+    if report['aplint'] != version or sorted(r['name'] for r in rows) != ['NPSP', 'fixtures']:
+        raise ValueError('Unexpected Aura release or corpus')
+    for row in rows:
+        counts = row['counts']
+        if set(counts) != codes or sum(counts.values()) != row['findings'] or row['files'] <= 0:
+            raise ValueError('Aura benchmark does not match the release catalog')
+        if row['name'] == 'fixtures' and min(counts.values()) < 1:
+            raise ValueError('Incomplete Aura fixture coverage')
+        native, eslint = row['samples']['aplint'], row['samples']['eslint']
+        if (len(native) < 2 or len(native) != len(eslint)
+                or any(not math.isfinite(t) or t <= 0 for t in native + eslint)):
+            raise ValueError('Invalid Aura timings')
+        if row['name'] == 'NPSP':
+            report['speedup'] = sum(eslint) / sum(native)
+    return report
+
+
 def rule_counts(rules):
     """Count built-ins from the release catalog, independent of benchmark findings."""
-    counts = dict(apex_rules=0, flow_rules=0, regex_rules=0, appexchange_rules=0, lwc_rules=0)
+    counts = dict(apex_rules=0, flow_rules=0, regex_rules=0, appexchange_rules=0, lwc_rules=0, aura_rules=0)
     for rule in rules:
         category = rule['category']
-        key = category + '_rules' if category in ('flow', 'regex', 'appexchange', 'lwc') else 'apex_rules'
+        if category == 'locker':
+            category = 'aura'
+        key = category + '_rules' if category in ('flow', 'regex', 'appexchange', 'lwc', 'aura') else 'apex_rules'
         counts[key] += 1
     return counts
 
@@ -256,6 +283,9 @@ def main():
         'flows': flows,
         'rules': rule_agreement,
     }
+    aura = aura_report(os.environ.get('AURA_REPORT'), version, rules)
+    if aura:
+        result['aura'] = aura
     lwc = lwc_report(os.environ.get('LWC_REPORT'), version, rules)
     if lwc:
         result['lwc'] = lwc
@@ -283,6 +313,8 @@ def main():
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
         **rule_counts(rules),
     }]
+    if aura:
+        index[-1].update(aura_version=aura['version'], aura_speedup=aura['speedup'])
     if lwc:
         index[-1].update(lwc_version=lwc['version'], lwc_speedup=lwc['speedup_geomean'])
     if regex:
