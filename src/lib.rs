@@ -267,7 +267,7 @@ impl<'r> Linter<'r> {
         self.lwc.applies(path) || self.aura.applies(path)
     }
 
-    /// Lint Apex, Flow, Lightning JavaScript or project text according to its path.
+    /// Lint Apex, Flow, Lightning JavaScript, LWC TypeScript or project text according to its path.
     pub fn lint(&self, path: &str, src: &str) -> Vec<Diagnostic> {
         let out = if flow::is_flow_path(path) {
             self.lint_flow(path, src)

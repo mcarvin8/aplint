@@ -8,7 +8,7 @@
 [![codecov](https://codecov.io/gh/mcarvin8/aplint/graph/badge.svg)](https://codecov.io/gh/mcarvin8/aplint)
 [![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/mcarvin8/aplint)
 
-A fast Salesforce linter written in Rust. Check Apex, Flow metadata, Aura and LWC JavaScript and project text files locally or in CI with a single native binary.
+A fast Salesforce linter written in Rust. Check Apex, Flow metadata, Aura JavaScript, LWC JavaScript and TypeScript, and project text files locally or in CI with a single native binary.
 
 [Website](https://mcarvin8.github.io/aplint/) ? [Rule catalog](https://mcarvin8.github.io/aplint/rules/) ? [Benchmarks](https://mcarvin8.github.io/aplint/benchmarks/) ? [Documentation](https://github.com/mcarvin8/aplint#documentation)
 
@@ -122,7 +122,7 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | Flow Scanner | 15 | `flow` |
 | [Aura JavaScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#aura-javascript) | 5 | `aura` |
 | [Lightning Locker (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lightning-locker) | 3 | `locker` |
-| [LWC JavaScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript) | 48 | `lwc` |
+| [LWC JavaScript and TypeScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript-and-typescript) | 48 | `lwc` |
 | Regex | 6 | `regex` |
 | **Total** | **158** | `ALL` |
 

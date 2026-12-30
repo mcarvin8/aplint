@@ -106,13 +106,23 @@ is allowed and `document.invalid` is flagged.
 `secure-window` flags blocked window members such as `window.top` and
 `window['opener']`, as well as direct calls such as `setImmediate(fn)`.
 
-## LWC JavaScript
+<a id="lwc-javascript"></a>
+
+## LWC JavaScript and TypeScript
 
 Run `aplint check force-app --select lwc` to check imports, expressions and decorators in
-`lwc/<bundle>/*.js`, including helper modules. Use `LightningComponentBundle` members
-in a manifest to select bundles by directory name. Nested Jest tests, Aura scripts and
-TypeScript are outside this scope. Parsing malformed
-modules is best effort. LW012 defaults to error. The other 47 rules default to warning.
+JavaScript and TypeScript files directly inside `lwc/<bundle>/`, including helper
+modules. Use `LightningComponentBundle` members in a manifest to select both languages
+by bundle directory name. LWC checks skip declaration files (`.d.ts`), TSX, nested
+Jest tests and Aura scripts. Parsing malformed modules is best effort.
+
+For example, `aplint check force-app/main/default/lwc/card/card.ts --select lwc`
+uses the same rules as a JavaScript module. No `tsconfig.json` is required.
+The scanner parses TypeScript syntax without inferring types or running
+`typescript-eslint`. See the [TypeScript audit](lwc-audit.md#lwc-typescript-audit)
+for differences from Code Analyzer.
+
+LW012 defaults to error. The other 47 rules default to warning.
 None of these rules offer autofixes.
 
 Select a rule by code, short name or qualified name such as

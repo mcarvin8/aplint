@@ -39,7 +39,7 @@ node scripts/audit-lwc-ts.cjs
 cargo test --locked --lib typescript_
 ```
 
-### Native parser and proposed scope
+### Native parser and scope
 
 Oxc 0.75.0 parses the typed component with decorators, a type-only import and
 optional and definite-assignment fields. The Rust tests compare rule codes and
@@ -48,17 +48,15 @@ default rule options. They also check LP031, LT004, LW019 and LW031 on a typed
 component. LT004 reports a string literal passed to Apex and skips a variable
 annotated as a string. This scanner does no TypeScript type inference.
 
-These tests exercise the scanner directly. Public LWC discovery still selects JS.
-The next steps are:
+The CLI, workspace API and language server now select direct LWC `.ts` modules
+alongside JS using the existing `lwc` selector. Both languages share bundle
+manifest filtering. Declaration files, TSX and nested tests are excluded.
 
-1. Discover direct `lwc/<bundle>/*.ts` modules alongside JS. Exclude declaration
-   files, TSX, nested tests, mocks and unrelated TypeScript. Cover manifests,
-   caching, CLI, source linting and the language server.
-2. Reuse the `lwc` selector and existing codes without requiring a TypeScript
-   project. Test type-only imports, mixed specifiers, assertions, non-null
-   expressions and `satisfies` against the Lightning plugins explicitly configured
-   with a TypeScript parser. Check source positions on unsaved edits.
-3. Compare equivalent rule sets on typed fixtures and real bundles. Report the
+Remaining validation:
+
+1. Test type-only imports, mixed specifiers, assertions, non-null expressions and
+   `satisfies` against the Lightning plugins configured with a TypeScript parser.
+2. Compare equivalent rule sets on typed fixtures and real bundles. Report the
    default Code Analyzer configuration separately. General typescript-eslint
    rules and full project type checking are outside this milestone.
 
@@ -164,10 +162,10 @@ Without a TS project, the parser rejected the TS file. With
 Filter by engine when counting findings. Local Java engine initialization errors were
 excluded from the ESLint results.
 
-Limit initial discovery to LWC bundle JS and keep test directories out by default.
-Applying LP001 to Aura would flag normal framework usage. Track path exclusions separately
-from rule mismatches. Compare TS against the standalone TS preset with a valid project
-before enabling it. Use the Aura plugin's recommended preset for Aura comparisons.
+Applying LP001 to Aura would flag normal framework usage. Track path exclusions
+separately from rule mismatches. See the [TypeScript audit](#lwc-typescript-audit)
+for the later mixed-workspace probe and the Aura rule inventory below
+for the explicit plugin selection.
 
 ## Inventory
 
