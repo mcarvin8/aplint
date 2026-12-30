@@ -61,7 +61,8 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] Check public property writes and reflected attributes during construction
 - [x] Check deprecated component APIs and module upgrades, completing the [48 audited Code Analyzer JavaScript rules](lwc-audit.md#scope-and-evidence)
 - [ ] Expand LWC checks to TypeScript
-- [ ] Add Salesforce-specific JavaScript checks for Aura components
+- [x] Discover Aura controller, helper and renderer scripts and check event prefixes
+- [ ] Expand Aura checks to deprecated APIs, framework members and Locker restrictions
 - [ ] Check Salesforce metadata and references across components, including permissions, package dependencies and Flow calls to Apex
 - [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively
 

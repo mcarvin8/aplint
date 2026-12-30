@@ -41,6 +41,7 @@ on:
     paths:
       - 'scripts/**'
       - '.github/actions/benchmark-lwc/**'
+      - 'src/rules/javascript.rs'
       - 'src/rules/lwc.rs'
       - 'src/rules/lwc/**'
       - 'tests/fixtures/rules/L*.js'
@@ -80,6 +81,7 @@ jobs:
             lwc:
               - 'scripts/compare_lwc.cjs'
               - 'scripts/lwc/**'
+              - 'src/rules/javascript.rs'
               - 'src/rules/lwc.rs'
               - 'src/rules/lwc/**'
               - 'tests/fixtures/rules/L*.js'

@@ -2,12 +2,12 @@
 
 LWC JavaScript checks share one parse. Expression checks use Oxc semantic nodes
 and scope bindings. Import-only selections skip semantic analysis. Class checks validate `@api` and
-`@track`. Wire checks resolve adapter imports by symbol. Aura can reuse scope resolution with a separate script entry point and policy.
+`@track`. Wire checks resolve adapter imports by symbol. Aura controllers, helpers and renderers use Oxc script mode and a separate rule category.
 
 The [48 LWC JavaScript rules](rules.md#lwc-javascript) cover every rule in the
 [Code Analyzer 5.17.0 inventory](#scope-and-evidence) for the audited Salesforce
 namespaces. They run natively with Oxc 0.75.0. Rows with a dash in the CA column
-are proposals outside that inventory. ESLint is only needed for comparison.
+are outside that inventory. [AU003](rules.md#au003) is available for Aura scripts. ESLint is only needed for comparison.
 
 ## Automated parity checks
 
@@ -120,8 +120,7 @@ before enabling it. Use the Aura plugin's recommended preset for Aura comparison
 
 Join exported rule keys to `rules.json` by the full heading prefix and rule name.
 CA gives the numeric severity. Propose aplint error for 2 and warning for 3.
-A dash means absent in that column. Keep absent CA rules opt-in, including the four Aura
-recommended checks until Aura support ships.
+A dash means absent in that column. AU003 runs by default on Aura scripts. Keep Locker checks opt-in.
 
 Preset summarizes explicit error settings in the JS
 [Salesforce LWC config 4.1.2](https://www.npmjs.com/package/@salesforce/eslint-config-lwc/v/4.1.2)
@@ -262,7 +261,7 @@ Review symbol references and module compatibility before offering either edit.
 5. **Parity and rollout.** Compare cold and repeated runs on a pinned
    [LWC Recipes](https://github.com/trailheadapps/lwc-recipes) revision. Record file sets,
    parser failures, per-rule counts and differences by path and span. Publish only
-   measured coverage. Then add Aura controller, helper and renderer scripts under
-   `AuraDefinitionBundle`. Start with AU003 through AU005 and keep Locker checks opt-in.
+   measured coverage. Aura discovery uses `AuraDefinitionBundle`. Expand the AU003 fixture
+   comparison to deprecated APIs next and keep Locker checks opt-in.
 
 [Back to roadmap](roadmap.md)

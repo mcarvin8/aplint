@@ -7,7 +7,7 @@
 //! Codes encode the category: AL0xx AppExchange, `AL1xx` best practices, `AL2xx` code style,
 //! `AL3xx` design, `AL4xx` error prone, `AL5xx` performance, `AL6xx` security,
 //! `AL7xx` flow, `AL8xx` documentation, `AL9xx` regex, `LPxxx` LWC platform, `LWxxx` LWC,
-//! `LTxxx` Salesforce Lightning.
+//! `LTxxx` Salesforce Lightning, `AUxxx` Aura.
 //!
 //! To add a rule: create `src/rules/<category>/<rule_name>.rs`, implement [`Rule`],
 //! register it in that category's `rules()`, and add a fixture under
@@ -21,12 +21,14 @@ pub mod helpers;
 pub mod options;
 
 mod appexchange;
+pub(crate) mod aura;
 mod bestpractices;
 mod codestyle;
 mod design;
 mod documentation;
 mod errorprone;
 pub(crate) mod flow;
+mod javascript;
 pub(crate) mod lwc;
 mod performance;
 pub(crate) mod regex;
@@ -54,11 +56,12 @@ pub enum Category {
     Flow,
     Regex,
     Lwc,
+    Aura,
     AppExchange,
 }
 
 impl Category {
-    pub const ALL: [Category; 11] = [
+    pub const ALL: [Category; 12] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
@@ -69,6 +72,7 @@ impl Category {
         Category::Flow,
         Category::Regex,
         Category::Lwc,
+        Category::Aura,
         Category::AppExchange,
     ];
 
@@ -85,6 +89,7 @@ impl Category {
             Category::Flow => "flow",
             Category::Regex => "regex",
             Category::Lwc => "lwc",
+            Category::Aura => "aura",
             Category::AppExchange => "appexchange",
         }
     }
@@ -117,7 +122,7 @@ impl Meta {
     pub fn is_apex(&self) -> bool {
         !matches!(
             self.category,
-            Category::Flow | Category::Regex | Category::Lwc
+            Category::Flow | Category::Regex | Category::Lwc | Category::Aura
         )
     }
 
@@ -133,10 +138,12 @@ impl Meta {
             .then(|| format!("category/apex/{}.xml/{}", self.category, self.name))
     }
 
-    /// Additional selectors from Lightning Flow Scanner and LWC ESLint.
+    /// Additional selectors from Lightning Flow Scanner and Lightning ESLint.
     pub fn aliases(&self) -> &'static [&'static str] {
         if self.category == Category::Lwc {
             lwc::aliases(self.code)
+        } else if self.category == Category::Aura {
+            aura::aliases(self.code)
         } else {
             flow::aliases(self.code)
         }
@@ -149,7 +156,7 @@ impl Meta {
                 "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html#{}",
                 self.name.to_ascii_lowercase()
             )
-        } else if self.category == Category::Lwc {
+        } else if matches!(self.category, Category::Lwc | Category::Aura) {
             format!(
                 "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#{}",
                 self.code.to_ascii_lowercase()
@@ -267,6 +274,7 @@ pub fn all() -> Vec<&'static dyn Rule> {
     v.extend(flow::rules());
     v.extend(regex::rules());
     v.extend(lwc::rules());
+    v.extend(aura::rules());
     v.sort_by_key(|r| r.meta().code);
     v
 }
