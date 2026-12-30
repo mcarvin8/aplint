@@ -61,7 +61,7 @@ fn script_scope_and_selectors() {
 
 #[test]
 fn locations_match_eslint_and_suppressions_preserve_other_findings() {
-    let ws = workspace("select=['aura']\n[rules.AU003]\nseverity='error'");
+    let ws = workspace("select=['AU003']\n[rules.AU003]\nseverity='error'");
     let lint = ws.linter();
     let hits = lint.lint(PATH, include_str!("fixtures/rules/AU003.js"));
     assert_eq!(
@@ -177,7 +177,8 @@ fn deprecated_apis_select_independently_and_preserve_nested_calls() {
         assert_eq!(hits.len(), 1, "{selector}");
         assert_eq!((hits[0].code.as_ref(), hits[0].column), (code, column));
     }
-    let ws = workspace("select=['aura']\nignore=['AU005']\n[rules.AU004]\nseverity='error'");
+    let ws =
+        workspace("select=['aura']\nignore=['AU001','AU005']\n[rules.AU004]\nseverity='error'");
     let hits = ws.linter().lint(PATH, script);
     assert_eq!(hits.len(), 2);
     assert_eq!(
@@ -198,6 +199,41 @@ fn deprecated_calls_support_targeted_suppression() {
         PATH,
         "// aplint-disable-next-line AU004\n$A.error($A.get('e.c:Ready'));",
     );
+    let all = ws.linter().lint(PATH, "$A.error('bad');");
+    let mut codes: Vec<&str> = all.iter().map(|hit| hit.code.as_ref()).collect();
+    codes.sort_unstable();
+    assert_eq!(codes, ["AU001", "AU004"]);
+    // Suppressing AU004 leaves the independent API and nested event checks.
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].code, "AU001");
+    assert_eq!(hits[1].code, "AU006");
+}
+
+#[test]
+fn api_selection_and_scope_are_independent_of_deprecation_rules() {
+    let ws = workspace("select=['@salesforce/aura/aura-api']\n[rules.AU001]\nseverity='error'");
+    let lint = ws.linter();
+    let hits = lint.lint(PATH, "$A.error('bad'); $A.newCmp(); $A.get('e.c:Ready');");
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].code, "AU006");
+    assert_eq!(hits[0].code, "AU001");
+    assert_eq!(hits[0].severity, Severity::Error);
+    assert!(hits[0].message.contains("error"));
+    assert!(
+        lint.lint(PATH, "const $A = custom; $A.privateApi();")
+            .is_empty()
+    );
+    assert!(
+        lint.lint(PATH, "// aplint-disable-next-line AU001\n$A.invalid();")
+            .is_empty()
+    );
+    let hits = lint.lint(PATH, "/* test */ window.$A['util'].addClass();");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].column, 12);
+    assert!(hits[0].message.contains("dot notation"));
+    let deprecated = workspace("select=['aura']\nignore=['aura-api']");
+    let hits = deprecated
+        .linter()
+        .lint(PATH, "$A.invalid(); $A.error('bad');");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].code, "AU004");
 }

@@ -7,7 +7,7 @@ and scope bindings. Import-only selections skip semantic analysis. Class checks 
 The [48 LWC JavaScript rules](rules.md#lwc-javascript) cover every rule in the
 [Code Analyzer 5.17.0 inventory](#scope-and-evidence) for the audited Salesforce
 namespaces. They run natively with Oxc 0.75.0. Rows with a dash in the CA column
-are outside that inventory. [AU003 through AU006](rules.md#aura-javascript) are available for Aura scripts. ESLint is only needed for comparison.
+are outside that inventory. [AU001 and AU003 through AU006](rules.md#au001) are available for Aura scripts. ESLint is only needed for comparison.
 
 ## Automated parity checks
 
@@ -120,7 +120,7 @@ before enabling it. Use the Aura plugin's recommended preset for Aura comparison
 
 Join exported rule keys to `rules.json` by the full heading prefix and rule name.
 CA gives the numeric severity. Propose aplint error for 2 and warning for 3.
-A dash means absent in that column. AU003 through AU006 run by default on Aura scripts. AU006 is outside the plugin recommended preset. Keep Locker checks opt-in.
+A dash means absent in that column. AU001 and AU003 through AU006 run by default on Aura scripts. AU006 is outside the plugin recommended preset. Keep Locker checks opt-in.
 
 Preset summarizes explicit error settings in the JS
 [Salesforce LWC config 4.1.2](https://www.npmjs.com/package/@salesforce/eslint-config-lwc/v/4.1.2)
@@ -209,9 +209,15 @@ Review symbol references and module compatibility before offering either edit.
 
 ### `@salesforce/aura/`
 
-With AU003 through AU006 enabled explicitly in script mode, aplint and
-`@salesforce/eslint-plugin-aura` 3.0.0 reported the same 14 findings across the
-four rule fixtures by rule, line, Unicode column and severity. These checks match
+With AU001 and AU003 through AU006 enabled explicitly in script mode, aplint and
+`@salesforce/eslint-plugin-aura` 3.0.0 reported the same 42 findings across the
+five rule fixtures by rule, line, Unicode column and severity.
+
+AU001 checks 34 top-level members and 293 members across 11 services. A separate
+probe compared the member itself, `.apply()`, `.call()`, an invalid child and an
+unknown name for every entry. Both tools reported the same 654 findings across
+1,635 expressions. See the [API data notice](../THIRD-PARTY-NOTICES.txt).
+AU001 resolves local bindings and flags quoted member access. AU003 through AU006 match
 `$A` by identifier spelling, including computed identifiers such as `$A[error]()`.
 Quoted property names such as `$A['error']()` are skipped.
 
@@ -267,7 +273,7 @@ Quoted property names such as `$A['error']()` are skipped.
 5. **Parity and rollout.** Compare cold and repeated runs on a pinned
    [LWC Recipes](https://github.com/trailheadapps/lwc-recipes) revision. Record file sets,
    parser failures, per-rule counts and differences by path and span. Publish only
-   measured coverage. Aura discovery uses `AuraDefinitionBundle`. Check AU003 through AU006
+   measured coverage. Aura discovery uses `AuraDefinitionBundle`. Check AU001 and AU003 through AU006
    against the plugin explicitly and keep Locker checks opt-in.
 
 [Back to roadmap](roadmap.md)

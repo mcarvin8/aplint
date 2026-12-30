@@ -48,6 +48,7 @@ jobs:
         uses: taiki-e/upload-rust-binary-action@v1
         with:
           bin: aplint
+          include: THIRD-PARTY-NOTICES.txt
           target: ${{ matrix.target }}
           archive: aplint-$tag-$target
           tar: all
