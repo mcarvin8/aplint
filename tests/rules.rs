@@ -34,6 +34,28 @@ fn expected(src: &str, code: &str) -> Vec<usize> {
 }
 
 #[test]
+fn typed_lwc_fixtures() {
+    let selected = rules::all()
+        .into_iter()
+        .filter(|rule| rule.meta().category == rules::Category::Lwc)
+        .collect::<Vec<_>>();
+    let linter = Linter::new(selected.clone());
+    for file in ["calls.ts", "imports.ts", "panel.ts"] {
+        let src = fs::read_to_string(Path::new("tests/fixtures/lwc-ts").join(file)).unwrap();
+        let hits = linter.lint(&format!("lwc/example/{file}"), &src);
+        for rule in &selected {
+            let code = rule.meta().code;
+            let lines = hits
+                .iter()
+                .filter(|hit| hit.code == code)
+                .map(|hit| hit.line)
+                .collect::<Vec<_>>();
+            assert_eq!(lines, expected(&src, code), "{file} {code}");
+        }
+    }
+}
+
+#[test]
 fn rule_fixtures() {
     let dir = Path::new("tests/fixtures/rules");
     let all = rules::all();

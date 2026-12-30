@@ -120,7 +120,9 @@ For example, `aplint check force-app/main/default/lwc/card/card.ts --select lwc`
 uses the same rules as a JavaScript module. No `tsconfig.json` is required.
 The scanner parses TypeScript syntax without inferring types or running
 `typescript-eslint`. See the [TypeScript audit](lwc-audit.md#lwc-typescript-audit)
-for differences from Code Analyzer.
+for differences from Code Analyzer. Module restrictions can still apply to
+`import type` declarations. For example, LP031 flags imports from `wire-service`
+even when they only import a type.
 
 LW012 defaults to error. The other 47 rules default to warning.
 None of these rules offer autofixes.

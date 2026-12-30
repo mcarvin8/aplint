@@ -1,5 +1,5 @@
 //! LWC ESLint matches decorator identifiers by spelling, including unbound names.
-use super::{API, Meta, TRACK, UPPER};
+use super::{API, Meta, TRACK, UPPER, direct_id};
 use oxc_ast::ast::{Class, ClassElement, Expression, MethodDefinitionKind, PropertyKey};
 use oxc_span::GetSpan;
 use std::collections::HashSet;
@@ -51,7 +51,7 @@ impl Checks {
                     matches!(member, ClassElement::PropertyDefinition(_)) && !is_static,
                     hits,
                 );
-                if expr.is_specific_id("api") {
+                if direct_id(expr, "api") {
                     public = true;
                     if self.api && is_static {
                         hits.push((start, API.0, "Remove @api from this static member.".into()));
@@ -127,13 +127,13 @@ impl Checks {
         hits: &mut Hits,
     ) {
         if let Expression::CallExpression(call) = expr {
-            if self.api && call.callee.is_specific_id("api") {
+            if self.api && direct_id(&call.callee, "api") {
                 hits.push((start, API.0, "Use @api without parentheses.".into()));
             }
-            if self.track && call.callee.is_specific_id("track") {
+            if self.track && direct_id(&call.callee, "track") {
                 hits.push((start, TRACK.0, "Use @track without parentheses.".into()));
             }
-        } else if self.track && !instance_field && expr.is_specific_id("track") {
+        } else if self.track && !instance_field && direct_id(expr, "track") {
             hits.push((
                 start,
                 TRACK.0,
