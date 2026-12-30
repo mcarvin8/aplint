@@ -42,6 +42,21 @@ fn member(path: &Path) -> Option<(usize, &str)> {
     match path.extension()?.to_str()? {
         "cls" => Some((0, stem)),
         "trigger" => Some((1, stem)),
+        "html" | "cmp" => {
+            let dir = path.parent()?;
+            let name = dir.file_name()?.to_str()?;
+            if matches!(name, "__tests__" | "__mocks__" | "node_modules") {
+                return None;
+            }
+            match (
+                dir.parent()?.file_name()?.to_str()?,
+                path.extension()?.to_str()?,
+            ) {
+                ("lwc", "html") => Some((3, name)),
+                ("aura", "cmp") if stem == name => Some((4, name)),
+                _ => None,
+            }
+        }
         "js" | "ts" => crate::rules::lwc::bundle(path)
             .map(|name| (3, name))
             .or_else(|| crate::rules::aura::bundle(path).map(|name| (4, name))),

@@ -209,3 +209,73 @@ fn typescript_bundle_manifest() {
     let groups: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(groups[0]["locations"].as_array().unwrap().len(), 3);
 }
+
+#[test]
+fn html_groups_use_node_names_and_original_tag_spans() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for ext in [
+        "html", "htm", "xhtml", "xht", "shtml", "cmp", "xml", "page", "js",
+    ] {
+        fs::write(
+            dir.join(format!("card.{ext}")),
+            format!("<div id='{ext}'>Hi</div>"),
+        )
+        .unwrap();
+    }
+    let out = scan(dir, &["--language", "html", "--minimum-tokens", "4"], 1);
+    assert!(
+        out.contains("DetectCopyPasteForHtml: 4 tokens in 6 locations"),
+        "{out}"
+    );
+    assert!(out.contains("card.html:1:1-1:24"), "{out}");
+    assert!(out.contains("card.cmp:1:1-1:23"), "{out}");
+    scan(dir, &["--language", "html", "--minimum-tokens", "5"], 0);
+    scan(
+        dir,
+        &[
+            "card.xml",
+            "card.html",
+            "--language",
+            "html",
+            "--minimum-tokens",
+            "4",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn html_manifest_matches_only_lightning_templates() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for file in [
+        "lwc/card/alternate.html",
+        "aura/Panel/Panel.cmp",
+        "lwc/other/other.html",
+        "aura/Panel/other.cmp",
+        "aura/Panel/Panel.html",
+        "lwc/card/card.cmp",
+        "lwc/__tests__/test.html",
+    ] {
+        let path = dir.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "<div><!-- example -->\n</div>").unwrap();
+    }
+    fs::write(dir.join("scope.xml"),"<Package><types><members>card</members><members>__tests__</members><name>LightningComponentBundle</name></types><types><members>Panel</members><name>AuraDefinitionBundle</name></types></Package>").unwrap();
+    let out = scan(
+        dir,
+        &[
+            "--language",
+            "html",
+            "--manifest",
+            "scope.xml",
+            "--minimum-tokens",
+            "5",
+        ],
+        1,
+    );
+    assert!(out.contains("5 tokens in 2 locations"), "{out}");
+    assert!(out.contains("alternate.html"));
+    assert!(out.contains("Panel.cmp"));
+}
