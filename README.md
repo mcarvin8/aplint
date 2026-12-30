@@ -1,6 +1,7 @@
 # aplint
 
 [![Crates.io](https://img.shields.io/crates/v/aplint.svg)](https://crates.io/crates/aplint)
+[![npm version](https://img.shields.io/npm/v/@mcarvin/aplint)](https://www.npmjs.com/package/@mcarvin/aplint)
 [![VS Code Marketplace](https://img.shields.io/github/v/release/mcarvin8/aplint-vscode?label=VS%20Code)](https://marketplace.visualstudio.com/items?itemName=mcarvin8.aplint-vscode)
 [![GitHub Marketplace](https://img.shields.io/github/v/release/mcarvin8/aplint-action?label=GitHub%20Action)](https://github.com/marketplace/actions/aplint-salesforce-linter)
 [![CI](https://github.com/mcarvin8/aplint/workflows/CI/badge.svg)](https://github.com/mcarvin8/aplint/actions)
