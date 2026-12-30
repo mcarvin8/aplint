@@ -7,6 +7,7 @@ and triggers. The default minimum is 100 tokens. Lower it to catch shorter copie
 aplint cpd force-app --minimum-tokens 60
 aplint cpd force-app --language html --minimum-tokens 25
 aplint cpd force-app --language visualforce --manifest package.xml
+aplint cpd force-app --language xml --format json
 aplint cpd force-app --language javascript
 aplint cpd force-app --language typescript --format json
 aplint cpd force-app --manifest package.xml --format json --exit-zero > duplicates.json
@@ -21,6 +22,7 @@ Choose one language per scan. A JavaScript file cannot match a TypeScript file.
 | `typescript` or `ts` | `.ts`, including `.d.ts` |
 | `html` | `.html`, `.htm`, `.xhtml`, `.xht`, `.shtml`, `.cmp` |
 | `visualforce` | `.page`, `.component` |
+| `xml` | `.xml`, including `*-meta.xml` |
 
 Script scans include files outside Lightning bundles, such as static resources.
 Narrow the paths or exclude vendored code if you only want application sources.
@@ -84,6 +86,24 @@ is ignored. Comment and CDATA contents count character by character, so long
 copied comments can reach the threshold. Incomplete markup and inline scripts
 can produce findings in files that PMD skips on lexical errors.
 
+### XML metadata
+
+Use `aplint cpd force-app --language xml` to compare all XML files, including
+Flow, permission set and object metadata. Repeated XML declarations and common
+Salesforce boilerplate can contribute to a match. Raise `--minimum-tokens` to
+focus on longer blocks.
+
+XML preserves case, quoted attribute values, and text between tags, including
+indentation. Spaces separating attributes are ignored. Each comment, CDATA
+section and entity reference in text counts as a single token. The scanner
+skips document type declarations and never loads external entities. A trailing
+newline can move the exclusive end to column one of the next line.
+
+With `--manifest`, XML scans include sidecars of selected Apex classes, triggers,
+Flows, Lightning bundles, Visualforce pages and components. The matching source
+file need not exist. For other metadata types, such as permission sets, pass a
+directory directly without a manifest.
+
 ## Reading the report
 
 Each JSON array entry has a `tokens` count and a `locations` array. Each location
@@ -99,7 +119,7 @@ the highlighted code when evaluating differences in report totals.
 
 ## Scope
 
-This standalone command covers the Apex, JavaScript, TypeScript, HTML and Visualforce portions of
+This standalone command supports the six languages listed by
 [Salesforce Code Analyzer CPD](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/engine-cpd.html).
 Its lexical scanner can process fragments and does not validate syntax.
 It does not read Code Analyzer engine settings. Lint rule selection, baselines,

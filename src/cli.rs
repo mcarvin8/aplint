@@ -112,7 +112,7 @@ enum Command {
         #[arg(long, value_name = "PATH")]
         manifest: Vec<PathBuf>,
     },
-    /// Detect duplicate blocks in Apex, JavaScript, TypeScript, HTML or Visualforce.
+    /// Detect duplicate blocks in Apex, JavaScript, TypeScript, HTML, Visualforce or XML.
     Cpd {
         #[arg(default_value = ".")]
         paths: Vec<PathBuf>,
