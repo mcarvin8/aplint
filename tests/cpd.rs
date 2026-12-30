@@ -72,6 +72,23 @@ fn coordinates_comments_scope_and_threshold() {
         &["--minimum-tokens", "5", "--manifest", "scope.xml"],
         0,
     );
+    fs::write(
+        dir.join("triggers.xml"),
+        "<Package><types><members>B</members><name>ApexTrigger</name></types></Package>",
+    )
+    .unwrap();
+    scan(
+        dir,
+        &[
+            "--minimum-tokens",
+            "5",
+            "--manifest",
+            "scope.xml",
+            "--manifest",
+            "triggers.xml",
+        ],
+        1,
+    );
     fs::write(dir.join("aplint.toml"), "exclude = ['**/*.trigger']").unwrap();
     scan(dir, &["--minimum-tokens", "5"], 0);
     scan(dir, &["--minimum-tokens", "5", "--isolated"], 1);
