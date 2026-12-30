@@ -112,6 +112,7 @@ Use [incremental caching](https://github.com/mcarvin8/aplint/blob/main/docs/ci.m
 ### Duplicate code
 
 Run `aplint cpd force-app` to find repeated Apex blocks of at least 100 tokens.
+For JavaScript or TypeScript, add `--language javascript` or `--language typescript`.
 See [duplicate detection](https://github.com/mcarvin8/aplint/blob/main/docs/cpd.md)
 for thresholds, manifest scope and JSON output.
 

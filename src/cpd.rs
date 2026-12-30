@@ -1,5 +1,6 @@
-//! Opt-in duplicate detection across Apex classes and triggers.
+//! Opt-in duplicate detection within one language at a time.
 mod matching;
+mod script;
 
 use crate::{config::Config, is_apex_path, manifest::Manifest};
 use anyhow::{Context, Result};
@@ -9,6 +10,27 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
 };
+
+/// Source language and file extensions for one duplicate scan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Language {
+    Apex,
+    #[value(alias = "js")]
+    Javascript,
+    #[value(alias = "ts")]
+    Typescript,
+}
+
+impl Language {
+    fn includes(self, path: &Path) -> bool {
+        let ext = path.extension().and_then(|s| s.to_str());
+        match self {
+            Self::Apex => is_apex_path(path),
+            Self::Javascript => matches!(ext, Some("js" | "mjs" | "cjs")),
+            Self::Typescript => ext == Some("ts"),
+        }
+    }
+}
 
 /// One repeated block and its non-overlapping occurrences in source order.
 #[derive(Debug, Serialize)]
@@ -42,7 +64,7 @@ struct Corpus {
 }
 
 impl Corpus {
-    fn add(&mut self, file: usize, src: &str) {
+    fn add(&mut self, file: usize, src: &str, language: Language) {
         // Apex CPD operates on lexical tokens, including in incomplete fragments.
         // Comparisons like >= are two tokens, but compound assignments are one.
         static TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
@@ -71,27 +93,39 @@ impl Corpus {
             (line, column)
         };
         let mut suppressed = false;
-        for token in TOKEN.find_iter(src) {
+        let mut emit = |token: regex::Match, comment: bool| {
             let text = token.as_str();
-            if text.starts_with("//") || text.starts_with("/*") {
+            if comment {
                 if text.contains("CPD-OFF") {
                     suppressed = true;
                 } else if text.contains("CPD-ON") {
                     suppressed = false;
                 }
-                continue;
+                return;
             }
             if suppressed {
-                continue;
+                return;
             }
+            let image = match language {
+                Language::Apex => text.to_lowercase(),
+                _ => text.to_owned(),
+            };
             let id = self.tokens.len() + 1;
-            self.tokens
-                .push(*self.ids.entry(text.to_lowercase()).or_insert(id));
+            self.tokens.push(*self.ids.entry(image).or_insert(id));
             self.spans.push(Span {
                 file,
                 start: position(token.start()),
                 end: position(token.end()),
             });
+        };
+        match language {
+            Language::Apex => {
+                for token in TOKEN.find_iter(src) {
+                    let text = token.as_str();
+                    emit(token, text.starts_with("//") || text.starts_with("/*"));
+                }
+            }
+            _ => script::tokenize(src, language, emit),
         }
         // No interned image can use this ID. Matches cannot cross files.
         self.tokens.push(self.tokens.len() + 1);
@@ -106,12 +140,24 @@ pub fn apex(
     manifest: Option<&Manifest>,
     minimum_tokens: NonZeroUsize,
 ) -> Result<Vec<Duplicate>> {
-    let mut files = crate::workspace::collect_matching(paths, config, true, is_apex_path)?;
+    scan(paths, config, manifest, minimum_tokens, Language::Apex)
+}
+
+/// Find duplicate blocks in one language, including files outside Lightning bundles.
+pub fn scan(
+    paths: &[impl AsRef<Path>],
+    config: &Config,
+    manifest: Option<&Manifest>,
+    minimum_tokens: NonZeroUsize,
+    language: Language,
+) -> Result<Vec<Duplicate>> {
+    let mut files =
+        crate::workspace::collect_matching(paths, config, true, |p| language.includes(p))?;
     files.sort();
     let mut seen = HashSet::new();
     let mut corpus = Corpus::default();
     for (file, path) in files.iter().enumerate() {
-        if !is_apex_path(path) || manifest.is_some_and(|m| !m.includes(path)) {
+        if !language.includes(path) || manifest.is_some_and(|m| !m.includes(path)) {
             continue;
         }
         if !seen.insert(path.canonicalize()?) {
@@ -119,7 +165,7 @@ pub fn apex(
         }
         let src = std::fs::read_to_string(path)
             .with_context(|| format!("cannot read {}", path.display()))?;
-        corpus.add(file, &src);
+        corpus.add(file, &src, language);
     }
     drop(corpus.ids);
     Ok(matching::duplicates(&corpus.tokens, minimum_tokens.get())
@@ -151,9 +197,9 @@ mod tests {
     #[test]
     fn file_boundaries_are_unique_even_around_empty_files() {
         let mut corpus = Corpus::default();
-        corpus.add(0, "foo bar");
-        corpus.add(1, "");
-        corpus.add(2, "foo baz");
+        corpus.add(0, "foo bar", Language::Apex);
+        corpus.add(1, "", Language::Apex);
+        corpus.add(2, "foo baz", Language::Apex);
         let ids = &corpus.tokens;
         assert_eq!(ids.len(), 7);
         assert_eq!(ids[0], ids[4]);

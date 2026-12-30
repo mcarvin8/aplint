@@ -1,12 +1,27 @@
-# Duplicate Apex code
+# Duplicate code detection
 
 Run `aplint cpd force-app` to find repeated blocks within and across Apex classes
 and triggers. The default minimum is 100 tokens. Lower it to catch shorter copies.
 
 ```sh
 aplint cpd force-app --minimum-tokens 60
+aplint cpd force-app --language javascript
+aplint cpd force-app --language typescript --format json
 aplint cpd force-app --manifest package.xml --format json --exit-zero > duplicates.json
 ```
+
+Choose one language per scan. A JavaScript file cannot match a TypeScript file.
+
+| Language | File extensions |
+| --- | --- |
+| `apex` (default) | `.cls`, `.trigger` |
+| `javascript` or `js` | `.js`, `.cjs`, `.mjs` |
+| `typescript` or `ts` | `.ts`, including `.d.ts` |
+
+Script scans include files outside Lightning bundles, such as static resources.
+Narrow the paths or exclude vendored code if you only want application sources.
+With `--manifest`, only files recognized as members of selected Lightning bundles
+are eligible for script matches.
 
 A finding exits with status 1. Use `--exit-zero` to collect a report without
 failing CI on duplicates. Invalid arguments and scan failures still fail the run.
@@ -21,7 +36,15 @@ Repeating an input path does not create extra copies.
 
 Whitespace and comments between tokens are ignored. Apex tokens are compared
 case-insensitively, including string literals. Renaming a variable or changing
-a number can split a match. To omit generated code, surround it with
+a number can split a match. JavaScript and TypeScript preserve identifier and
+literal case. The two scanners follow different PMD token conventions. For
+example, JavaScript counts `=>` as two tokens and a template literal as one.
+TypeScript counts `=>` as one and tokenizes template text and interpolations.
+Regular expression literals use the preceding token to distinguish them from
+division. Ambiguous slash contexts and nested JavaScript templates can produce
+different boundaries from PMD.
+
+To omit generated code, surround it with
 `// CPD-OFF` and `// CPD-ON` comments. Suppression ends at the file boundary.
 
 Each JSON array entry has a `tokens` count and a `locations` array. Each location
@@ -37,9 +60,10 @@ the highlighted code when evaluating differences in report totals.
 
 ## Scope
 
-This standalone command covers the Apex portion of
+This standalone command covers the Apex, JavaScript and TypeScript portions of
 [Salesforce Code Analyzer CPD](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/engine-cpd.html).
 Its lexical scanner can process fragments and does not validate syntax.
 It does not read Code Analyzer engine settings. Lint rule selection, baselines,
 and inline lint suppressions apply to `aplint check` separately.
-Rust callers can use `aplint::cpd::apex` with a positive token threshold.
+Rust callers can pass a `cpd::Language` to `aplint::cpd::scan` or continue to use
+`aplint::cpd::apex` for Apex scans.

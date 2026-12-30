@@ -120,3 +120,92 @@ fn lexical_boundaries_and_suppressions() {
     assert!(out.contains("16 tokens in 2 locations"), "{out}");
     assert!(out.contains("A.cls:3:14-"), "{out}");
 }
+
+#[test]
+fn scripts_are_case_sensitive_and_scanned_separately() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let source = "const value = 'Hello';";
+    for name in ["A.js", "B.ts", "C.tsx", "D.jsx", "E.cls"] {
+        fs::write(dir.join(name), source).unwrap();
+    }
+    fs::write(dir.join("F.mjs"), "const Value = 'Hello';").unwrap();
+    fs::write(dir.join("G.cjs"), "const value = 'hello';").unwrap();
+    for lang in ["javascript", "typescript", "apex"] {
+        scan(dir, &["--language", lang, "--minimum-tokens", "5"], 0);
+    }
+    fs::write(
+        dir.join("F.mjs"),
+        "// CPD-OFF\nconst value='Hello';\n/* CPD-ON */ const value='Hello';",
+    )
+    .unwrap();
+    fs::write(dir.join("G.cjs"), source).unwrap();
+    let text = scan(dir, &["--language", "js", "--minimum-tokens", "5"], 1);
+    assert!(
+        text.contains("DetectCopyPasteForJavascript: 5 tokens in 3 locations"),
+        "{text}"
+    );
+    assert!(text.contains("F.mjs:3:14-3:34"), "{text}");
+    scan(
+        dir,
+        &[
+            "--language",
+            "typescript",
+            "--minimum-tokens",
+            "5",
+            "A.js",
+            "B.ts",
+        ],
+        0,
+    );
+    scan(dir, &["--language", "jsx"], 2);
+}
+
+#[test]
+fn typescript_bundle_manifest() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for name in ["alpha", "beta", "gamma"] {
+        let folder = dir.join("lwc").join(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join(format!("{name}.ts")),
+            "const name: string = 'Example';",
+        )
+        .unwrap();
+    }
+    fs::write(dir.join("scope.xml"),"<Package><types><members>alpha</members><members>gamma</members><name>LightningComponentBundle</name></types></Package>").unwrap();
+    let text = scan(
+        dir,
+        &[
+            "--language",
+            "ts",
+            "--minimum-tokens",
+            "7",
+            "--manifest",
+            "scope.xml",
+        ],
+        1,
+    );
+    assert!(
+        text.contains("DetectCopyPasteForTypescript: 7 tokens in 2 locations"),
+        "{text}"
+    );
+    assert!(text.contains("alpha.ts:1:1-1:32"));
+    assert!(text.contains("gamma.ts:1:1-1:32"));
+    assert!(!text.contains("beta.ts"));
+    let json = scan(
+        dir,
+        &[
+            "--language",
+            "typescript",
+            "--minimum-tokens",
+            "7",
+            "--format",
+            "json",
+        ],
+        1,
+    );
+    let groups: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(groups[0]["locations"].as_array().unwrap().len(), 3);
+}
