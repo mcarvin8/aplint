@@ -1,4 +1,5 @@
 //! Opt-in duplicate detection within one language at a time.
+mod html;
 mod matching;
 mod script;
 
@@ -19,6 +20,7 @@ pub enum Language {
     Javascript,
     #[value(alias = "ts")]
     Typescript,
+    Html,
 }
 
 impl Language {
@@ -28,6 +30,10 @@ impl Language {
             Self::Apex => is_apex_path(path),
             Self::Javascript => matches!(ext, Some("js" | "mjs" | "cjs")),
             Self::Typescript => ext == Some("ts"),
+            Self::Html => matches!(
+                ext,
+                Some("html" | "htm" | "xhtml" | "xht" | "shtml" | "cmp")
+            ),
         }
     }
 }
@@ -92,6 +98,15 @@ impl Corpus {
             byte = offset;
             (line, column)
         };
+        let mut push = |range: std::ops::Range<usize>, image: String| {
+            let id = self.tokens.len() + 1;
+            self.tokens.push(*self.ids.entry(image).or_insert(id));
+            self.spans.push(Span {
+                file,
+                start: position(range.start),
+                end: position(range.end),
+            });
+        };
         let mut suppressed = false;
         let mut emit = |token: regex::Match, comment: bool| {
             let text = token.as_str();
@@ -110,13 +125,7 @@ impl Corpus {
                 Language::Apex => text.to_lowercase(),
                 _ => text.to_owned(),
             };
-            let id = self.tokens.len() + 1;
-            self.tokens.push(*self.ids.entry(image).or_insert(id));
-            self.spans.push(Span {
-                file,
-                start: position(token.start()),
-                end: position(token.end()),
-            });
+            push(token.range(), image);
         };
         match language {
             Language::Apex => {
@@ -125,6 +134,7 @@ impl Corpus {
                     emit(token, text.starts_with("//") || text.starts_with("/*"));
                 }
             }
+            Language::Html => html::tokenize(src, push),
             _ => script::tokenize(src, language, emit),
         }
         // No interned image can use this ID. Matches cannot cross files.

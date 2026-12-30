@@ -5,6 +5,7 @@ and triggers. The default minimum is 100 tokens. Lower it to catch shorter copie
 
 ```sh
 aplint cpd force-app --minimum-tokens 60
+aplint cpd force-app --language html --minimum-tokens 25
 aplint cpd force-app --language javascript
 aplint cpd force-app --language typescript --format json
 aplint cpd force-app --manifest package.xml --format json --exit-zero > duplicates.json
@@ -17,11 +18,13 @@ Choose one language per scan. A JavaScript file cannot match a TypeScript file.
 | `apex` (default) | `.cls`, `.trigger` |
 | `javascript` or `js` | `.js`, `.cjs`, `.mjs` |
 | `typescript` or `ts` | `.ts`, including `.d.ts` |
+| `html` | `.html`, `.htm`, `.xhtml`, `.xht`, `.shtml`, `.cmp` |
 
 Script scans include files outside Lightning bundles, such as static resources.
 Narrow the paths or exclude vendored code if you only want application sources.
 With `--manifest`, only files recognized as members of selected Lightning bundles
-are eligible for script matches.
+are eligible for script matches. For HTML scans, a manifest selects `.html`
+templates in named LWC bundles and matching `.cmp` files in Aura bundles.
 
 A finding exits with status 1. Use `--exit-zero` to collect a report without
 failing CI on duplicates. Invalid arguments and scan failures still fail the run.
@@ -33,6 +36,8 @@ workspace to compare a changed class with unchanged code outside the manifest.
 Repeating an input path does not create extra copies.
 
 ## What counts as a copy
+
+### Apex, JavaScript and TypeScript
 
 Whitespace and comments between tokens are ignored. Apex tokens are compared
 case-insensitively, including string literals. Renaming a variable or changing
@@ -47,6 +52,24 @@ different boundaries from PMD.
 To omit generated code, surround it with
 `// CPD-OFF` and `// CPD-ON` comments. Suppression ends at the file boundary.
 
+### HTML and Aura markup
+
+HTML follows PMD's node-based counting. A nonempty file starts with a document
+token. Opening and closing tag names are separate, case-sensitive tokens.
+Each tag spans all its attributes, but their values do not affect matching.
+For example, `<button onclick={save}>Go</button>` and
+`<button onclick={send}>Go</button>` both yield the same four tokens when
+scanned as standalone files.
+
+Text between tags counts, including indentation. Each comment counts as one
+placeholder regardless of its contents. HTML comments do not toggle CPD
+suppression. Inline script and style bodies are raw text. APLint decodes
+numeric references and the common named entities `amp`, `lt`, `gt`, `quot`,
+`apos` and `nbsp`. Other entities and malformed markup may differ from PMD.
+Source ranges follow the original text, including trailing newlines.
+
+## Reading the report
+
 Each JSON array entry has a `tokens` count and a `locations` array. Each location
 includes `path`, `start_line`, `start_column`, `end_line` and `end_column`.
 Lines and Unicode character columns start at one. The end is exclusive.
@@ -60,7 +83,7 @@ the highlighted code when evaluating differences in report totals.
 
 ## Scope
 
-This standalone command covers the Apex, JavaScript and TypeScript portions of
+This standalone command covers the Apex, JavaScript, TypeScript and HTML portions of
 [Salesforce Code Analyzer CPD](https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/engine-cpd.html).
 Its lexical scanner can process fragments and does not validate syntax.
 It does not read Code Analyzer engine settings. Lint rule selection, baselines,
