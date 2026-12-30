@@ -15,19 +15,44 @@ impl Rule for Check {
     }
 }
 
-static EVENT: Check = Check(
-    &Meta {
-        code: "AU003",
-        name: "getevt-markup-prefix",
-        category: Category::Aura,
-        severity: Severity::Warning,
-        description: "Prefix the event name passed to $A.getEvt() with markup://.",
-        kinds: &[],
-    },
-    &["@salesforce/aura/getevt-markup-prefix"],
+macro_rules! check {
+    ($code:literal,$name:literal,$description:literal) => {
+        Check(
+            &Meta {
+                code: $code,
+                name: $name,
+                category: Category::Aura,
+                severity: Severity::Warning,
+                description: $description,
+                kinds: &[],
+            },
+            &[concat!("@salesforce/aura/", $name)],
+        )
+    };
+}
+
+static EVENT: Check = check!(
+    "AU003",
+    "getevt-markup-prefix",
+    "Prefix the event name passed to $A.getEvt() with markup://."
+);
+static ERROR: Check = check!(
+    "AU004",
+    "no-deprecated-aura-error",
+    "Throw an Error instead of calling $A.error()."
+);
+static COMPONENT: Check = check!(
+    "AU005",
+    "no-deprecated-component-creation",
+    "Avoid deprecated Aura component creation methods."
+);
+static GET_EVENT: Check = check!(
+    "AU006",
+    "no-deprecated-event-creation",
+    "Use $A.getEvt() with a markup:// event name instead of $A.get()."
 );
 
-const CHECKS: [&Check; 1] = [&EVENT];
+const CHECKS: [&Check; 4] = [&EVENT, &ERROR, &COMPONENT, &GET_EVENT];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
     CHECKS.into_iter().map(|check| check as &dyn Rule)
@@ -57,18 +82,21 @@ pub(crate) fn bundle(path: &Path) -> Option<&str> {
 }
 
 pub(crate) struct Scanner {
-    event: bool,
+    enabled: Vec<&'static Check>,
 }
 
 impl Scanner {
     pub(crate) fn new(rules: &[&dyn Rule]) -> Self {
         Self {
-            event: rules.iter().any(|r| r.meta().code == EVENT.0.code),
+            enabled: CHECKS
+                .into_iter()
+                .filter(|check| rules.iter().any(|r| r.meta().code == check.0.code))
+                .collect(),
         }
     }
 
     pub(crate) fn applies(&self, path: &Path) -> bool {
-        self.event && bundle(path).is_some()
+        !self.enabled.is_empty() && bundle(path).is_some()
     }
 
     pub(crate) fn scan(&self, path: &str, src: &str) -> Vec<Diagnostic> {
@@ -79,41 +107,77 @@ impl Scanner {
                 ..Default::default()
             })
             .parse();
-        let mut visitor = Visitor { hits: Vec::new() };
+        let mut visitor = Visitor {
+            scanner: self,
+            hits: Vec::new(),
+        };
         visitor.visit_program(&parsed.program);
         super::javascript::diagnostics(path, src, visitor.hits, &Default::default())
     }
 }
 
-struct Visitor {
+struct Visitor<'s> {
+    scanner: &'s Scanner,
     hits: Vec<(u32, &'static Meta, String)>,
 }
 
-impl<'a> Visit<'a> for Visitor {
+impl<'a> Visit<'a> for Visitor<'_> {
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        if invalid_event(call) {
-            self.hits
-                .push((call.span.start, EVENT.0, EVENT.0.description.into()));
+        if let Some(check) = check_call(call) {
+            if self
+                .scanner
+                .enabled
+                .iter()
+                .any(|r| r.0.code == check.0.code)
+            {
+                self.hits
+                    .push((call.span.start, check.0, check.0.description.into()));
+            }
         }
         walk::walk_call_expression(self, call);
     }
 }
 
-fn invalid_event(call: &CallExpression<'_>) -> bool {
-    let Some(Argument::StringLiteral(name)) = call.arguments.first() else {
-        return false;
-    };
-    if name.value.starts_with("markup://") {
-        return false;
-    }
-    // The plugin checks identifier spelling, including a computed identifier.
-    match &call.callee {
-        Expression::StaticMemberExpression(m) => {
-            m.object.is_specific_id("$A") && m.property.name == "getEvt"
-        }
+// The Aura plugin matches identifier spelling, including computed identifiers
+// such as $A[error] but excluding quoted property names such as $A['error'].
+fn member<'a, 's>(expr: &'s Expression<'a>) -> Option<(&'s Expression<'a>, &'s str)> {
+    match expr {
+        Expression::StaticMemberExpression(m) => Some((&m.object, m.property.name.as_str())),
         Expression::ComputedMemberExpression(m) => {
-            m.object.is_specific_id("$A") && m.expression.is_specific_id("getEvt")
+            let Expression::Identifier(id) = &m.expression else {
+                return None;
+            };
+            Some((&m.object, id.name.as_str()))
         }
-        _ => false,
+        _ => None,
+    }
+}
+
+fn check_call(call: &CallExpression<'_>) -> Option<&'static Check> {
+    let (receiver, method) = member(&call.callee)?;
+    if !receiver.is_specific_id("$A") {
+        let (root, service) = member(receiver)?;
+        return (root.is_specific_id("$A")
+            && service == "componentService"
+            && matches!(method, "newComponent" | "newComponentDeprecated"))
+        .then_some(&COMPONENT);
+    }
+    match method {
+        "error" => Some(&ERROR),
+        "newCmp" | "newCmpAsync" | "newCmpDeprecated" | "newComponentDeprecated" => {
+            Some(&COMPONENT)
+        }
+        "getEvt" | "get" => {
+            let Some(Argument::StringLiteral(name)) = call.arguments.first() else {
+                return None;
+            };
+            let value = name.value.as_str();
+            match method {
+                "getEvt" if !value.starts_with("markup://") => Some(&EVENT),
+                "get" if value.starts_with("e.") && value.contains(':') => Some(&GET_EVENT),
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
