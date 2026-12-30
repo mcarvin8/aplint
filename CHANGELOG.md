@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.2](https://github.com/mcarvin8/aplint/compare/v0.13.1...v0.13.2) - 2026-12-30
+
+### ⛰️ Features
+
+
+- Detect duplicate Apex code with aplint cpd ([#129](https://github.com/mcarvin8/aplint/pull/129)) - ([5bd3ed2](https://github.com/mcarvin8/aplint/commit/5bd3ed291541ab998804a2d36c1c0da78189f2a0))
+
+### 📚 Documentation
+
+
+- Add project logo from vs code repo - ([c1831e1](https://github.com/mcarvin8/aplint/commit/c1831e16d15d499059217098e570610da65c2d55))
+
+
 ## [0.13.1](https://github.com/mcarvin8/aplint/compare/v0.13.0...v0.13.1) - 2026-12-30
 
 ### ⛰️ Features
