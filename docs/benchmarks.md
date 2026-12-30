@@ -47,6 +47,31 @@ For the full [benchmark corpus](../scripts/corpus.txt), run `cargo build --relea
 
 Each measurement starts a fresh process and includes discovery and JSON output. The reference uses Node.js and ripgrep to run Salesforce's Regex engine directly. One warmup precedes the timed runs, which alternate tool order. Startup costs can dominate small projects. The comparison reports differences without imposing a performance threshold.
 
+## Aura parity and performance
+
+Run **Compare with External Tools** with `engine=aura`. The [comparison](../scripts/aura/compare.cjs)
+enables all eight rules, including Lightning Locker. It uses Salesforce's Aura ESLint
+plugin 3.0.0 directly because the [audited Code Analyzer inventory](lwc-audit.md)
+doesn't include these rules.
+
+Both CLIs scan the same eight fixtures and 56 NPSP controller, helper and renderer
+scripts in isolation. The first run compares findings by file, rule, line, column,
+severity and duplicate count. Differences fail the job. The next five runs alternate
+tool order and measure elapsed time including startup, discovery and JSON output.
+Startup can dominate small corpora. The `compare-aura` artifact includes normalized
+findings, the NPSP revision and timing samples. CodSpeed measures in-memory linting
+separately for the five default rules and all eight rules.
+
+To reproduce with Node 24 and Git, run from the repository root.
+
+```sh
+cargo build --release --locked
+npm ci --prefix scripts/aura --ignore-scripts
+git clone https://github.com/SalesforceFoundation/NPSP.git target/aura-npsp
+git -C target/aura-npsp checkout f5072b44781e7f31cb396c6919cfa7d0ead0ec6a
+node scripts/aura/compare.cjs
+```
+
 ## LWC performance
 
 Run **Compare with External Tools** with `engine=lwc` for both plugin parity and the
