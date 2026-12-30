@@ -209,7 +209,7 @@ impl Workspace {
         let mut warnings = Vec::new();
         let mut files =
             collect_matching(paths, config, baseline.is_some() || fixes.is_some(), |p| {
-                is_lintable(p) || linter.lwc.applies(p) || linter.has_text_rules_for(p)
+                is_lintable(p) || linter.checks_javascript(p) || linter.has_text_rules_for(p)
             })?;
         if fixes.is_some() {
             let mut seen = HashSet::new();

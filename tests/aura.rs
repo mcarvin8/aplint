@@ -1,0 +1,165 @@
+use aplint::{Workspace, config::Config, diagnostic::Severity, manifest::Manifest};
+use std::{fs, path::Path, process::Command};
+
+const SCRIPT: &str = "({ fire: function() { $A.getEvt('c:Ready').fire(); } })";
+const PATH: &str = "force-app/main/default/aura/Card/CardController.js";
+
+fn workspace(config: &str) -> Workspace {
+    Workspace::new(Config::parse(config, Path::new(".")).unwrap()).unwrap()
+}
+
+#[test]
+fn script_scope_and_selectors() {
+    for selector in [
+        "AU",
+        "aura",
+        "AU003",
+        "getevt-markup-prefix",
+        "@salesforce/aura/getevt-markup-prefix",
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let lint = ws.linter();
+        assert!(!lint.has_apex_rules());
+        let hits = lint.lint(PATH, SCRIPT);
+        assert_eq!(hits.len(), 1, "{selector}");
+        assert_eq!(hits[0].code, "AU003");
+        assert_eq!(hits[0].category, "aura");
+        assert_eq!(hits[0].severity, Severity::Warning);
+    }
+    let ws = workspace("select=['aura']");
+    for path in [
+        "CardController.js",
+        "aura/Card/OtherController.js",
+        "aura/Card/Card.js",
+        "aura/Card/CardController.ts",
+        "aura/Card/CardController.js-meta.xml",
+        "aura/Card/__tests__/CardController.js",
+        "aura/__tests__/__tests__Controller.js",
+        "aura/Card/Card.cmp",
+        "lwc/Card/CardController.js",
+        "other/Card/CardHelper.js",
+    ] {
+        assert!(ws.linter().lint(path, SCRIPT).is_empty(), "{path}");
+    }
+    assert!(
+        workspace("select=['lwc']")
+            .linter()
+            .lint(PATH, SCRIPT)
+            .is_empty()
+    );
+    assert!(
+        workspace("ignore=['aura']")
+            .linter()
+            .lint(PATH, SCRIPT)
+            .is_empty()
+    );
+    let all = workspace("");
+    let hits = all.linter().lint(PATH, SCRIPT);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].code, "AU003");
+}
+
+#[test]
+fn locations_match_eslint_and_suppressions_preserve_other_findings() {
+    let ws = workspace("select=['aura']\n[rules.AU003]\nseverity='error'");
+    let lint = ws.linter();
+    let hits = lint.lint(PATH, include_str!("fixtures/rules/AU003.js"));
+    assert_eq!(
+        hits.iter().map(|d| (d.line, d.column)).collect::<Vec<_>>(),
+        [(3, 9), (4, 21), (5, 9)]
+    );
+    let hits = lint.lint(
+        PATH,
+        "// aplint-disable-next-line AU003\n$A.getEvt('a');\n/* \u{1f680} */ $A.getEvt('b');",
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        (hits[0].line, hits[0].column, hits[0].severity),
+        (3, 9, Severity::Error)
+    );
+    assert!(
+        lint.lint(PATH, "({fire: function() { $A.getEvt(")
+            .is_empty()
+    );
+}
+
+#[test]
+fn aura_manifest_is_distinct_from_lwc() {
+    let manifest = |kind: &str, name: &str| {
+        Manifest::parse(&format!(
+            "<Package><types><members>{name}</members><name>{kind}</name></types></Package>"
+        ))
+        .unwrap()
+    };
+    let named = manifest("AuraDefinitionBundle", "CARD");
+    assert!(named.includes(Path::new(PATH)));
+    assert!(!named.includes(Path::new("lwc/Card/Card.js")));
+    assert!(!named.includes(Path::new("aura/Card/CardTest.js")));
+    assert!(!named.includes(Path::new("aura/Other/OtherHelper.js")));
+    assert!(!manifest("LightningComponentBundle", "*").includes(Path::new(PATH)));
+    assert!(
+        manifest("AuraDefinitionBundle", "*").includes(Path::new("aura/Other/OtherRenderer.js"))
+    );
+    assert_eq!(
+        named.missing(&["lwc/Card/Card.js"]),
+        ["AuraDefinitionBundle CARD"]
+    );
+    assert!(named.missing(&[PATH]).is_empty());
+}
+
+#[test]
+fn cli_manifest_and_cache_discover_the_same_scripts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for file in [
+        "aura/Card/CardController.js",
+        "aura/Card/CardHelper.js",
+        "aura/Card/CardRenderer.js",
+        "aura/Card/CardTest.js",
+        "aura/Other/OtherHelper.js",
+        "lwc/Card/Card.js",
+    ] {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, SCRIPT).unwrap();
+    }
+    fs::write(root.join("package.xml"),"<Package><types><members>card</members><name>AuraDefinitionBundle</name></types></Package>").unwrap();
+    let run = |extra: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_aplint"))
+            .current_dir(root)
+            .args([
+                "check",
+                ".",
+                "--select",
+                "aura",
+                "--stats",
+                "--exit-zero",
+                "--format",
+                "sarif",
+            ])
+            .args(extra)
+            .output()
+            .unwrap();
+        let log = String::from_utf8(out.stderr).unwrap();
+        assert!(out.status.success(), "{log}");
+        let data: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        (data["runs"][0]["results"].as_array().unwrap().clone(), log)
+    };
+    assert_eq!(run(&[]).0.len(), 4);
+    let args = ["--manifest", "package.xml", "--cache"];
+    let cold = run(&args).0;
+    let (warm, log) = run(&args);
+    assert_eq!(cold, warm);
+    assert_eq!(warm.len(), 3);
+    assert!(log.contains("hits=3"), "{log}");
+    for row in warm {
+        assert_eq!(row["ruleId"], "AU003");
+        assert!(
+            row["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                .as_str()
+                .unwrap()
+                .replace('\\', "/")
+                .contains("aura/Card/")
+        );
+    }
+}

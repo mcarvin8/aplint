@@ -29,6 +29,25 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 
 Use `aplint rules --select flow --format json` to inspect aliases. See [Flow compatibility](compatibility.md#flow-rules) for subflow analysis and known differences.
 
+## Aura JavaScript
+
+Run `aplint check force-app --select aura` to scan controllers, helpers and renderers
+directly inside an Aura bundle. For example, `aura/Card/` includes `CardController.js`,
+`CardHelper.js` and `CardRenderer.js`. Other JavaScript files, nested tests and
+Aura markup are outside this check. Aura scripts use a separate parser mode from
+LWC modules, so normal `$A` references do not trigger the LWC rule LP001.
+
+Use `AuraDefinitionBundle` members in `package.xml` to select bundles by directory
+name. A wildcard selects all Aura bundles. To check both Lightning formats, set
+`select = ["aura", "lwc"]` in `aplint.toml`.
+
+### AU003
+
+`getevt-markup-prefix` warns when the first argument to `$A.getEvt()` is a string
+literal without the `markup://` prefix. For example, replace `$A.getEvt('c:Ready')`
+with `$A.getEvt('markup://c:Ready')`. Dynamic event names are skipped. Select this
+rule with `AU003` or `@salesforce/aura/getevt-markup-prefix`.
+
 ## LWC JavaScript
 
 Run `aplint check force-app --select lwc` to check imports, expressions and decorators in

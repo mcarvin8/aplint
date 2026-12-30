@@ -1,7 +1,7 @@
-//! Scoping a run to the Apex, Flow and LWC bundles in a `package.xml`
+//! Scoping a run to the Apex, Flow, Aura and LWC bundles in a `package.xml`
 //! manifest, such as one sfdx-git-delta writes for a pull request.
 //!
-//! Match ApexClass, ApexTrigger and Flow by file name and LightningComponentBundle
+//! Match ApexClass, ApexTrigger and Flow by file name and LightningComponentBundle or AuraDefinitionBundle
 //! by bundle directory. Matching is case-insensitive and supports a wildcard member.
 
 use anyhow::{Context, Result, bail};
@@ -24,11 +24,12 @@ impl Members {
 }
 
 /// Metadata types the manifest is read for, in `Manifest::members` order.
-const TYPES: [&str; 4] = [
+const TYPES: [&str; 5] = [
     "ApexClass",
     "ApexTrigger",
     "Flow",
     "LightningComponentBundle",
+    "AuraDefinitionBundle",
 ];
 
 /// The index in [`TYPES`] of the file at `path`, and its member name.
@@ -41,7 +42,9 @@ fn member(path: &Path) -> Option<(usize, &str)> {
     match path.extension()?.to_str()? {
         "cls" => Some((0, stem)),
         "trigger" => Some((1, stem)),
-        "js" => crate::rules::lwc::bundle(path).map(|name| (3, name)),
+        "js" => crate::rules::lwc::bundle(path)
+            .map(|name| (3, name))
+            .or_else(|| crate::rules::aura::bundle(path).map(|name| (4, name))),
         _ => None,
     }
 }
@@ -128,7 +131,7 @@ impl Manifest {
         self.members.iter().all(|m| !m.all && m.names.is_empty())
     }
 
-    /// True if the manifest includes the file or its LWC bundle.
+    /// True if the manifest includes the file or its Lightning bundle.
     pub fn includes(&self, path: &Path) -> bool {
         member(path).is_some_and(|(i, name)| self.members[i].matches(name))
     }

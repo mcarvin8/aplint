@@ -537,10 +537,31 @@ severity='error'
 
 #[test]
 fn lwc_imports_use_utf16_ranges_on_unsaved_edits() {
+    javascript_edit(
+        "lwc",
+        "lwc/example/example.js",
+        "import 'wire-service';",
+        "import { wire } from 'lwc';",
+        "LP031",
+    );
+}
+
+#[test]
+fn aura_events_use_utf16_ranges_on_unsaved_edits() {
+    javascript_edit(
+        "aura",
+        "aura/Card/CardHelper.js",
+        "$A.getEvt('c:Ready');",
+        "$A.getEvt('markup://c:Ready');",
+        "AU003",
+    );
+}
+
+fn javascript_edit(category: &str, path: &str, before: &str, after: &str, code: &str) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    fs::write(root.join("aplint.toml"), "select=['lwc']").unwrap();
-    let uri = Url::from_file_path(root.join("lwc/example/example.js")).unwrap();
+    fs::write(root.join("aplint.toml"), format!("select=['{category}']")).unwrap();
+    let uri = Url::from_file_path(root.join(path)).unwrap();
     let out = exchange(
         root,
         vec![
@@ -549,10 +570,10 @@ fn lwc_imports_use_utf16_ranges_on_unsaved_edits() {
                 "initialize",
                 json!({"rootUri":Url::from_directory_path(root).unwrap()}),
             ),
-            open(&uri, "/* \u{1f680} */ import 'wire-service';"),
+            open(&uri, &format!("/* \u{1f680} */ {before}")),
             notify(
                 "textDocument/didChange",
-                json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":"import { wire } from 'lwc';"}]}),
+                json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":after}]}),
             ),
             request(1, "shutdown", Value::Null),
             notify("exit", Value::Null),
@@ -560,7 +581,7 @@ fn lwc_imports_use_utf16_ranges_on_unsaved_edits() {
         0,
     );
     let d = &out[1]["params"]["diagnostics"][0];
-    assert_eq!(d["code"], "LP031");
+    assert_eq!(d["code"], code);
     assert_eq!(d["range"], range(0, 9));
     assert_eq!(out[2]["params"]["diagnostics"], json!([]));
 }
