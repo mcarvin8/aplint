@@ -1,5 +1,5 @@
 {
- "aplint": "0.12.0",
+ "aplint": "0.13.0",
  "rules": [
   {
    "aliases": [],
@@ -948,6 +948,94 @@
    "name": "MinVersionForAbstractVirtualClassesWithPrivateMethod",
    "pmd": null,
    "severity": "error"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/aura-api"
+   ],
+   "category": "aura",
+   "code": "AU001",
+   "description": "Use supported Aura APIs on the global $A object.",
+   "name": "aura-api",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/ecma-intrinsics"
+   ],
+   "category": "locker",
+   "code": "AU002",
+   "description": "Use ECMAScript members supported by Lightning Locker.",
+   "name": "ecma-intrinsics",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/getevt-markup-prefix"
+   ],
+   "category": "aura",
+   "code": "AU003",
+   "description": "Prefix the event name passed to $A.getEvt() with markup://.",
+   "name": "getevt-markup-prefix",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/no-deprecated-aura-error"
+   ],
+   "category": "aura",
+   "code": "AU004",
+   "description": "Throw an Error instead of calling $A.error().",
+   "name": "no-deprecated-aura-error",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/no-deprecated-component-creation"
+   ],
+   "category": "aura",
+   "code": "AU005",
+   "description": "Avoid deprecated Aura component creation methods.",
+   "name": "no-deprecated-component-creation",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/no-deprecated-event-creation"
+   ],
+   "category": "aura",
+   "code": "AU006",
+   "description": "Use $A.getEvt() with a markup:// event name instead of $A.get().",
+   "name": "no-deprecated-event-creation",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/secure-document"
+   ],
+   "category": "locker",
+   "code": "AU007",
+   "description": "Use document members supported by Lightning Locker.",
+   "name": "secure-document",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [
+    "@salesforce/aura/secure-window"
+   ],
+   "category": "locker",
+   "code": "AU008",
+   "description": "Avoid window APIs blocked by Lightning Locker.",
+   "name": "secure-window",
+   "pmd": null,
+   "severity": "warning"
   },
   {
    "aliases": [
