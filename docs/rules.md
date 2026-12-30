@@ -41,6 +41,19 @@ Use `AuraDefinitionBundle` members in `package.xml` to select bundles by directo
 name. A wildcard selects all Aura bundles. To check both Lightning formats, set
 `select = ["aura", "lwc"]` in `aplint.toml`.
 
+### AU001
+
+`aura-api` checks member access on the global `$A` object, including `window.$A`
+and top-level `this.$A`. It skips locally bound variables and reports the first
+unsupported member once per chain. For example, `$A.util.addClass()` is valid
+and `$A.util.addClas()` triggers a warning. Use dot notation instead of quoted
+property names. Supported methods also allow `.call()` and `.apply()`.
+
+The [API list](../src/rules/aura/registry.rs) follows
+`@salesforce/eslint-plugin-aura` 3.0.0. A deprecated call can trigger a second,
+more specific rule. For example, `$A.error()` triggers AU001 and AU004.
+Select AU001 by code, short name or `@salesforce/aura/aura-api`.
+
 ### AU003
 
 `getevt-markup-prefix` warns when the first argument to `$A.getEvt()` is a string

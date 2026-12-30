@@ -1,4 +1,7 @@
 //! Aura controllers, helpers and renderers are scripts, not LWC modules.
+mod api;
+mod registry;
+
 use super::{Category, Meta, Rule, Severity};
 use crate::diagnostic::Diagnostic;
 use oxc_allocator::Allocator;
@@ -31,6 +34,11 @@ macro_rules! check {
     };
 }
 
+static API: Check = check!(
+    "AU001",
+    "aura-api",
+    "Use supported Aura APIs on the global $A object."
+);
 static EVENT: Check = check!(
     "AU003",
     "getevt-markup-prefix",
@@ -52,7 +60,7 @@ static GET_EVENT: Check = check!(
     "Use $A.getEvt() with a markup:// event name instead of $A.get()."
 );
 
-const CHECKS: [&Check; 4] = [&EVENT, &ERROR, &COMPONENT, &GET_EVENT];
+const CHECKS: [&Check; 5] = [&API, &EVENT, &ERROR, &COMPONENT, &GET_EVENT];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
     CHECKS.into_iter().map(|check| check as &dyn Rule)
@@ -111,7 +119,11 @@ impl Scanner {
             scanner: self,
             hits: Vec::new(),
         };
-        visitor.visit_program(&parsed.program);
+        if self.enabled.iter().any(|check| check.0.code == API.0.code) {
+            api::scan(&parsed.program, &mut visitor);
+        } else {
+            visitor.visit_program(&parsed.program);
+        }
         super::javascript::diagnostics(path, src, visitor.hits, &Default::default())
     }
 }
@@ -121,8 +133,8 @@ struct Visitor<'s> {
     hits: Vec<(u32, &'static Meta, String)>,
 }
 
-impl<'a> Visit<'a> for Visitor<'_> {
-    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+impl Visitor<'_> {
+    fn call(&mut self, call: &CallExpression<'_>) {
         if let Some(check) = check_call(call) {
             if self
                 .scanner
@@ -134,6 +146,12 @@ impl<'a> Visit<'a> for Visitor<'_> {
                     .push((call.span.start, check.0, check.0.description.into()));
             }
         }
+    }
+}
+
+impl<'a> Visit<'a> for Visitor<'_> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        self.call(call);
         walk::walk_call_expression(self, call);
     }
 }
