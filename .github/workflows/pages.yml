@@ -9,7 +9,7 @@ name: Benchmarks page
 # PMD and Flow Scanner releases, and by hand. compare.yml stays the check on
 # pull requests and main; this job only reports on released versions.
 #
-# The LWC harness uses the workflow revision with release-tag fixtures and binary.
+# The LWC and Aura harnesses use the workflow revision with release-tag fixtures and binary.
 # Other comparison scripts come from the release tag.
 # A failed run publishes nothing and the page keeps the last good result.
 
@@ -295,9 +295,44 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  aura:
+    name: aplint vs Salesforce Aura ESLint
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Checkout fixtures from the measured release
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          sparse-checkout: tests/fixtures/rules
+          path: target/aura-release
+          persist-credentials: false
+      - name: Download aplint release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: *download
+      - uses: ./.github/actions/benchmark-aura
+        if: hashFiles('target/aura-release/tests/fixtures/rules/AU008.js') != ''
+        with:
+          binary: ${{ runner.temp }}/bin/aplint
+          fixtures: target/aura-release/tests/fixtures/rules
+          runs: ${{ inputs.runs || '5' }}
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('target/aura-release/tests/fixtures/rules/AU008.js') != ''
+        with:
+          name: pages-aura
+          path: target/compare-aura-out/
+          retention-days: 30
+          if-no-files-found: error
+
   publish:
     name: Publish to gh-pages
-    needs: [pmd, flows, regex, appexchange, lwc]
+    needs: [pmd, flows, regex, appexchange, lwc, aura]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -315,6 +350,7 @@ jobs:
 
       - name: Add result
         env:
+          AURA_REPORT: ${{ runner.temp }}/results/pages-aura/aura.json
           LWC_REPORT: ${{ runner.temp }}/results/pages-lwc/lwc.json
           APPEXCHANGE_OUT: ${{ runner.temp }}/results/pages-appexchange
           RUNNER_LABEL: GitHub-hosted ubuntu-latest (x86_64)

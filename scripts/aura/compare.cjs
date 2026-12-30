@@ -64,7 +64,7 @@ function compare(work, name, files) {
 const work = fs.mkdtempSync(join(tmpdir(), 'aplint-aura-'));
 try {
   const fixtures = catalog.map(({ code }) => ['aura/' + code + '/' + code + 'Controller.js',
-    resolve('tests/fixtures/rules', code + '.js')]);
+    resolve(process.env.FIXTURES || 'tests/fixtures/rules', code + '.js')]);
   const root = join(corpus, 'force-app/main/default');
   const files = fs.globSync('aura/*/*.js', { cwd: root }).sort()
     .map(file => [file.split(sep).join('/'), join(root, file)])
@@ -72,6 +72,8 @@ try {
   const results = [compare(work, 'fixtures', fixtures), compare(work, 'NPSP', files)];
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: corpus, encoding: 'utf8' }).trim();
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const aplint = execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim().split(' ').at(-1);
+  const version = require('./node_modules/@salesforce/eslint-plugin-aura/package.json').version;
   const summary = [
     '## Aura JavaScript including Lightning Locker',
     'All eight rules matched by file, code, line, column and severity.',
@@ -91,7 +93,9 @@ try {
   ].join('\n');
   console.log(summary);
   fs.writeFileSync(join(out, 'summary.md'), summary);
-  fs.writeFileSync(join(out, 'aura.json'), JSON.stringify({ revision, results }, null, 2));
+  fs.writeFileSync(join(out, 'aura.json'), JSON.stringify({
+    aplint, version, node: process.version, revision, results, summary,
+  }, null, 2));
 } finally {
   fs.rmSync(work, { recursive: true, force: true });
 }
