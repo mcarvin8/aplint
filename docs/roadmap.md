@@ -65,6 +65,7 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] Check deprecated Aura error, component creation and event APIs
 - [x] Validate global Aura API members and service calls
 - [x] Add opt-in Aura Locker restrictions
+- [x] Compare Aura parity and performance with Salesforce's ESLint plugin
 - [ ] Check Salesforce metadata and references across components, including permissions, package dependencies and Flow calls to Apex
 - [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively
 

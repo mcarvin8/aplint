@@ -17,6 +17,7 @@ on:
           - flow
           - regex
           - lwc
+          - aura
       appexchange_version:
         description: Salesforce code-analyzer-pmd-engine version
         type: string
@@ -40,6 +41,10 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
+      - 'src/rules/aura.rs'
+      - 'src/rules/aura/**'
+      - 'tests/aura.rs'
+      - 'tests/fixtures/rules/AU*.js'
       - '.github/actions/benchmark-lwc/**'
       - 'src/rules/javascript.rs'
       - 'src/rules/lwc.rs'
@@ -61,6 +66,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
+      aura: ${{ steps.filter.outputs.aura == 'true' || inputs.engine == 'all' || inputs.engine == 'aura' }}
       lwc_benchmark: ${{ steps.filter.outputs.lwc_benchmark == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc' }}
       lwc: ${{ steps.filter.outputs.lwc == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc' }}
       appexchange: ${{ steps.filter.outputs.appexchange == 'true' || inputs.engine == 'all' || inputs.engine == 'appexchange' }}
@@ -74,6 +80,13 @@ jobs:
         id: filter
         with:
           filters: |
+            aura:
+              - 'src/rules/aura.rs'
+              - 'src/rules/aura/**'
+              - 'tests/aura.rs'
+              - 'tests/fixtures/rules/AU*.js'
+              - 'scripts/aura/**'
+              - 'src/rules/javascript.rs'
             lwc_benchmark:
               - '.github/actions/benchmark-lwc/**'
               - 'scripts/benchmark-lwc.cjs'
@@ -424,5 +437,49 @@ jobs:
         with:
           name: compare-lwc-performance
           path: target/compare-lwc-out/
+          retention-days: 30
+          if-no-files-found: warn
+
+  aura:
+    needs: changes
+    if: needs.changes.outputs.aura == 'true'
+    name: Aura parity and performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+      - run: cargo build --release --locked
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: scripts/aura/package-lock.json
+      - uses: actions/checkout@v7
+        with:
+          repository: SalesforceFoundation/NPSP
+          ref: f5072b44781e7f31cb396c6919cfa7d0ead0ec6a
+          path: target/aura-npsp
+          persist-credentials: false
+      - run: npm ci --prefix scripts/aura --ignore-scripts --no-audit --no-fund
+      - name: Compare all eight Aura rules with Salesforce ESLint
+        env:
+          RUNS: ${{ inputs.runs || '5' }}
+        run: |
+          node scripts/aura/compare.cjs
+          cat target/compare-aura-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compare-aura
+          path: target/compare-aura-out/
           retention-days: 30
           if-no-files-found: warn

@@ -186,6 +186,30 @@ fn bench_parse(c: &mut Criterion) {
     g.finish();
 }
 
+fn bench_aura(c: &mut Criterion) {
+    let path = "aura/Card/CardController.js";
+    let src = "({ fire: function(component) {
+        $A.getEvt('c:Ready').fire();
+        $A.util.addClass(component, 'ready');
+        $A.error('invalid');
+        document.querySelector('div');
+        window.top.location;
+        Array.prototype.map.call(items, fn);
+    } })";
+    for (name, locker) in [("aura/default", false), ("aura/locker", true)] {
+        let selected = rules::all()
+            .into_iter()
+            .filter(|rule| {
+                let category = rule.meta().category;
+                category == rules::Category::Aura || (locker && category == rules::Category::Locker)
+            })
+            .collect();
+        let linter = Linter::new(selected);
+        assert_eq!(linter.lint(path, src).len(), if locker { 4 } else { 3 });
+        c.bench_function(name, |b| b.iter(|| linter.lint(path, black_box(src))));
+    }
+}
+
 fn bench_lwc(c: &mut Criterion) {
     let imports = rules::all()
         .into_iter()
@@ -365,6 +389,7 @@ criterion_group!(
     bench_xpath,
     bench_lint,
     bench_categories,
+    bench_aura,
     bench_lwc,
     bench_flow
 );
