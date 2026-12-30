@@ -7,15 +7,17 @@ mod xml;
 
 use crate::{config::Config, is_apex_path, manifest::Manifest};
 use anyhow::{Context, Result};
+use clap::ValueEnum;
 use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     num::NonZeroUsize,
     path::{Path, PathBuf},
 };
 
 /// Source language and file extensions for one duplicate scan.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, ValueEnum, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Language {
     Apex,
     #[value(alias = "js")]
@@ -42,6 +44,14 @@ impl Language {
             ),
         }
     }
+}
+
+/// A duplicate group from a scan of all supported languages.
+#[derive(Debug, Serialize)]
+pub struct LanguageDuplicate {
+    pub language: Language,
+    #[serde(flatten)]
+    pub group: Duplicate,
 }
 
 /// One repeated block and its non-overlapping occurrences in source order.
@@ -171,11 +181,65 @@ pub fn scan(
 ) -> Result<Vec<Duplicate>> {
     let mut files =
         crate::workspace::collect_matching(paths, config, true, |p| language.includes(p))?;
+    // Explicit file arguments bypass the directory walker's predicate.
+    files.retain(|p| language.includes(p));
+    scan_files(files, manifest, minimum_tokens, language)
+}
+
+/// Walk the workspace once and compare files only within each language.
+/// Each language's token corpus is released before the next is built.
+pub fn scan_all(
+    paths: &[impl AsRef<Path>],
+    config: &Config,
+    manifest: Option<&Manifest>,
+    minimum_tokens: NonZeroUsize,
+) -> Result<Vec<LanguageDuplicate>> {
+    let classify = |path: &Path| {
+        Language::value_variants()
+            .iter()
+            .copied()
+            .find(|lang| lang.includes(path))
+    };
+    let files = crate::workspace::collect_matching(paths, config, true, |p| classify(p).is_some())?;
+    let mut batches = BTreeMap::<Language, Vec<PathBuf>>::new();
+    for path in files {
+        if let Some(language) = classify(&path) {
+            batches.entry(language).or_default().push(path);
+        }
+    }
+    let mut result = Vec::new();
+    for (language, files) in batches {
+        let groups = scan_files(files, manifest, minimum_tokens, language)?;
+        result.extend(
+            groups
+                .into_iter()
+                .map(|group| LanguageDuplicate { language, group }),
+        );
+    }
+    result.sort_by(|a, b| {
+        let first = |site: &Location| (site.start_line, site.start_column);
+        let left = &a.group.locations[0];
+        let right = &b.group.locations[0];
+        b.group
+            .tokens
+            .cmp(&a.group.tokens)
+            .then_with(|| left.path.cmp(&right.path))
+            .then_with(|| first(left).cmp(&first(right)))
+    });
+    Ok(result)
+}
+
+fn scan_files(
+    mut files: Vec<PathBuf>,
+    manifest: Option<&Manifest>,
+    minimum_tokens: NonZeroUsize,
+    language: Language,
+) -> Result<Vec<Duplicate>> {
     files.sort();
     let mut seen = HashSet::new();
     let mut corpus = Corpus::default();
     for (file, path) in files.iter().enumerate() {
-        if !language.includes(path) || manifest.is_some_and(|m| !m.includes_cpd(path)) {
+        if manifest.is_some_and(|m| !m.includes_cpd(path)) {
             continue;
         }
         if !seen.insert(path.canonicalize()?) {

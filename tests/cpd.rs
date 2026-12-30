@@ -441,3 +441,87 @@ fn xml_manifest_uses_sidecar_owners() {
         );
     }
 }
+
+#[test]
+fn all_languages_matches_the_six_independent_scans() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let cases = [
+        ("apex", "cls", "Integer x = 1;"),
+        ("javascript", "js", "const x = 1;"),
+        ("typescript", "ts", "const x = 1;"),
+        ("html", "html", "<p>Hello</p>"),
+        ("visualforce", "page", "<p>Hello</p>"),
+        ("xml", "xml", "<p>Hello</p>"),
+    ];
+    for (_, ext, source) in cases {
+        fs::write(dir.join(format!("a.{ext}")), source).unwrap();
+    }
+    // Several languages have identical token sequences, but no same-language copies.
+    let args = [
+        "--language",
+        "all",
+        "--minimum-tokens",
+        "4",
+        "--format",
+        "json",
+    ];
+    assert_eq!(scan(dir, &args, 0).trim(), "[]");
+    for (_, ext, source) in cases {
+        fs::write(dir.join(format!("b.{ext}")), source).unwrap();
+    }
+    fs::write(dir.join("other.txt"), "const x = 1;").unwrap();
+    let mut combined = args.to_vec();
+    combined.extend([".", "a.js", "other.txt"]);
+    let report: Vec<Value> = serde_json::from_str(&scan(dir, &combined, 1)).unwrap();
+    assert_eq!(report.len(), cases.len());
+    assert!(
+        report
+            .windows(2)
+            .all(|w| w[0]["tokens"].as_u64() >= w[1]["tokens"].as_u64())
+    );
+    for (language, _, _) in cases {
+        let mut single = args;
+        single[1] = language;
+        let mut expected: Vec<Value> = serde_json::from_str(&scan(dir, &single, 1)).unwrap();
+        assert_eq!(expected.len(), 1);
+        assert!(expected[0].get("language").is_none());
+        expected[0]["language"] = json!(language);
+        assert!(report.contains(&expected[0]), "{language}: {report:?}");
+    }
+    let text = scan(
+        dir,
+        &["--language", "all", "--minimum-tokens", "4", "--exit-zero"],
+        0,
+    );
+    assert!(text.contains("Found 6 duplicate block(s)."));
+    assert!(text.contains("DetectCopyPasteForJavascript: 5 tokens"));
+    assert!(text.contains("DetectCopyPasteForTypescript: 5 tokens"));
+    assert!(!text.contains("DetectCopyPasteForAll"));
+}
+
+#[test]
+fn all_languages_applies_manifest_and_excludes_to_each_batch() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for name in ["A", "B", "Other"] {
+        fs::write(dir.join(format!("{name}.cls")), "Integer x = 1;").unwrap();
+        fs::write(dir.join(format!("{name}.cls-meta.xml")), "<a>Active</a>").unwrap();
+    }
+    fs::write(dir.join("scope.xml"),"<Package><types><members>A</members><members>B</members><name>ApexClass</name></types></Package>").unwrap();
+    let args = [
+        "--language",
+        "all",
+        "--minimum-tokens",
+        "5",
+        "--manifest",
+        "scope.xml",
+    ];
+    let text = scan(dir, &args, 1);
+    assert!(text.contains("DetectCopyPasteForXml: 8 tokens in 2 locations"));
+    assert!(text.contains("DetectCopyPasteForApex: 5 tokens in 2 locations"));
+    assert!(!text.contains("Other"));
+    fs::write(dir.join("aplint.toml"), "exclude = ['**/B.*']").unwrap();
+    scan(dir, &args, 0);
+    scan(dir, &["--language", "all", "--exit-zero", "missing"], 1);
+}

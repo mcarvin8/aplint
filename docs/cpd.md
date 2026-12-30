@@ -4,6 +4,7 @@ Run `aplint cpd force-app` to find repeated blocks within and across Apex classe
 and triggers. The default minimum is 100 tokens. Lower it to catch shorter copies.
 
 ```sh
+aplint cpd force-app --language all --format json --exit-zero > duplicates.json
 aplint cpd force-app --minimum-tokens 60
 aplint cpd force-app --language html --minimum-tokens 25
 aplint cpd force-app --language visualforce --manifest package.xml
@@ -13,7 +14,13 @@ aplint cpd force-app --language typescript --format json
 aplint cpd force-app --manifest package.xml --format json --exit-zero > duplicates.json
 ```
 
-Choose one language per scan. A JavaScript file cannot match a TypeScript file.
+Use `--language all` for one combined report. APLint walks the input paths once
+and processes each language separately. A JavaScript file cannot match a
+TypeScript file, even if the source is identical. The same minimum token count
+and manifest apply to every language. Any duplicate group triggers exit code 1
+unless you pass `--exit-zero`.
+
+To scan just one language, choose a value below.
 
 | Language | File extensions |
 | --- | --- |
@@ -106,7 +113,9 @@ directory directly without a manifest.
 
 ## Reading the report
 
-Each JSON array entry has a `tokens` count and a `locations` array. Each location
+Each JSON array entry has a `tokens` count and a `locations` array. With
+`--language all` each entry also includes `language` with the full lowercase
+name, such as `"javascript"`. Single-language reports omit that field. Each location
 includes `path`, `start_line`, `start_column`, `end_line` and `end_column`.
 Lines and Unicode character columns start at one. The end is exclusive.
 Groups are ordered longest first, then by first occurrence.
@@ -124,5 +133,7 @@ This standalone command supports the six languages listed by
 Its lexical scanner can process fragments and does not validate syntax.
 It does not read Code Analyzer engine settings. Lint rule selection, baselines,
 and inline lint suppressions apply to `aplint check` separately.
-Rust callers can pass a `cpd::Language` to `aplint::cpd::scan` or continue to use
+Rust callers can use `aplint::cpd::scan_all` for a list of `LanguageDuplicate`
+values, each with a `language` and a `group`. For one language, pass a
+`cpd::Language` to `aplint::cpd::scan` or continue to use
 `aplint::cpd::apex` for Apex scans.

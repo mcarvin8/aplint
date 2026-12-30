@@ -74,6 +74,7 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] [Detect duplicate HTML](cpd.md#html-and-aura-markup) in LWC templates and Aura components
 - [x] [Detect duplicate Visualforce markup](cpd.md#visualforce) in pages and components
 - [x] [Detect duplicate XML](cpd.md#xml-metadata) in Salesforce metadata
+- [x] [Scan all six CPD languages](cpd.md) in one command with `--language all`
 - [ ] Check Salesforce metadata and references across components, including permissions, package dependencies and Flow calls to Apex
 - [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively
 
