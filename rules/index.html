@@ -52,13 +52,13 @@
 "use strict";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const CATS = {bestpractices: "Best practices", codestyle: "Code style", design: "Design", documentation: "Documentation",
-              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex", appexchange: "AppExchange", lwc: "LWC"};
+              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex", appexchange: "AppExchange", lwc: "LWC", aura: "Aura", locker: "Lightning Locker"};
 const SEV = {error: "#dc3c3d", warning: "#fbb315", info: "#9c9c9c"};
 const REGEX_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html";
 const FLOW_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html";
 const doc = r => r.category === "appexchange"
   ? "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html#" + r.name.toLowerCase()
-  : r.category === "lwc" ? "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#" + r.code.toLowerCase()
+  : ["lwc", "aura", "locker"].includes(r.category) ? "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#" + r.code.toLowerCase()
   : r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REGEX_DOC
   : `https://docs.pmd-code.org/latest/pmd_rules_apex_${r.category}.html#${r.name.toLowerCase()}`;
 
@@ -86,16 +86,19 @@ const doc = r => r.category === "appexchange"
     toggle.setAttribute("aria-pressed", String(onlyFixable));
     render();
   };
-  const isApex = r => !["flow", "regex", "appexchange", "lwc"].includes(r.category);
+  const isApex = r => !["flow", "regex", "appexchange", "lwc", "aura", "locker"].includes(r.category);
   const apex = rules.filter(isApex).length;
   const flowCount = rules.filter(r => r.category === "flow").length;
   const axCount = rules.filter(r => r.category === "appexchange").length;
   const regexCount = rules.filter(r => r.category === "regex").length;
+  const isAura = r => ["aura", "locker"].includes(r.category);
+  const auraCount = rules.filter(isAura).length;
   const lwcCount = rules.filter(r => r.category === "lwc").length;
   document.getElementById("intro").textContent =
     `aplint ${data.aplint} includes ${rules.length} rules. ${apex} cover PMD Apex and ${flowCount} cover Flow.` +
     (axCount ? " Salesforce AppExchange adds " + axCount + " Apex rules." : "") +
     (regexCount ? ` Code Analyzer contributes ${regexCount} built-in Regex rules.` : "") +
+    (auraCount ? ` ${auraCount} check Aura JavaScript, including optional Locker checks.` : "") +
     (lwcCount ? ` Another ${lwcCount} check LWC JavaScript.` : "");
 
   // Category filter: one chip per category, plus All.
@@ -136,6 +139,7 @@ const doc = r => r.category === "appexchange"
       [r.code, r.name, r.description, r.category, ...r.aliases].some(s => s.toLowerCase().includes(needle)));
     const a = rules.filter(r => isApex(r) && hit(r));
     const f = rules.filter(r => r.category === "flow" && hit(r));
+    const aura = rules.filter(r => isAura(r) && hit(r));
     const lwc = rules.filter(r => r.category === "lwc" && hit(r));
     const regex = rules.filter(r => r.category === "regex" && hit(r));
     const ax = rules.filter(r => r.category === "appexchange" && hit(r));
@@ -146,6 +150,12 @@ const doc = r => r.category === "appexchange"
          <p class="muted">Run <code>aplint check force-app --select appexchange</code> to check only the Salesforce AppExchange rules.</p>
          ${table(ax, "AppExchange PMD")}` : "") +
       (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "") +
+      (auraCount && (cat === "all" || isAura({category: cat})) ?
+        `<h2 id="aura">Aura JavaScript <span class="muted">${aura.length}</span></h2>
+         <p class="muted">Run <code>aplint check force-app --select aura</code> for controllers,
+         helpers and renderers. Use <code>--select aura,locker</code> to include opt-in
+         Lightning Locker rules. See the <a href="../benchmarks/#aura">Aura comparison</a>.</p>
+         ${table(aura, "ESLint")}` : "") +
       (lwcCount && (cat === "all" || cat === "lwc") ?
         `<h2 id="lwc">LWC JavaScript <span class="muted">${lwc.length}</span></h2>
          <p class="muted">Run <code>aplint check force-app --select lwc</code> to check JavaScript directly
@@ -161,6 +171,8 @@ const doc = r => r.category === "appexchange"
   }
   render();
   if (location.hash === "#appexchange") cats.querySelector('[data-cat="appexchange"]')?.click();
+  if (location.hash === "#aura") document.getElementById("aura")?.scrollIntoView();
+  if (location.hash === "#locker") cats.querySelector('[data-cat="locker"]')?.click();
   if (location.hash === "#lwc") cats.querySelector('[data-cat="lwc"]')?.click();
   if (location.hash === "#regex") cats.querySelector('[data-cat="regex"]')?.click();
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();

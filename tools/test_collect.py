@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts, lwc_report
+from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts, lwc_report, aura_report
 
 
 REPORT = """## aplint vs Salesforce Regex
@@ -104,7 +104,31 @@ class RuleCountsTest(unittest.TestCase):
         self.assertEqual(rule_counts(rules)['lwc_rules'], 0)
         rules.extend([dict(category='lwc')] * 3)
         self.assertEqual(rule_counts(rules), dict(apex_rules=2, flow_rules=1, regex_rules=1,
-                                                  appexchange_rules=1, lwc_rules=3))
+                                                  appexchange_rules=1, lwc_rules=3, aura_rules=0))
+
+
+class AuraReportTest(unittest.TestCase):
+    def test_release_and_corpus(self):
+        rules = [dict(category='aura', code='AU001'), dict(category='locker', code='AU002')]
+        self.assertEqual(rule_counts(rules)['aura_rules'], 2)
+        self.assertEqual(rule_counts(rules)['apex_rules'], 0)
+        self.assertIsNone(aura_report('missing', 'old', []))
+        rows = [dict(name=name, files=2, counts={'AU001': 1, 'AU002': 1}, findings=2,
+                     samples=dict(aplint=[1, 2], eslint=[3, ms]))
+                for name, ms in [('fixtures', 30), ('NPSP', 9)]]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'aura.json'
+            def read():
+                path.write_text(json.dumps(dict(aplint='new', results=rows)))
+                return aura_report(path, 'new', rules)
+            self.assertEqual(read()['speedup'], 4)
+            with self.assertRaises(ValueError):
+                aura_report(path, 'old', rules)
+            with self.assertRaises(ValueError):
+                aura_report(path, 'new', rules[:1])
+            rows[1]['samples']['aplint'][1] = 0
+            with self.assertRaises(ValueError):
+                read()
 
 
 class LwcReportTest(unittest.TestCase):
