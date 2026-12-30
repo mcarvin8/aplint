@@ -6,6 +6,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1](https://github.com/mcarvin8/aplint/compare/v0.13.0...v0.13.1) - 2026-12-30
+
+### ⛰️ Features
+
+
+- *(lwc)* Discover and lint TypeScript bundle modules ([#123](https://github.com/mcarvin8/aplint/pull/123)) - ([305febc](https://github.com/mcarvin8/aplint/commit/305febc0dccef1595599862943ac360ec5d58c7e))
+
+### 🐛 Bug Fixes
+
+
+- *(lwc)* Match Lightning plugin behavior on TypeScript expressions ([#124](https://github.com/mcarvin8/aplint/pull/124)) - ([06e192c](https://github.com/mcarvin8/aplint/commit/06e192cee33866a5cb1da426c974d7503c1a0b7a))
+
+### 📚 Documentation
+
+
+- Add npm badge - ([556c3c6](https://github.com/mcarvin8/aplint/commit/556c3c6c27f358b6948a98aeb8e852c963e9682c))
+
+### ⚡ Performance
+
+
+- *(lwc)* Benchmark TypeScript bundles against Lightning ESLint rules ([#125](https://github.com/mcarvin8/aplint/pull/125)) - ([cd74f5c](https://github.com/mcarvin8/aplint/commit/cd74f5c12a3b38aa6568e57ecd4223344f92df10))
+
+### 🧪 Testing
+
+
+- *(lwc)* Audit TypeScript rule coverage and native parsing ([#122](https://github.com/mcarvin8/aplint/pull/122)) - ([0aa9772](https://github.com/mcarvin8/aplint/commit/0aa97721bde6c3bfe444b08c7e3b5b6733d0b285))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- *(pages)* Publish LWC TypeScript benchmarks for supported releases ([#127](https://github.com/mcarvin8/aplint/pull/127)) - ([07580f6](https://github.com/mcarvin8/aplint/commit/07580f6509b8704750211dc1c73059c3a15ae3d2))
+
+
 ## [0.13.0](https://github.com/mcarvin8/aplint/compare/v0.12.0...v0.13.0) - 2026-12-30
 
 ### ⛰️ Features
