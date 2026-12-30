@@ -13,6 +13,7 @@
 mod baseline;
 mod cli;
 pub mod config;
+pub mod cpd;
 pub mod diagnostic;
 pub mod fix;
 pub mod flow;

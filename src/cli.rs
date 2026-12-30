@@ -26,6 +26,12 @@ struct Selection {
     /// Skip these rules (same syntax as --select), on top of the config's `ignore`.
     #[arg(long, value_delimiter = ',')]
     ignore: Vec<String>,
+    #[command(flatten)]
+    project_config: ProjectConfig,
+}
+
+#[derive(Args)]
+struct ProjectConfig {
     /// Use this config file instead of the nearest aplint.toml.
     #[arg(long, value_name = "PATH", conflicts_with = "isolated")]
     config: Option<PathBuf>,
@@ -40,9 +46,15 @@ impl Selection {
     }
 
     fn workspace_at(&self, cwd: &std::path::Path) -> Result<Workspace> {
-        Workspace::with_selectors(self.config_at(cwd)?, &self.select, &self.ignore)
+        Workspace::with_selectors(
+            self.project_config.config_at(cwd)?,
+            &self.select,
+            &self.ignore,
+        )
     }
+}
 
+impl ProjectConfig {
     fn config_at(&self, cwd: &std::path::Path) -> Result<Config> {
         let config = if self.isolated {
             Config::new(cwd)
@@ -100,6 +112,24 @@ enum Command {
         #[arg(long, value_name = "PATH")]
         manifest: Vec<PathBuf>,
     },
+    /// Detect duplicate token sequences in Apex classes and triggers.
+    Cpd {
+        #[arg(default_value = ".")]
+        paths: Vec<PathBuf>,
+        #[command(flatten)]
+        project_config: ProjectConfig,
+        /// Shortest duplicate block to report, in tokens.
+        #[arg(long, default_value = "100")]
+        minimum_tokens: std::num::NonZeroUsize,
+        /// Limit both sides of a match to selected package.xml members.
+        #[arg(long, value_name = "PATH")]
+        manifest: Vec<PathBuf>,
+        #[arg(long, value_enum, default_value_t = CpdFormat::Text)]
+        format: CpdFormat,
+        /// Exit with code 0 even when duplicates are found.
+        #[arg(long)]
+        exit_zero: bool,
+    },
     /// Convert PMD ruleset XML or Code Analyzer YAML to aplint.toml.
     Migrate {
         /// Source ruleset.xml or code-analyzer.yml.
@@ -128,6 +158,12 @@ enum Format {
     Github,
     /// SARIF 2.1.0, for GitHub code scanning and other SARIF viewers
     Sarif,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum CpdFormat {
+    Text,
+    Json,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -163,6 +199,50 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
         }
     };
     match cli.command {
+        Command::Cpd {
+            paths,
+            project_config,
+            minimum_tokens,
+            manifest,
+            format,
+            exit_zero,
+        } => {
+            let config = project_config.config_at(&std::env::current_dir()?)?;
+            let scope = (!manifest.is_empty())
+                .then(|| crate::manifest::Manifest::load(&manifest))
+                .transpose()?;
+            let groups = crate::cpd::apex(&paths, &config, scope.as_ref(), minimum_tokens)?;
+            let mut out = io::stdout().lock();
+            match format {
+                CpdFormat::Json => {
+                    serde_json::to_writer_pretty(&mut out, &groups)?;
+                    writeln!(out)?;
+                }
+                CpdFormat::Text => {
+                    for group in &groups {
+                        writeln!(
+                            out,
+                            "DetectCopyPasteForApex: {} tokens in {} locations",
+                            group.tokens,
+                            group.locations.len()
+                        )?;
+                        for site in &group.locations {
+                            writeln!(
+                                out,
+                                "  {}:{}:{}-{}:{}",
+                                site.path.display(),
+                                site.start_line,
+                                site.start_column,
+                                site.end_line,
+                                site.end_column
+                            )?;
+                        }
+                    }
+                    writeln!(out, "Found {} duplicate block(s).", groups.len())?;
+                }
+            }
+            Ok(u8::from(!exit_zero && !groups.is_empty()))
+        }
         Command::Server { selection, project } => crate::lsp::run(|root| {
             let mut workspace = selection.workspace_at(root)?;
             if project {
@@ -179,7 +259,9 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             format,
             fixable,
         } => {
-            let mut config = selection.config_at(&std::env::current_dir()?)?;
+            let mut config = selection
+                .project_config
+                .config_at(&std::env::current_dir()?)?;
             // An unfiltered inventory includes opt-in checks as well.
             if config.select.is_empty() {
                 config.select.push("ALL".into());
