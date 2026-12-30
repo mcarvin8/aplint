@@ -17,6 +17,7 @@ on:
           - flow
           - regex
           - lwc
+          - lwc-ts
           - aura
       appexchange_version:
         description: Salesforce code-analyzer-pmd-engine version
@@ -47,6 +48,7 @@ on:
       - 'tests/aura.rs'
       - 'tests/fixtures/rules/AU*.js'
       - '.github/actions/benchmark-lwc/**'
+      - '.github/actions/benchmark-lwc-ts/**'
       - 'src/rules/javascript.rs'
       - 'src/rules/lwc.rs'
       - 'src/rules/lwc/**'
@@ -68,6 +70,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
+      lwc_ts: ${{ steps.filter.outputs.lwc_ts == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc-ts' }}
       aura: ${{ steps.filter.outputs.aura == 'true' || inputs.engine == 'all' || inputs.engine == 'aura' }}
       lwc_benchmark: ${{ steps.filter.outputs.lwc_benchmark == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc' }}
       lwc: ${{ steps.filter.outputs.lwc == 'true' || inputs.engine == 'all' || inputs.engine == 'lwc' }}
@@ -90,6 +93,11 @@ jobs:
               - 'scripts/aura/**'
               - '.github/actions/benchmark-aura/**'
               - 'src/rules/javascript.rs'
+            lwc_ts:
+              - '.github/actions/benchmark-lwc-ts/**'
+              - 'scripts/benchmark-lwc-ts.cjs'
+              - 'scripts/lwc/**'
+              - 'tests/fixtures/lwc-ts/**'
             lwc_benchmark:
               - '.github/actions/benchmark-lwc/**'
               - 'scripts/benchmark-lwc.cjs'
@@ -441,6 +449,36 @@ jobs:
         with:
           name: compare-lwc-performance
           path: target/compare-lwc-out/
+          retention-days: 30
+          if-no-files-found: warn
+
+  lwc_ts:
+    needs: changes
+    if: needs.changes.outputs.lwc_ts == 'true'
+    name: LWC TypeScript parity and performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+      - run: cargo build --release --locked
+      - uses: ./.github/actions/benchmark-lwc-ts
+        with:
+          binary: target/release/aplint
+          runs: ${{ inputs.runs || '5' }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compare-lwc-ts
+          path: target/compare-lwc-ts-out/
           retention-days: 30
           if-no-files-found: warn
 
