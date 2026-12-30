@@ -124,8 +124,43 @@ mod tests {
                     }))
                     .collect();
                 assert_eq!(common_prefixes(&t, &order), expected);
+                assert_eq!(duplicates(&t, 1), naive(&t, 1), "{t:?}");
             }
         }
+    }
+
+    // Independent brute force oracle for short inputs. A maximal group
+    // has no shared token immediately before or after all its occurrences.
+    fn naive(t: &[usize], minimum: usize) -> Vec<(usize, Vec<usize>)> {
+        let mut groups = Vec::new();
+        for size in minimum..=t.len() {
+            let mut by_block = std::collections::HashMap::<_, Vec<usize>>::new();
+            for (i, block) in t.windows(size).enumerate() {
+                by_block.entry(block).or_default().push(i);
+            }
+            for mut sites in by_block.into_values() {
+                let same_left = sites[0] > 0 && sites.iter().all(|&i| t[i - 1] == t[sites[0] - 1]);
+                let same_right = sites
+                    .iter()
+                    .all(|&i| t.get(i + size) == t.get(sites[0] + size));
+                if same_left || same_right {
+                    continue;
+                }
+                let mut next = 0;
+                sites.retain(|&i| {
+                    if i < next {
+                        return false;
+                    }
+                    next = i + size;
+                    true
+                });
+                if sites.len() > 1 {
+                    groups.push((size, sites));
+                }
+            }
+        }
+        groups.sort_by_key(|(n, s)| (Reverse(*n), s[0]));
+        groups
     }
 
     #[test]

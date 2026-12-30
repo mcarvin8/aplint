@@ -143,3 +143,22 @@ pub fn apex(
         })
         .collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_boundaries_are_unique_even_around_empty_files() {
+        let mut corpus = Corpus::default();
+        corpus.add(0, "foo bar");
+        corpus.add(1, "");
+        corpus.add(2, "foo baz");
+        let ids = &corpus.tokens;
+        assert_eq!(ids.len(), 7);
+        assert_eq!(ids[0], ids[4]);
+        assert!(!ids.contains(&0));
+        assert_eq!(ids.iter().collect::<HashSet<_>>().len(), 6);
+        assert_eq!(matching::duplicates(ids, 1), vec![(1, vec![0, 4])]);
+    }
+}
