@@ -72,6 +72,49 @@ git -C target/aura-npsp checkout f5072b44781e7f31cb396c6919cfa7d0ead0ec6a
 node scripts/aura/compare.cjs
 ```
 
+## LWC TypeScript
+
+Run **Compare with External Tools** with `engine=lwc-ts` for a release-mode build
+of the selected branch. The [benchmark](../scripts/benchmark-lwc-ts.cjs) explicitly
+enables all 48 Lightning rules with the TypeScript ESLint parser. Code Analyzer's
+[default TypeScript configuration](lwc-audit.md#lwc-typescript-audit) omits these
+rules. Neither CLI performs project type checking.
+
+The benchmark measures the three typed rule fixtures separately from eight upstream
+modules combined into one workspace. It copies only implementation files from the
+[pinned checkouts](../.github/actions/benchmark-lwc-ts/action.yml). The Salesforce
+playground uses `modules/x`, so the benchmark stages those bundles under `lwc/`.
+No upstream build, dependency installation or project configuration is used.
+
+| Upstream project | Modules | Matched findings |
+| --- | ---: | ---: |
+| [Gearset archive viewer](https://github.com/Gearset/archive-viewer-connector) | 2 | 5 |
+| [Salesforce DX demo](https://github.com/wilkins88/lwc-ts) | 1 | 1 |
+| [Salesforce LWC type integration playground](https://github.com/salesforce/lwc/tree/67161b881bc755825167e686e889b4bb35876463/packages/%40lwc/integration-types/src/playground/modules/x) | 5 | 2 |
+
+One untimed run verifies discovery and compares file, rule, line, Unicode column,
+severity and duplicates. Differences fail the job. Five timed runs per tool alternate
+order and include process startup, discovery, linting and JSON output. These small
+inputs primarily measure CLI latency. CodSpeed tracks in-memory performance separately
+with `lwc/typescript`. The `compare-lwc-ts` artifact contains normalized findings,
+project revisions, raw timing samples and a Markdown summary.
+
+To reproduce from the repository root with Node 24 and Git, use the following commands.
+Set `RUNS` to change the number of timed samples (minimum two).
+
+```sh
+cargo build --release --locked
+npm ci --prefix scripts/lwc --ignore-scripts
+git clone https://github.com/Gearset/archive-viewer-connector.git target/archive-viewer-connector
+git -C target/archive-viewer-connector checkout 91c417471bbe3c06bb65f7866eb6d373640514ef
+git clone https://github.com/wilkins88/lwc-ts.git target/lwc-ts
+git -C target/lwc-ts checkout 4eeaeced6a4d43ca04603a9f7454c533234abef0
+git clone --filter=blob:none --sparse https://github.com/salesforce/lwc.git target/lwc-upstream
+git -C target/lwc-upstream sparse-checkout set packages/@lwc/integration-types/src/playground/modules/x
+git -C target/lwc-upstream checkout 67161b881bc755825167e686e889b4bb35876463
+node scripts/benchmark-lwc-ts.cjs
+```
+
 ## LWC performance
 
 Run **Compare with External Tools** with `engine=lwc` for both plugin parity and the

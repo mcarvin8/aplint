@@ -1,0 +1,50 @@
+name: Benchmark LWC TypeScript
+description: Compare aplint with the Lightning ESLint plugins on TypeScript
+inputs:
+  binary:
+    required: true
+    description: Release aplint executable
+  runs:
+    required: true
+    description: Number of measured samples per tool
+  fixtures:
+    default: tests/fixtures/lwc-ts
+    description: Rule fixtures matching the aplint build
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: scripts/lwc/package-lock.json
+    - uses: actions/checkout@v7
+      with:
+        repository: Gearset/archive-viewer-connector
+        ref: 91c417471bbe3c06bb65f7866eb6d373640514ef
+        path: target/archive-viewer-connector
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: wilkins88/lwc-ts
+        ref: 4eeaeced6a4d43ca04603a9f7454c533234abef0
+        path: target/lwc-ts
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: salesforce/lwc
+        ref: 67161b881bc755825167e686e889b4bb35876463
+        sparse-checkout: packages/@lwc/integration-types/src/playground/modules/x
+        path: target/lwc-upstream
+        persist-credentials: false
+    - shell: bash
+      run: npm ci --prefix scripts/lwc --ignore-scripts --no-audit --no-fund
+    - name: Compare typed modules with the Lightning ESLint plugins
+      shell: bash
+      env:
+        APLINT: ${{ inputs.binary }}
+        FIXTURES: ${{ inputs.fixtures }}
+        RUNS: ${{ inputs.runs }}
+      run: |
+        node scripts/benchmark-lwc-ts.cjs
+        cat target/compare-lwc-ts-out/summary.md >> "$GITHUB_STEP_SUMMARY"

@@ -248,6 +248,22 @@ export default class Panel extends LightningElement {
     assert_eq!(hits[0].code, "LW017");
     c.bench_function("lwc/wire", |b| b.iter(|| all.lint(path, black_box(wire))));
 
+    let typed = "import { api, wire, LightningElement } from 'lwc';
+import type { Account } from './types';
+import find from '@salesforce/apex/Accounts.find';
+export default class Panel extends LightningElement {
+    @api recordId!: string;
+    @wire(find, { id: '$recordId' }) record?: Account;
+    refresh(): void { find('Acme'); }
+}";
+    let ts_path = "lwc/panel/panel.ts";
+    let hits = all.lint(ts_path, typed);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].code, "LT004");
+    c.bench_function("lwc/typescript", |b| {
+        b.iter(|| all.lint(ts_path, black_box(typed)))
+    });
+
     let lifecycle = "import { api, LightningElement } from 'lwc';
 export default class Panel extends LightningElement {
     @api label;

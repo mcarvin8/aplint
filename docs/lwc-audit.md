@@ -69,8 +69,10 @@ Both tools reported the same 29 findings across the three modules.
   assignment. A wrapped wire adapter can trigger LW031 and LW017 together. The
   comparison counts duplicate reports separately.
 
-These fixtures test syntax and bindings. Real TypeScript projects still need a
-separate corpus comparison with the same explicit plugin configuration.
+The [TypeScript benchmark](benchmarks.md#lwc-typescript) uses the same explicit
+plugin configuration on eight upstream modules. All eight findings matched.
+Gearset contributed five, the Salesforce DX demo one and the Salesforce LWC
+playground two. This small sample complements the targeted fixtures.
 
 ## Automated parity checks
 
