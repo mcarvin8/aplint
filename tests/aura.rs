@@ -163,3 +163,41 @@ fn cli_manifest_and_cache_discover_the_same_scripts() {
         );
     }
 }
+
+#[test]
+fn deprecated_apis_select_independently_and_preserve_nested_calls() {
+    let script = "$A.error($A.newCmp($A.get('e.c:Ready')));";
+    for (selector, code, column) in [
+        ("@salesforce/aura/no-deprecated-aura-error", "AU004", 1),
+        ("no-deprecated-component-creation", "AU005", 10),
+        ("AU006", "AU006", 20),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint(PATH, script);
+        assert_eq!(hits.len(), 1, "{selector}");
+        assert_eq!((hits[0].code.as_ref(), hits[0].column), (code, column));
+    }
+    let ws = workspace("select=['aura']\nignore=['AU005']\n[rules.AU004]\nseverity='error'");
+    let hits = ws.linter().lint(PATH, script);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(
+        (hits[0].code.as_ref(), hits[0].severity),
+        ("AU004", Severity::Error)
+    );
+    assert_eq!(
+        (hits[1].code.as_ref(), hits[1].severity),
+        ("AU006", Severity::Warning)
+    );
+    assert!(ws.linter().lint("lwc/Card/Card.js", script).is_empty());
+}
+
+#[test]
+fn deprecated_calls_support_targeted_suppression() {
+    let ws = workspace("select=['aura']");
+    let hits = ws.linter().lint(
+        PATH,
+        "// aplint-disable-next-line AU004\n$A.error($A.get('e.c:Ready'));",
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].code, "AU006");
+}

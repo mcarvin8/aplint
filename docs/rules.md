@@ -48,6 +48,26 @@ literal without the `markup://` prefix. For example, replace `$A.getEvt('c:Ready
 with `$A.getEvt('markup://c:Ready')`. Dynamic event names are skipped. Select this
 rule with `AU003` or `@salesforce/aura/getevt-markup-prefix`.
 
+### AU004
+
+`no-deprecated-aura-error` flags calls to `$A.error(message)`. Use
+`throw new Error(message)` to signal a failure.
+
+### AU005
+
+`no-deprecated-component-creation` flags calls to `$A.newCmp`, `$A.newCmpAsync`,
+`$A.newCmpDeprecated`, `$A.newComponentDeprecated`, `$A.componentService.newComponent`
+and `$A.componentService.newComponentDeprecated`. Review the callback and arguments
+when migrating to `$A.createComponent`.
+
+### AU006
+
+`no-deprecated-event-creation` flags `$A.get()` when its first argument is a string
+literal starting with `e.` and containing a colon. For example, use
+`$A.getEvt('markup://c:Ready')` in place of `$A.get('e.c:Ready')`. Dynamic keys and
+ordinary value lookups are skipped. aplint enables AU006 by default. Use
+`--ignore AU006` to omit it as the Aura plugin's recommended preset does.
+
 ## LWC JavaScript
 
 Run `aplint check force-app --select lwc` to check imports, expressions and decorators in

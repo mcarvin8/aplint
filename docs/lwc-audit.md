@@ -7,7 +7,7 @@ and scope bindings. Import-only selections skip semantic analysis. Class checks 
 The [48 LWC JavaScript rules](rules.md#lwc-javascript) cover every rule in the
 [Code Analyzer 5.17.0 inventory](#scope-and-evidence) for the audited Salesforce
 namespaces. They run natively with Oxc 0.75.0. Rows with a dash in the CA column
-are outside that inventory. [AU003](rules.md#au003) is available for Aura scripts. ESLint is only needed for comparison.
+are outside that inventory. [AU003 through AU006](rules.md#aura-javascript) are available for Aura scripts. ESLint is only needed for comparison.
 
 ## Automated parity checks
 
@@ -120,7 +120,7 @@ before enabling it. Use the Aura plugin's recommended preset for Aura comparison
 
 Join exported rule keys to `rules.json` by the full heading prefix and rule name.
 CA gives the numeric severity. Propose aplint error for 2 and warning for 3.
-A dash means absent in that column. AU003 runs by default on Aura scripts. Keep Locker checks opt-in.
+A dash means absent in that column. AU003 through AU006 run by default on Aura scripts. AU006 is outside the plugin recommended preset. Keep Locker checks opt-in.
 
 Preset summarizes explicit error settings in the JS
 [Salesforce LWC config 4.1.2](https://www.npmjs.com/package/@salesforce/eslint-config-lwc/v/4.1.2)
@@ -209,12 +209,18 @@ Review symbol references and module compatibility before offering either edit.
 
 ### `@salesforce/aura/`
 
+With AU003 through AU006 enabled explicitly in script mode, aplint and
+`@salesforce/eslint-plugin-aura` 3.0.0 reported the same 14 findings across the
+four rule fixtures by rule, line, Unicode column and severity. These checks match
+`$A` by identifier spelling, including computed identifiers such as `$A[error]()`.
+Quoted property names such as `$A['error']()` are skipped.
+
 | ID | Rule | CA | Preset | Cost | Required evidence |
 | --- | --- | --- | --- | --- | --- |
 | AU001 | `aura-api` | - | R | H | Versioned Aura API member tree |
 | AU002 | `ecma-intrinsics` | - | K | H | Intrinsic allowlist and shadowing |
 | AU003 | `getevt-markup-prefix` | - | R | M | Event lookup and literal prefix |
-| AU004 | `no-deprecated-aura-error` | - | R | M | Global $A error calls |
+| AU004 | `no-deprecated-aura-error` | - | R | M | Direct $A error calls |
 | AU005 | `no-deprecated-component-creation` | - | R | M | Deprecated creation call paths |
 | AU006 | `no-deprecated-event-creation` | - | - | M | Deprecated event factories |
 | AU007 | `secure-document` | - | K | H | Locker document allowlist |
@@ -261,7 +267,7 @@ Review symbol references and module compatibility before offering either edit.
 5. **Parity and rollout.** Compare cold and repeated runs on a pinned
    [LWC Recipes](https://github.com/trailheadapps/lwc-recipes) revision. Record file sets,
    parser failures, per-rule counts and differences by path and span. Publish only
-   measured coverage. Aura discovery uses `AuraDefinitionBundle`. Expand the AU003 fixture
-   comparison to deprecated APIs next and keep Locker checks opt-in.
+   measured coverage. Aura discovery uses `AuraDefinitionBundle`. Check AU003 through AU006
+   against the plugin explicitly and keep Locker checks opt-in.
 
 [Back to roadmap](roadmap.md)
