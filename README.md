@@ -1,4 +1,14 @@
-# aplint
+<br />
+<div align="center">  
+  <img src="https://github.com/mcarvin8/aplint-vscode/blob/main/images/icon.png" width="128" alt="SGD logo">
+  <h1 align="center">APLint </h1>
+
+  <p align="center">
+    A fast Salesforce linter written in Rust. <br /> <br />
+    Check Apex, Flow metadata, Aura JavaScript, LWC JavaScript and TypeScript, and project text files locally or in CI with a single native binary.
+  </p>
+</div>
+
 
 [![Crates.io](https://img.shields.io/crates/v/aplint.svg)](https://crates.io/crates/aplint)
 [![npm version](https://img.shields.io/npm/v/@mcarvin/aplint)](https://www.npmjs.com/package/@mcarvin/aplint)
@@ -7,8 +17,6 @@
 [![CI](https://github.com/mcarvin8/aplint/workflows/CI/badge.svg)](https://github.com/mcarvin8/aplint/actions)
 [![codecov](https://codecov.io/gh/mcarvin8/aplint/graph/badge.svg)](https://codecov.io/gh/mcarvin8/aplint)
 [![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/mcarvin8/aplint)
-
-A fast Salesforce linter written in Rust. Check Apex, Flow metadata, Aura JavaScript, LWC JavaScript and TypeScript, and project text files locally or in CI with a single native binary.
 
 [Website](https://mcarvin8.github.io/aplint/) ? [Rule catalog](https://mcarvin8.github.io/aplint/rules/) ? [Benchmarks](https://mcarvin8.github.io/aplint/benchmarks/) ? [Documentation](https://github.com/mcarvin8/aplint#documentation)
 
