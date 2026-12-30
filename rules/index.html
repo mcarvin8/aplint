@@ -93,13 +93,14 @@ const doc = r => r.category === "appexchange"
   const regexCount = rules.filter(r => r.category === "regex").length;
   const isAura = r => ["aura", "locker"].includes(r.category);
   const auraCount = rules.filter(isAura).length;
+  const languages = latest?.lwc_ts_speedup ? "JavaScript and TypeScript" : "JavaScript";
   const lwcCount = rules.filter(r => r.category === "lwc").length;
   document.getElementById("intro").textContent =
     `aplint ${data.aplint} includes ${rules.length} rules. ${apex} cover PMD Apex and ${flowCount} cover Flow.` +
     (axCount ? " Salesforce AppExchange adds " + axCount + " Apex rules." : "") +
     (regexCount ? ` Code Analyzer contributes ${regexCount} built-in Regex rules.` : "") +
     (auraCount ? ` ${auraCount} check Aura JavaScript, including optional Locker checks.` : "") +
-    (lwcCount ? ` Another ${lwcCount} check LWC JavaScript.` : "");
+    (lwcCount ? ` Another ${lwcCount} check LWC ${languages}.` : "");
 
   // Category filter: one chip per category, plus All.
   let cat = "all";
@@ -157,8 +158,8 @@ const doc = r => r.category === "appexchange"
          Lightning Locker rules. See the <a href="../benchmarks/#aura">Aura comparison</a>.</p>
          ${table(aura, "ESLint")}` : "") +
       (lwcCount && (cat === "all" || cat === "lwc") ?
-        `<h2 id="lwc">LWC JavaScript <span class="muted">${lwc.length}</span></h2>
-         <p class="muted">Run <code>aplint check force-app --select lwc</code> to check JavaScript directly
+        `<h2 id="lwc">LWC ${languages} <span class="muted">${lwc.length}</span></h2>
+         <p class="muted">Run <code>aplint check force-app --select lwc</code> to check ${languages} directly
          inside <code>lwc/&lt;bundle&gt;/</code>. Search by ESLint alias or see the
          <a href="https://github.com/mcarvin8/aplint/blob/main/docs/lwc-audit.md#automated-parity-checks">ESLint parity checks</a>.</p>
          ${table(lwc, "ESLint")}` : "") +
