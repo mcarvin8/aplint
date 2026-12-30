@@ -193,6 +193,7 @@ async function show(app, index, file) {
   const run = await (await fetch(`../results/${file}`)).json();
   const view = app.querySelector("#run");
   const typed = run.lwc_ts;
+  const cpd = run.cpd;
   const aura = run.aura;
   const lwc = run.lwc;
   document.getElementById("lwc-method").hidden = !lwc;
@@ -211,6 +212,9 @@ async function show(app, index, file) {
       tile("Faster than PMD", x(run.pmd.speedup_geomean), "geometric mean over projects"),
       tile("Agreement with PMD", pct(run.pmd.agreement && run.pmd.agreement.pct),
         run.pmd.agreement ? `${run.pmd.agreement.matched.toLocaleString()} findings matched` : ""),
+      cpd && tile("Faster than PMD CPD", x(cpd.speedup), "geometric mean over projects"),
+      cpd && tile("Shared CPD start lines", cpd.starts.matched.toLocaleString(),
+        `aplint ${cpd.starts.aplint.toLocaleString()} / PMD ${cpd.starts.pmd.toLocaleString()}`),
       tile("Faster than Flow Scanner", x(run.flows.speedup_geomean), "geometric mean over real projects"),
       tile("Agreement with Flow Scanner", pct(run.flows.agreement && run.flows.agreement.pct),
         run.flows.agreement ? `${run.flows.agreement.matched.toLocaleString()} findings matched` : ""),
@@ -227,6 +231,13 @@ async function show(app, index, file) {
         `${regex.agreement.matched.toLocaleString()} findings matched`)),
     $("div", {html: markdown(run.pmd.summary)}),
     $("div", {html: markdown(run.flows.summary)}));
+  if (cpd) view.append($("div", {id: "cpd", html:
+    `<h2>Apex duplicate detection</h2>
+    <p><code>aplint cpd</code> and PMD CPD agreed on ${cpd.groups.matched.toLocaleString()} exact groups
+    out of ${cpd.groups.aplint.toLocaleString()} reported by aplint and ${cpd.groups.pmd.toLocaleString()} by PMD.
+    The same start line can belong to different overlapping blocks.
+    <a href="https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#apex-cpd-comparison">How we compare CPD</a></p>`
+    + markdown(cpd.summary)}));
   if (ax) view.append($("div", {id: "appexchange", html: markdown(ax.summary)}));
   if (aura) view.append($("div", {id: "aura", html:
     `<h2>Aura JavaScript</h2><p>The <a href="https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#aura-parity-and-performance">Aura benchmark</a>
@@ -256,6 +267,7 @@ async function main() {
     $("div", {class: "charts"},
       trend({title: "Speedup", note: "aplint vs each tool, project workloads (higher is faster)",
              series: [{name: "PMD", key: "pmd_speedup", color: "--s1"}, {name: "Flow Scanner", key: "flows_speedup", color: "--s2"},
+                      {name: "PMD CPD", key: "cpd_speedup", color: "--s8"},
                       {name: "Aura (NPSP)", key: "aura_speedup", color: "--s6"},
                       {name: "LWC TS", key: "lwc_ts_speedup", color: "--s7"},
                       {name: "LWC JS", key: "lwc_speedup", color: "--s5"},
@@ -271,6 +283,7 @@ async function main() {
     $("div", {id: "run"}));
   pick.addEventListener("change", () => show(app, index, pick.value));
   await show(app, index, latest.file);
+  if (location.hash === "#cpd") document.getElementById("cpd")?.scrollIntoView();
   if (location.hash === "#aura") document.getElementById("aura")?.scrollIntoView();
   if (location.hash === "#lwc-ts") document.getElementById("lwc-ts")?.scrollIntoView();
   if (location.hash === "#lwc") document.getElementById("lwc")?.scrollIntoView();

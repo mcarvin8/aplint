@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts, lwc_report, aura_report, lwc_ts_report
+from collect import cpd_report, appexchange_report, regex_report, per_rule, rule_catalog, rule_counts, lwc_report, aura_report, lwc_ts_report
 
 
 REPORT = """## aplint vs Salesforce Regex
@@ -177,3 +177,34 @@ class LwcReportTest(unittest.TestCase):
             path.write_text(json.dumps(report))
             with self.assertRaises(ValueError):
                 lwc_report(path, 'new', rules)
+
+class CPDTest(unittest.TestCase):
+    def test_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(cpd_report(root, '1', '7'))
+            (root / 'corpus.tsv').write_text('demo\towner/demo\tabc\n')
+            path = root / 'cpd'
+            path.mkdir()
+            (path / 'summary.md').write_text('## Apex duplicate detection\n\nDemo')
+            row = dict(project='demo', sha='abcd', pmdVersion='7',
+                       seconds=dict(aplint=[1, 3], pmd=[6, 10]),
+                       groups=dict(matched=1, aplint=2, pmd=3),
+                       starts=dict(matched=6, aplint=6, pmd=6))
+            report = dict(aplint='aplint 1', runs=2, minimumTokens=100, projects=[row])
+            data = path / 'results.json'
+            data.write_text(json.dumps(report))
+            result = cpd_report(root, '1', '7')
+            self.assertEqual(result['speedup'], 4)
+            self.assertEqual(result['groups']['matched'], 1)
+            self.assertEqual(result['starts']['matched'], 6)
+            self.assertEqual(result['summary'], 'Demo')
+            with self.assertRaises(ValueError):
+                cpd_report(root, '2', '7')
+            with self.assertRaises(ValueError):
+                cpd_report(root, '1', '8')
+            for change in [dict(sha='bad'), dict(seconds=dict(aplint=[1], pmd=[2, 2])),
+                           dict(groups=dict(matched=5, aplint=4, pmd=5))]:
+                data.write_text(json.dumps(dict(report, projects=[dict(row, **change)])))
+                with self.assertRaises(ValueError):
+                    cpd_report(root, '1', '7')

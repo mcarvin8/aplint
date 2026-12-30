@@ -20,6 +20,7 @@ import os
 import platform
 import re
 import sys
+from statistics import geometric_mean, mean
 
 
 def read(path, default=''):
@@ -272,6 +273,40 @@ def rule_catalog(version, rules, pmd_out, results):
     return catalog
 
 
+def cpd_report(pmd_out, version, pmd_version):
+    directory = os.path.join(pmd_out, 'cpd')
+    if not os.path.isdir(directory):
+        return None
+    with open(os.path.join(directory, 'results.json'), encoding='utf-8') as f:
+        report = json.load(f)
+    rows = report['projects']
+    summary = read(os.path.join(directory, 'summary.md'))
+    if (report['aplint'] != f'aplint {version}' or report['minimumTokens'] != 100
+            or report['runs'] < 2 or not rows or not summary.startswith('## Apex duplicate detection')):
+        raise ValueError('Invalid CPD report or release')
+    revisions = {name: sha for name, _, sha in
+                 (line.split('\t') for line in read(os.path.join(pmd_out, 'corpus.tsv')).splitlines())}
+    if len(rows) != len(revisions) or {r['project'] for r in rows} != revisions.keys():
+        raise ValueError('CPD corpus differs from the PMD benchmark')
+    ratios = []
+    for row in rows:
+        if row['pmdVersion'] != pmd_version or not row['sha'].startswith(revisions[row['project']]):
+            raise ValueError('CPD used a different PMD version or project revision')
+        samples = row['seconds']
+        for tool in ('aplint', 'pmd'):
+            if len(samples[tool]) != report['runs'] or not all(
+                    math.isfinite(t) and t > 0 for t in samples[tool]):
+                raise ValueError('Invalid CPD timings')
+        ratios.append(mean(samples['pmd']) / mean(samples['aplint']))
+        for metric in ('groups', 'starts'):
+            counts = row[metric]
+            if not 0 <= counts['matched'] <= min(counts['aplint'], counts['pmd']):
+                raise ValueError('Invalid CPD agreement')
+    return dict(speedup=geometric_mean(ratios), summary=summary.split('\n', 1)[1].strip(),
+                **{metric: {k: sum(row[metric][k] for row in rows)
+                            for k in ('aplint', 'pmd', 'matched')} for metric in ('groups', 'starts')})
+
+
 def main():
     pmd_out, flows_out, results, run_url = sys.argv[1:5]
     version = read(os.path.join(pmd_out, 'aplint-version.txt')).split()[-1]
@@ -312,6 +347,9 @@ def main():
         'flows': flows,
         'rules': rule_agreement,
     }
+    cpd = cpd_report(pmd_out, version, result['pmd_version'])
+    if cpd:
+        result['cpd'] = cpd
     typed = lwc_ts_report(os.environ.get('LWC_TS_REPORT'), version, rules)
     if typed:
         result['lwc_ts'] = typed
@@ -345,6 +383,8 @@ def main():
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
         **rule_counts(rules),
     }]
+    if cpd:
+        index[-1]['cpd_speedup'] = cpd['speedup']
     if typed:
         index[-1]['lwc_ts_speedup'] = typed['speedup']
     if aura:
