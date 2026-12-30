@@ -51,6 +51,7 @@ on:
       - 'src/rules/lwc.rs'
       - 'src/rules/lwc/**'
       - 'tests/fixtures/rules/L*.js'
+      - 'tests/fixtures/lwc-ts/**'
       - 'tests/lwc.rs'
       - 'tests/fixtures/rules/AL0*'
 
@@ -100,6 +101,7 @@ jobs:
               - 'src/rules/lwc.rs'
               - 'src/rules/lwc/**'
               - 'tests/fixtures/rules/L*.js'
+              - 'tests/fixtures/lwc-ts/**'
               - 'tests/lwc.rs'
             appexchange:
               - 'scripts/AppExchange.java'

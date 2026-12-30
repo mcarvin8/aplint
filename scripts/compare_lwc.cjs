@@ -12,6 +12,7 @@ const platform = load('@lwc/eslint-plugin-lwc-platform');
 
 const lwc = load('@lwc/eslint-plugin-lwc');
 const babel = load('@babel/eslint-parser');
+const typescript = load('@typescript-eslint/parser');
 const config = load('@salesforce/eslint-config-lwc/base')[0].rules;
 const lightning = load('@salesforce/eslint-plugin-lightning');
 const names = {
@@ -91,8 +92,8 @@ function checkFile(file, source, fixture) {
   const messages = linter.verify(source, {
     languageOptions: {
       ecmaVersion: 2022, sourceType: 'module',
-      parser: babel,
-      parserOptions: {
+      parser: file.endsWith('.ts') ? typescript : babel,
+      parserOptions: file.endsWith('.ts') ? { experimentalDecorators: true } : {
         requireConfigFile: false,
         babelOptions: {
           babelrc: false, configFile: false,
@@ -146,6 +147,13 @@ try {
     checkFile('fixtures/lwc/example/' + file, fs.readFileSync(join(fixtures, file), 'utf8'), code);
   }
   counts.fixtures = catalog.length;
+  const typed = 'tests/fixtures/lwc-ts';
+  const modules = fs.readdirSync(typed).filter(file => file.endsWith('.ts')).sort();
+  assert(modules.length);
+  for (const file of modules) {
+    checkFile('typescript/lwc/example/' + file, fs.readFileSync(join(typed, file), 'utf8'));
+  }
+  counts.typescript = modules.length;
   if (process.argv[3]) {
     const base = join(process.argv[3], 'force-app/main/default/lwc');
     const modules = fs.globSync('*/*.js', { cwd: base }).sort();

@@ -10,3 +10,5 @@ document['querySelector']('x');
 this.template.querySelector('x');
 document.createElement('x');
 const method = document.querySelector;
+(document?.querySelector)('x');
+(window?.document).querySelector('x');

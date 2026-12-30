@@ -1,5 +1,5 @@
 //! Wire adapter checks using the import binding resolved by Oxc.
-use super::{GRAPHQL, Meta, UNKNOWN, USAGE, WIRE};
+use super::{GRAPHQL, Meta, UNKNOWN, USAGE, WIRE, direct_id};
 use oxc_ast::{
     AstKind,
     ast::{
@@ -73,7 +73,7 @@ fn wire_argument<'a>(d: &'a Decorator<'a>) -> Option<&'a IdentifierReference<'a>
     let Expression::CallExpression(call) = &d.expression else {
         return None;
     };
-    if !call.callee.is_specific_id("wire") {
+    if !direct_id(&call.callee, "wire") {
         return None;
     }
     match call.arguments.first()? {
@@ -132,7 +132,7 @@ fn validate(d: &Decorator<'_>, parent: Option<AstKind<'_>>, hits: &mut Hits) {
             hits.push((start, WIRE.0, "Invoke @wire with an adapter.".into()));
             return;
         }
-        Expression::CallExpression(call) if call.callee.is_specific_id("wire") => call,
+        Expression::CallExpression(call) if direct_id(&call.callee, "wire") => call,
         _ => return,
     };
     let first = call.arguments.first();

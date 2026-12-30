@@ -279,7 +279,7 @@ impl Checks {
                     if class
                         .super_class
                         .as_ref()
-                        .is_some_and(|s| s.is_specific_id(name))
+                        .is_some_and(|s| direct_id(s, name))
                     {
                         if self.attributes {
                             lifecycle::constructor(class, hits);
@@ -384,13 +384,19 @@ fn property<'a>(member: &'a MemberExpression<'_>) -> Option<&'a str> {
     }
 }
 
+// The Lightning plugins match direct ESTree identifiers. Oxc's is_specific_id
+// and get_member_expr also unwrap TypeScript assertions and non-null expressions.
+fn direct_id(expr: &Expression<'_>, name: &str) -> bool {
+    matches!(expr, Expression::Identifier(id) if id.name == name)
+}
+
 fn is_query(callee: &Expression<'_>) -> bool {
-    let Some(member) = callee.get_member_expr() else {
+    let Some(member) = callee.as_member_expression() else {
         return false;
     };
     let receiver = member.object();
-    (receiver.is_specific_id("document")
-        || receiver.get_member_expr().and_then(property) == Some("document"))
+    (direct_id(receiver, "document")
+        || receiver.as_member_expression().and_then(property) == Some("document"))
         && matches!(
             property(member),
             Some(
@@ -415,12 +421,12 @@ fn is_process<'a>(
             return id.name == "process" && matches!(parent, Some(AstKind::ExpressionStatement(_)));
         }
         AstKind::StaticMemberExpression(m) => (&m.object, m.property.name == "process"),
-        AstKind::ComputedMemberExpression(m) => (&m.object, m.expression.is_specific_id("process")),
+        AstKind::ComputedMemberExpression(m) => (&m.object, direct_id(&m.expression, "process")),
         _ => return false,
     };
-    let outer = if object.is_specific_id("process") {
+    let outer = if direct_id(object, "process") {
         parent
-    } else if object.is_specific_id("global") && process_property {
+    } else if direct_id(object, "global") && process_property {
         grandparent()
     } else {
         return false;

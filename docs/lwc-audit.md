@@ -52,13 +52,25 @@ The CLI, workspace API and language server now select direct LWC `.ts` modules
 alongside JS using the existing `lwc` selector. Both languages share bundle
 manifest filtering. Declaration files, TSX and nested tests are excluded.
 
-Remaining validation:
+### Typed syntax parity
 
-1. Test type-only imports, mixed specifiers, assertions, non-null expressions and
-   `satisfies` against the Lightning plugins configured with a TypeScript parser.
-2. Compare equivalent rule sets on typed fixtures and real bundles. Report the
-   default Code Analyzer configuration separately. General typescript-eslint
-   rules and full project type checking are outside this milestone.
+The [typed fixtures](../tests/fixtures/lwc-ts) run all 48 Lightning rules explicitly
+with `@typescript-eslint/parser` 8.79.0 and TypeScript 5.9.3. The parser and compiler
+are comparison dependencies only. No general typescript-eslint rules are enabled.
+Both tools reported the same 29 findings across the three modules.
+
+- **Imports.** Module and named import restrictions can apply to type-only imports,
+  mixed specifiers and type exports. LW017 also checks adapter references in
+  `typeof` type queries.
+- **Calls.** LT004 checks direct literal arguments including generic calls. A type
+  assertion or `satisfies` expression around an argument changes the syntax the
+  rule sees. LW009 and LP028 also distinguish direct identifiers from wrapped ones.
+- **Components.** The fixture covers decorators, class inheritance and definite
+  assignment. A wrapped wire adapter can trigger LW031 and LW017 together. The
+  comparison counts duplicate reports separately.
+
+These fixtures test syntax and bindings. Real TypeScript projects still need a
+separate corpus comparison with the same explicit plugin configuration.
 
 ## Automated parity checks
 
@@ -83,7 +95,7 @@ node scripts/compare_lwc.cjs target/debug/aplint target/lwc-recipes
 Local reports go to `compare-out/lwc` unless `OUT` is set. The comparison checks rule
 identity, relative file path, line, Unicode column and severity. It maps Code Analyzer
 severity 2 to ESLint error and severity 3 to warning. The comparison configures `c/legacy` as deprecated for LP005 in both tools.
-All 293 fixture findings matched across 48 rules. Both tools also reported the same
+All 293 JavaScript fixture findings matched across 48 rules. Both tools also reported the same
 seven LP009 findings across 133 original modules. Four timer calls in the corpus
 have named ESLint line directives that suppress LW005 while still triggering LP009. The plugin uses column zero for
 LP009, which the comparison maps to the first column of the line.
