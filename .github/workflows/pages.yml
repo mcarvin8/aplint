@@ -9,7 +9,7 @@ name: Benchmarks page
 # PMD and Flow Scanner releases, and by hand. compare.yml stays the check on
 # pull requests and main; this job only reports on released versions.
 #
-# The LWC and Aura harnesses use the workflow revision with release-tag fixtures and binary.
+# The CPD, LWC and Aura harnesses use the workflow revision with release-tag fixtures and binary.
 # Other comparison scripts come from the release tag.
 # A failed run publishes nothing and the page keeps the last good result.
 
@@ -99,6 +99,34 @@ jobs:
           OUT: ${{ runner.temp }}/compare-out
           WORK: ${{ runner.temp }}/compare-work
         run: scripts/compare.sh
+
+      - name: Check whether the release supports CPD
+        id: cpd
+        run: |
+          help=$("$RUNNER_TEMP/bin/aplint" --help)
+          if grep -qE '^[[:space:]]+cpd[[:space:]]' <<< "$help"; then
+            echo "supported=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout the CPD comparison harness
+        if: steps.cpd.outputs.supported == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: target/cpd-harness
+          sparse-checkout: scripts
+
+      - name: Compare Apex duplicate detection on the same corpus
+        if: steps.cpd.outputs.supported == 'true'
+        env:
+          APLINT: ${{ runner.temp }}/bin/aplint
+          CORPUS: ${{ runner.temp }}/compare-work/corpus
+          OUT: ${{ runner.temp }}/compare-out/cpd
+          RUNS: ${{ inputs.runs || '5' }}
+        run: |
+          export PMD_HOME="$RUNNER_TEMP/compare-work/pmd-bin-$(cat "$RUNNER_TEMP/compare-out/pmd-version.txt")"
+          python3 target/cpd-harness/scripts/compare_cpd.py
+          cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Export fixable rules from the benchmarked release
         run: |
