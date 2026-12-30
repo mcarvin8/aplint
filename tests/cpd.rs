@@ -350,3 +350,94 @@ fn visualforce_pages_components_and_manifests() {
     let text = scan(dir, &wildcard, 1);
     assert!(text.contains("2 locations") && !text.contains(".component"));
 }
+
+#[test]
+fn xml_scans_only_xml_and_preserves_metadata_values() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for file in ["a.xml", "b.flow-meta.xml", "c.html", "d.page", "e.flow"] {
+        fs::write(dir.join(file), "<label>Hi</label>").unwrap();
+    }
+    fs::write(dir.join("other.xml"), "<label>hi</label>").unwrap();
+    let out = scan(dir, &["--language", "xml", "--minimum-tokens", "8"], 1);
+    assert!(
+        out.contains("DetectCopyPasteForXml: 8 tokens in 2 locations"),
+        "{out}"
+    );
+    assert!(out.contains("a.xml:1:1-1:18"));
+    assert!(out.contains("b.flow-meta.xml:1:1-1:18"));
+    scan(dir, &["--language", "xml", "--minimum-tokens", "9"], 0);
+    scan(
+        dir,
+        &[
+            "--language",
+            "xml",
+            "--minimum-tokens",
+            "8",
+            "a.xml",
+            "c.html",
+        ],
+        0,
+    );
+    scan(dir, &["--minimum-tokens", "8"], 0);
+}
+
+#[test]
+fn xml_manifest_uses_sidecar_owners() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let owners = [
+        ("ApexClass", "Card", "Card.cls-meta.xml"),
+        ("ApexTrigger", "Update", "Update.trigger-meta.xml"),
+        ("Flow", "Route", "Route.flow-meta.xml"),
+        (
+            "LightningComponentBundle",
+            "card",
+            "lwc/card/card.js-meta.xml",
+        ),
+        (
+            "AuraDefinitionBundle",
+            "Panel",
+            "aura/Panel/Panel.cmp-meta.xml",
+        ),
+        ("ApexPage", "View", "View.page-meta.xml"),
+        ("ApexComponent", "Widget", "Widget.component-meta.xml"),
+    ];
+    let mut xml = String::from("<Package>");
+    for (kind, name, file) in owners {
+        let path = dir.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "<status>Active</status>").unwrap();
+        xml.push_str(&format!(
+            "<types><members>{name}</members><name>{kind}</name></types>"
+        ));
+    }
+    xml.push_str("</Package>");
+    fs::write(dir.join("scope.xml"), xml).unwrap();
+    fs::write(dir.join("Other.cls-meta.xml"), "<status>Active</status>").unwrap();
+    let out = scan(
+        dir,
+        &[
+            "--language",
+            "xml",
+            "--minimum-tokens",
+            "8",
+            "--manifest",
+            "scope.xml",
+            "--format",
+            "json",
+        ],
+        1,
+    );
+    let report: Value = serde_json::from_str(&out).unwrap();
+    let sites = report[0]["locations"].as_array().unwrap();
+    assert_eq!(sites.len(), owners.len());
+    for (_, _, file) in owners {
+        assert!(
+            sites
+                .iter()
+                .any(|site| Path::new(site["path"].as_str().unwrap()).ends_with(file)),
+            "{file}"
+        );
+    }
+}

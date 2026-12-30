@@ -3,6 +3,7 @@ mod html;
 mod matching;
 mod script;
 mod visualforce;
+mod xml;
 
 use crate::{config::Config, is_apex_path, manifest::Manifest};
 use anyhow::{Context, Result};
@@ -23,6 +24,7 @@ pub enum Language {
     Typescript,
     Html,
     Visualforce,
+    Xml,
 }
 
 impl Language {
@@ -32,6 +34,7 @@ impl Language {
             Self::Apex => is_apex_path(path),
             Self::Javascript => matches!(ext, Some("js" | "mjs" | "cjs")),
             Self::Typescript => ext == Some("ts"),
+            Self::Xml => ext == Some("xml"),
             Self::Visualforce => crate::workspace::is_visualforce(path),
             Self::Html => matches!(
                 ext,
@@ -137,6 +140,7 @@ impl Corpus {
                     emit(token, text.starts_with("//") || text.starts_with("/*"));
                 }
             }
+            Language::Xml => xml::tokenize(src, push),
             Language::Visualforce => visualforce::tokenize(src, push),
             Language::Html => html::tokenize(src, push),
             _ => script::tokenize(src, language, emit),

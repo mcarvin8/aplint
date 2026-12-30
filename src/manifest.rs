@@ -153,6 +153,14 @@ impl Manifest {
     }
 
     pub(crate) fn includes_cpd(&self, path: &Path) -> bool {
+        // Scope metadata sidecars like their source files, even when the source
+        // itself is absent. Keep this mapping local to CPD.
+        let source = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_suffix("-meta.xml"))
+            .map(|name| path.with_file_name(name));
+        let path = source.as_deref().unwrap_or(path);
         let members = match path.extension().and_then(|s| s.to_str()) {
             Some("page") => &self.pages,
             Some("component") => &self.components,
