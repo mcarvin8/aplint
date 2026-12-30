@@ -330,9 +330,49 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  lwc-ts:
+    name: LWC TypeScript vs Lightning ESLint plugins
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      supported: ${{ steps.fixtures.outputs.supported }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Checkout fixtures from the measured release
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          sparse-checkout: tests/fixtures/lwc-ts
+          path: target/lwc-ts-release
+          persist-credentials: false
+      - id: fixtures
+        run: echo "supported=${{ hashFiles('target/lwc-ts-release/tests/fixtures/lwc-ts/*.ts') != '' }}" >> "$GITHUB_OUTPUT"
+      - name: Download aplint release binary
+        if: steps.fixtures.outputs.supported == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: *download
+      - uses: ./.github/actions/benchmark-lwc-ts
+        if: steps.fixtures.outputs.supported == 'true'
+        with:
+          binary: ${{ runner.temp }}/bin/aplint
+          fixtures: target/lwc-ts-release/tests/fixtures/lwc-ts
+          runs: ${{ inputs.runs || '5' }}
+      - uses: actions/upload-artifact@v7
+        if: steps.fixtures.outputs.supported == 'true'
+        with:
+          name: pages-lwc-ts
+          path: target/compare-lwc-ts-out/
+          retention-days: 30
+          if-no-files-found: error
+
   publish:
     name: Publish to gh-pages
-    needs: [pmd, flows, regex, appexchange, lwc, aura]
+    needs: [pmd, flows, regex, appexchange, lwc, lwc-ts, aura]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -351,6 +391,7 @@ jobs:
       - name: Add result
         env:
           AURA_REPORT: ${{ runner.temp }}/results/pages-aura/aura.json
+          LWC_TS_REPORT: ${{ needs.lwc-ts.outputs.supported == 'true' && format('{0}/results/pages-lwc-ts/lwc-ts.json', runner.temp) || '' }}
           LWC_REPORT: ${{ runner.temp }}/results/pages-lwc/lwc.json
           APPEXCHANGE_OUT: ${{ runner.temp }}/results/pages-appexchange
           RUNNER_LABEL: GitHub-hosted ubuntu-latest (x86_64)

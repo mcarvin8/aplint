@@ -75,7 +75,10 @@ node scripts/aura/compare.cjs
 ## LWC TypeScript
 
 Run **Compare with External Tools** with `engine=lwc-ts` for a release-mode build
-of the selected branch. The [benchmark](../scripts/benchmark-lwc-ts.cjs) explicitly
+of the selected branch. The Pages workflow runs the same comparison with the
+published binary and typed fixtures from its release tag. The headline speedup
+uses the combined upstream workspace. Earlier releases without these fixtures
+skip this comparison. The [benchmark](../scripts/benchmark-lwc-ts.cjs) explicitly
 enables all 48 Lightning rules with the TypeScript ESLint parser. Code Analyzer's
 [default TypeScript configuration](lwc-audit.md#lwc-typescript-audit) omits these
 rules. Neither CLI performs project type checking.
