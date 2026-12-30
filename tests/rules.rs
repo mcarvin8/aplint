@@ -91,7 +91,10 @@ fn rule_fixtures() {
         }
         let shown = if rule.meta().category == rules::Category::Lwc {
             Path::new("lwc/example").join(file)
-        } else if rule.meta().category == rules::Category::Aura {
+        } else if matches!(
+            rule.meta().category,
+            rules::Category::Aura | rules::Category::Locker
+        ) {
             Path::new("aura/example/exampleController.js").to_owned()
         } else {
             path.clone()

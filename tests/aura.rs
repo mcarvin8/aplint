@@ -237,3 +237,33 @@ fn api_selection_and_scope_are_independent_of_deprecation_rules() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].code, "AU004");
 }
+
+#[test]
+fn locker_requires_explicit_selection() {
+    let src = "Array.missing(); document.invalid; window.top;";
+    for config in ["", "select=['aura']", "select=['ALL']\nignore=['locker']"] {
+        assert!(
+            workspace(config).linter().lint(PATH, src).is_empty(),
+            "{config}"
+        );
+    }
+    for selector in ["locker", "AU", "ALL"] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint(PATH, src);
+        assert_eq!(
+            hits.iter().map(|h| h.code.as_ref()).collect::<Vec<_>>(),
+            ["AU002", "AU007", "AU008"]
+        );
+        assert!(hits.iter().all(|h| h.category == "locker"));
+    }
+    for (selector, code) in [
+        ("AU002", "AU002"),
+        ("secure-document", "AU007"),
+        ("@salesforce/aura/secure-window", "AU008"),
+    ] {
+        let ws = workspace(&format!("select=['{selector}']"));
+        let hits = ws.linter().lint(PATH, src);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].code, code);
+    }
+}

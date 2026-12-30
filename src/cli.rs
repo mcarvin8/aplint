@@ -40,6 +40,10 @@ impl Selection {
     }
 
     fn workspace_at(&self, cwd: &std::path::Path) -> Result<Workspace> {
+        Workspace::with_selectors(self.config_at(cwd)?, &self.select, &self.ignore)
+    }
+
+    fn config_at(&self, cwd: &std::path::Path) -> Result<Config> {
         let config = if self.isolated {
             Config::new(cwd)
         } else if let Some(p) = &self.config {
@@ -47,7 +51,7 @@ impl Selection {
         } else {
             Config::discover(cwd)?
         };
-        Workspace::with_selectors(config, &self.select, &self.ignore)
+        Ok(config)
     }
 }
 
@@ -175,7 +179,14 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             format,
             fixable,
         } => {
-            print_rules(&selection.workspace()?, format, fixable)?;
+            let mut config = selection.config_at(&std::env::current_dir()?)?;
+            // An unfiltered inventory includes opt-in checks as well.
+            if config.select.is_empty() {
+                config.select.push("ALL".into());
+            }
+            let workspace =
+                Workspace::with_selectors(config, &selection.select, &selection.ignore)?;
+            print_rules(&workspace, format, fixable)?;
             Ok(0)
         }
         Command::Check {

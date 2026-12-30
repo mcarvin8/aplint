@@ -57,11 +57,12 @@ pub enum Category {
     Regex,
     Lwc,
     Aura,
+    Locker,
     AppExchange,
 }
 
 impl Category {
-    pub const ALL: [Category; 12] = [
+    pub const ALL: [Category; 13] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
@@ -73,6 +74,7 @@ impl Category {
         Category::Regex,
         Category::Lwc,
         Category::Aura,
+        Category::Locker,
         Category::AppExchange,
     ];
 
@@ -90,6 +92,7 @@ impl Category {
             Category::Regex => "regex",
             Category::Lwc => "lwc",
             Category::Aura => "aura",
+            Category::Locker => "locker",
             Category::AppExchange => "appexchange",
         }
     }
@@ -122,7 +125,7 @@ impl Meta {
     pub fn is_apex(&self) -> bool {
         !matches!(
             self.category,
-            Category::Flow | Category::Regex | Category::Lwc | Category::Aura
+            Category::Flow | Category::Regex | Category::Lwc | Category::Aura | Category::Locker
         )
     }
 
@@ -142,7 +145,7 @@ impl Meta {
     pub fn aliases(&self) -> &'static [&'static str] {
         if self.category == Category::Lwc {
             lwc::aliases(self.code)
-        } else if self.category == Category::Aura {
+        } else if matches!(self.category, Category::Aura | Category::Locker) {
             aura::aliases(self.code)
         } else {
             flow::aliases(self.code)
@@ -156,7 +159,10 @@ impl Meta {
                 "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html#{}",
                 self.name.to_ascii_lowercase()
             )
-        } else if matches!(self.category, Category::Lwc | Category::Aura) {
+        } else if matches!(
+            self.category,
+            Category::Lwc | Category::Aura | Category::Locker
+        ) {
             format!(
                 "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#{}",
                 self.code.to_ascii_lowercase()

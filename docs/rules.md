@@ -81,6 +81,31 @@ literal starting with `e.` and containing a colon. For example, use
 ordinary value lookups are skipped. aplint enables AU006 by default. Use
 `--ignore AU006` to omit it as the Aura plugin's recommended preset does.
 
+## Lightning Locker
+
+For Aura bundles running under Lightning Locker, use `aplint check force-app --select aura,locker`
+to run all eight Aura checks. Default scans and `--select aura` skip the three Locker rules.
+Explicit `--select ALL` and `--select AU` include them. Use `--ignore locker` to exclude them.
+
+These checks use the API tables from `@salesforce/eslint-plugin-aura` 3.0.0. They check
+global references and skip locally defined names.
+
+### AU002
+
+`ecma-intrinsics` checks built-in JavaScript members against Locker's supported APIs.
+For example, `Array.prototype.map.call(items, fn)` is allowed. Use dot notation
+such as `Object.keys` in place of `Object['keys']`.
+
+### AU007
+
+`secure-document` checks global document members. For example, `document.querySelector`
+is allowed and `document.invalid` is flagged.
+
+### AU008
+
+`secure-window` flags blocked window members such as `window.top` and
+`window['opener']`, as well as direct calls such as `setImmediate(fn)`.
+
 ## LWC JavaScript
 
 Run `aplint check force-app --select lwc` to check imports, expressions and decorators in

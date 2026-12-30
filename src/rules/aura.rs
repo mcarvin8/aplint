@@ -1,5 +1,6 @@
 //! Aura controllers, helpers and renderers are scripts, not LWC modules.
 mod api;
+mod locker;
 mod registry;
 
 use super::{Category, Meta, Rule, Severity};
@@ -20,11 +21,14 @@ impl Rule for Check {
 
 macro_rules! check {
     ($code:literal,$name:literal,$description:literal) => {
+        check!($code, $name, $description, Aura)
+    };
+    ($code:literal,$name:literal,$description:literal,$category:ident) => {
         Check(
             &Meta {
                 code: $code,
                 name: $name,
-                category: Category::Aura,
+                category: Category::$category,
                 severity: Severity::Warning,
                 description: $description,
                 kinds: &[],
@@ -60,7 +64,35 @@ static GET_EVENT: Check = check!(
     "Use $A.getEvt() with a markup:// event name instead of $A.get()."
 );
 
-const CHECKS: [&Check; 5] = [&API, &EVENT, &ERROR, &COMPONENT, &GET_EVENT];
+static INTRINSICS: Check = check!(
+    "AU002",
+    "ecma-intrinsics",
+    "Use ECMAScript members supported by Lightning Locker.",
+    Locker
+);
+static DOCUMENT: Check = check!(
+    "AU007",
+    "secure-document",
+    "Use document members supported by Lightning Locker.",
+    Locker
+);
+static WINDOW: Check = check!(
+    "AU008",
+    "secure-window",
+    "Avoid window APIs blocked by Lightning Locker.",
+    Locker
+);
+
+const CHECKS: [&Check; 8] = [
+    &INTRINSICS,
+    &DOCUMENT,
+    &WINDOW,
+    &API,
+    &EVENT,
+    &ERROR,
+    &COMPONENT,
+    &GET_EVENT,
+];
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
     CHECKS.into_iter().map(|check| check as &dyn Rule)
@@ -90,12 +122,16 @@ pub(crate) fn bundle(path: &Path) -> Option<&str> {
 }
 
 pub(crate) struct Scanner {
+    api: bool,
+    locker: locker::Checks,
     enabled: Vec<&'static Check>,
 }
 
 impl Scanner {
     pub(crate) fn new(rules: &[&dyn Rule]) -> Self {
         Self {
+            api: rules.iter().any(|r| r.meta().code == API.0.code),
+            locker: locker::Checks::new(rules),
             enabled: CHECKS
                 .into_iter()
                 .filter(|check| rules.iter().any(|r| r.meta().code == check.0.code))
@@ -119,7 +155,7 @@ impl Scanner {
             scanner: self,
             hits: Vec::new(),
         };
-        if self.enabled.iter().any(|check| check.0.code == API.0.code) {
+        if self.api || self.locker.enabled() {
             api::scan(&parsed.program, &mut visitor);
         } else {
             visitor.visit_program(&parsed.program);

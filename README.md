@@ -120,9 +120,10 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | AppExchange Apex | 13 | `appexchange` |
 | Flow Scanner | 15 | `flow` |
 | [Aura JavaScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#aura-javascript) | 5 | `aura` |
+| [Lightning Locker (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lightning-locker) | 3 | `locker` |
 | [LWC JavaScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript) | 48 | `lwc` |
 | Regex | 6 | `regex` |
-| **Total** | **155** | `ALL` |
+| **Total** | **158** | `ALL` |
 
 Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --format json` for the rules selected in your project.
 
