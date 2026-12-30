@@ -1,3 +1,4 @@
+use crate::cpd::{Language, LanguageDuplicate};
 use crate::{Workspace, config::Config, diagnostic::Diagnostic, diagnostic::Severity, rules};
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -118,9 +119,9 @@ enum Command {
         paths: Vec<PathBuf>,
         #[command(flatten)]
         project_config: ProjectConfig,
-        /// Scan a single language per invocation.
-        #[arg(long, value_enum, default_value = "apex")]
-        language: crate::cpd::Language,
+        /// Scan one language or use all to scan each language independently.
+        #[arg(long, value_parser = cpd_languages(), default_value = "apex")]
+        language: String,
         /// Shortest duplicate block to report, in tokens.
         #[arg(long, default_value = "100")]
         minimum_tokens: std::num::NonZeroUsize,
@@ -161,6 +162,15 @@ enum Format {
     Github,
     /// SARIF 2.1.0, for GitHub code scanning and other SARIF viewers
     Sarif,
+}
+
+fn cpd_languages() -> clap::builder::PossibleValuesParser {
+    let values = Language::value_variants()
+        .iter()
+        .filter_map(ValueEnum::to_possible_value);
+    clap::builder::PossibleValuesParser::new(
+        values.chain([clap::builder::PossibleValue::new("all")]),
+    )
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -215,16 +225,29 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             let scope = (!manifest.is_empty())
                 .then(|| crate::manifest::Manifest::load(&manifest))
                 .transpose()?;
-            let groups =
-                crate::cpd::scan(&paths, &config, scope.as_ref(), minimum_tokens, language)?;
+            let all = language == "all";
+            let groups = if all {
+                crate::cpd::scan_all(&paths, &config, scope.as_ref(), minimum_tokens)?
+            } else {
+                let language = Language::from_str(&language, false).map_err(anyhow::Error::msg)?;
+                crate::cpd::scan(&paths, &config, scope.as_ref(), minimum_tokens, language)?
+                    .into_iter()
+                    .map(|group| LanguageDuplicate { language, group })
+                    .collect()
+            };
             let mut out = io::stdout().lock();
             match format {
                 CpdFormat::Json => {
-                    serde_json::to_writer_pretty(&mut out, &groups)?;
+                    if all {
+                        serde_json::to_writer_pretty(&mut out, &groups)?;
+                    } else {
+                        let plain: Vec<_> = groups.iter().map(|entry| &entry.group).collect();
+                        serde_json::to_writer_pretty(&mut out, &plain)?;
+                    }
                     writeln!(out)?;
                 }
                 CpdFormat::Text => {
-                    for group in &groups {
+                    for LanguageDuplicate { language, group } in &groups {
                         writeln!(
                             out,
                             "DetectCopyPasteFor{language:?}: {} tokens in {} locations",
