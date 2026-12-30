@@ -192,6 +192,7 @@ function tile(label, value, note) {
 async function show(app, index, file) {
   const run = await (await fetch(`../results/${file}`)).json();
   const view = app.querySelector("#run");
+  const typed = run.lwc_ts;
   const aura = run.aura;
   const lwc = run.lwc;
   document.getElementById("lwc-method").hidden = !lwc;
@@ -217,6 +218,8 @@ async function show(app, index, file) {
       ax && tile("AppExchange agreement", pct(ax.agreement.pct), ax.agreement.matched.toLocaleString() + " findings matched"),
       aura && tile("Faster than Aura ESLint", x(aura.speedup), "NPSP scripts, including Locker"),
       aura && tile("Aura findings matched", String(aura.results.reduce((n, r) => n + r.findings, 0)), "Fixtures and NPSP"),
+      typed && tile("Faster than ESLint on TypeScript", x(typed.speedup), "Combined upstream LWC modules"),
+      typed && tile("TypeScript findings matched", String(typed.results.reduce((sum, row) => sum + row.findings, 0)), "Fixtures and upstream modules"),
       lwc && tile("Faster than Salesforce ESLint", x(lwc.speedup_geomean), "LWC JavaScript, geometric mean"),
       lwc && tile("LWC fixture matches", String(lwc.fixture.matched), lwc.fixture.eslint_only + " additional ESLint findings"),
       regex && tile("Faster than Salesforce Regex", x(regex.speedup_geomean), "geometric mean over projects"),
@@ -229,6 +232,12 @@ async function show(app, index, file) {
     `<h2>Aura JavaScript</h2><p>The <a href="https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#aura-parity-and-performance">Aura benchmark</a>
     runs @salesforce/eslint-plugin-aura ${esc(aura.version)} directly. The headline speedup uses
     NPSP only. Fixtures exercise every rule.</p>` + markdown(aura.summary)}));
+  if (typed) view.append($("div", {id: "lwc-ts", html:
+    markdown(typed.summary) +
+    `<p>The <a href="https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#lwc-typescript">TypeScript comparison</a>
+    uses ESLint ${esc(typed.eslint)} and @typescript-eslint/parser ${esc(typed.parser)} with
+    the Lightning plugins explicitly enabled. The headline uses the combined upstream modules.
+    Startup can dominate these small samples.</p>`}));
   if (lwc) view.append($("div", {id: "lwc", html: markdown(lwc.summary)}));
   if (regex) view.append($("div", {id: "regex", html: markdown(regex.summary)}));
 }
@@ -245,10 +254,11 @@ async function main() {
   app.replaceChildren(
     $("h2", {text: "Over time"}),
     $("div", {class: "charts"},
-      trend({title: "Speedup", note: "aplint vs each tool, geometric mean over projects (higher is faster)",
+      trend({title: "Speedup", note: "aplint vs each tool, project workloads (higher is faster)",
              series: [{name: "PMD", key: "pmd_speedup", color: "--s1"}, {name: "Flow Scanner", key: "flows_speedup", color: "--s2"},
                       {name: "Aura (NPSP)", key: "aura_speedup", color: "--s6"},
-                      {name: "LWC", key: "lwc_speedup", color: "--s5"},
+                      {name: "LWC TS", key: "lwc_ts_speedup", color: "--s7"},
+                      {name: "LWC JS", key: "lwc_speedup", color: "--s5"},
                       {name: "Regex", key: "regex_speedup", color: "--s3"},
                       {name: "AppExchange", key: "appexchange_speedup", color: "--s4"}],
              fmt: x}, index),
@@ -262,6 +272,7 @@ async function main() {
   pick.addEventListener("change", () => show(app, index, pick.value));
   await show(app, index, latest.file);
   if (location.hash === "#aura") document.getElementById("aura")?.scrollIntoView();
+  if (location.hash === "#lwc-ts") document.getElementById("lwc-ts")?.scrollIntoView();
   if (location.hash === "#lwc") document.getElementById("lwc")?.scrollIntoView();
   if (location.hash === "#appexchange") document.getElementById("appexchange")?.scrollIntoView();
 }

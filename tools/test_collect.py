@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts, lwc_report, aura_report
+from collect import appexchange_report, regex_report, per_rule, rule_catalog, rule_counts, lwc_report, aura_report, lwc_ts_report
 
 
 REPORT = """## aplint vs Salesforce Regex
@@ -105,6 +105,36 @@ class RuleCountsTest(unittest.TestCase):
         rules.extend([dict(category='lwc')] * 3)
         self.assertEqual(rule_counts(rules), dict(apex_rules=2, flow_rules=1, regex_rules=1,
                                                   appexchange_rules=1, lwc_rules=3, aura_rules=0))
+
+
+class TypeScriptReportTest(unittest.TestCase):
+    def test_optional_release_report(self):
+        rules = [dict(category='lwc')]
+        self.assertIsNone(lwc_ts_report('', '0.13.0', rules))
+        rows = [dict(label=label, files=1, findings=2, speedup=speed,
+                     samples=dict(aplint=[1, 2], eslint=[speed, 2 * speed]))
+                for label, speed in [('projects', 4), ('fixtures', 30)]]
+        report = dict(aplint='0.13.1', results=rows, rules=1,
+                      projects=[dict(files=['card.ts'], findings=2)])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'lwc-ts.json'
+            def read():
+                path.write_text(json.dumps(report))
+                return lwc_ts_report(path, '0.13.1', rules)
+            with self.assertRaises(FileNotFoundError):
+                lwc_ts_report(path, '0.13.1', rules)
+            self.assertEqual(read()['speedup'], 4)
+            with self.assertRaises(ValueError):
+                lwc_ts_report(path, '0.13.0', rules)
+            with self.assertRaises(ValueError):
+                lwc_ts_report(path, '0.13.1', rules * 2)
+            for key, value in [('files', 3), ('findings', 0), ('speedup', 5),
+                               ('samples', dict(aplint=[1, 0], eslint=[4, 8]))]:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    original = rows[0][key]
+                    rows[0][key] = value
+                    read()
+                rows[0][key] = original
 
 
 class AuraReportTest(unittest.TestCase):

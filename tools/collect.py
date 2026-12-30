@@ -183,6 +183,35 @@ def lwc_report(path, version, rules):
     return report
 
 
+def lwc_ts_report(path, version, rules):
+    """Publish the combined upstream timing separately from fixture measurements."""
+    if not path:
+        return None
+    with open(path, encoding='utf-8') as f:
+        report = json.load(f)
+    if report['aplint'] != version or report['rules'] != rule_counts(rules)['lwc_rules']:
+        raise ValueError('TypeScript benchmark does not match the release catalog')
+    rows = report['results']
+    if sorted(row['label'] for row in rows) != ['fixtures', 'projects']:
+        raise ValueError('Unexpected TypeScript corpus')
+    for row in rows:
+        native, eslint = row['samples']['aplint'], row['samples']['eslint']
+        if (row['files'] <= 0 or row['findings'] < 0 or len(native) < 2
+                or len(native) != len(eslint)
+                or any(not math.isfinite(t) or t <= 0 for t in native + eslint)):
+            raise ValueError('Invalid TypeScript measurements')
+        speedup = sum(eslint) / sum(native)
+        if not math.isclose(speedup, row['speedup']):
+            raise ValueError('Inconsistent TypeScript speedup')
+        if row['label'] == 'projects':
+            projects = report['projects']
+            if (sum(len(p['files']) for p in projects) != row['files']
+                    or sum(p['findings'] for p in projects) != row['findings']):
+                raise ValueError('Inconsistent TypeScript project totals')
+            report['speedup'] = speedup
+    return report
+
+
 def aura_report(path, version, rules):
     """Use the real project for the speedup, keeping fixtures separate."""
     codes = {r['code'] for r in rules if r['category'] in ('aura', 'locker')}
@@ -283,6 +312,9 @@ def main():
         'flows': flows,
         'rules': rule_agreement,
     }
+    typed = lwc_ts_report(os.environ.get('LWC_TS_REPORT'), version, rules)
+    if typed:
+        result['lwc_ts'] = typed
     aura = aura_report(os.environ.get('AURA_REPORT'), version, rules)
     if aura:
         result['aura'] = aura
@@ -313,6 +345,8 @@ def main():
         'flows_agreement': (flows['agreement'] or {}).get('pct'),
         **rule_counts(rules),
     }]
+    if typed:
+        index[-1]['lwc_ts_speedup'] = typed['speedup']
     if aura:
         index[-1].update(aura_version=aura['version'], aura_speedup=aura['speedup'])
     if lwc:

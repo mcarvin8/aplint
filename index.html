@@ -144,9 +144,10 @@ npx aplint check force-app</code></pre>
         <a href="rules/#aura">Aura APIs</a>. Include optional Lightning Locker checks
         with <code>aplint check force-app --select aura,locker</code>.</p></div>
     <div class="feature" id="lwc-feature" hidden><h3>Lightning Web Components</h3>
-      <p>Check JavaScript imports, decorators, wire adapters and calls to Apex with
+      <p>Check JavaScript<span id="typed-language" hidden> and TypeScript</span> imports, decorators, wire adapters and calls to Apex with
         <a href="rules/#lwc">LWC rules</a>. Run <code>aplint check force-app --select lwc</code>
-        without installing Node.js or ESLint.</p></div>
+        without installing Node.js or ESLint.
+        <a id="typed-benchmark" hidden href="benchmarks/#lwc-ts">TypeScript benchmark</a></p></div>
     <div class="feature" id="regex-feature" hidden><h3>Regex checks</h3>
       <p>Find outdated Salesforce API versions, mixed indentation and other text issues with
         <a href="rules/#regex">Code Analyzer's built-in Regex rules</a>.
@@ -294,6 +295,13 @@ steps:
   document.getElementById("regex-feature").hidden = !r.regex_rules;
   document.getElementById("lwc-feature").hidden = !r.lwc_rules;
   document.getElementById("aura-feature").hidden = !r.aura_rules;
+  const typed = !!r.lwc_ts_speedup;
+  document.getElementById("typed-language").hidden = !typed;
+  const tsLink = document.getElementById("typed-benchmark");
+  if (typed) {
+    tsLink.hidden = false;
+    tsLink.textContent = x(r.lwc_ts_speedup) + " faster than ESLint on typed modules";
+  }
   const tiles = [
     r.pmd_speedup && ["Faster than PMD", x(r.pmd_speedup), "benchmarks/"],
     r.flows_speedup && ["Faster than Flow Scanner", x(r.flows_speedup), "benchmarks/"],
@@ -304,7 +312,7 @@ steps:
     r.apex_rules && ["Apex rules (PMD)", String(r.apex_rules), "rules/#apex"],
     r.flow_rules && ["Flow rules (Code Analyzer)", String(r.flow_rules), "rules/#flow"],
     r.regex_rules && ["Regex rules (Code Analyzer)", String(r.regex_rules), "rules/#regex"],
-    r.lwc_rules && ["LWC JavaScript rules", String(r.lwc_rules), "rules/#lwc"],
+    r.lwc_rules && [typed ? "LWC JS and TS rules" : "LWC JavaScript rules", String(r.lwc_rules), "rules/#lwc"],
     r.aura_rules && ["Aura rules incl. Locker", String(r.aura_rules), "rules/#aura"],
     r.appexchange_rules && ["AppExchange Apex rules", String(r.appexchange_rules), "rules/#appexchange"],
   ].filter(Boolean);
