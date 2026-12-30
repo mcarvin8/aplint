@@ -9,6 +9,59 @@ The [48 LWC JavaScript rules](rules.md#lwc-javascript) cover every rule in the
 namespaces. They run natively with Oxc 0.75.0. Rows with a dash in the CA column
 are outside that inventory. [AU001 through AU008](rules.md#au001) are available for Aura scripts. ESLint is only needed for comparison.
 
+## LWC TypeScript audit
+
+The pinned Code Analyzer ESLint engine 0.48.0 exposes different rule sets for
+JavaScript and TypeScript. Its default TypeScript configuration has no Salesforce
+Lightning rules in the three audited namespaces. Applying aplint's LWC checks to
+typed bundles would extend coverage beyond that configuration.
+
+The [scope probe](../scripts/audit-lwc-ts.cjs) creates four clean workspaces. It
+counts all rules returned by `describeRules`, then runs only the available Lightning
+rules and `@typescript-eslint/no-unused-vars`. Counts describe available rules,
+not the recommended preset. The mixed workspace adds a JS helper importing
+`wire-service` alongside the typed component.
+
+| Workspace | Available | Lightning | typescript-eslint | Selected findings |
+| --- | ---: | ---: | ---: | --- |
+| JS component | 401 | 48 | 0 | LP031, LT004, LW019 |
+| TS component with project | 428 | 0 | 136 | Unused variable |
+| TS project with JS helper | 537 | 48 | 136 | Unused variable in TS, LP031 in JS |
+| TS component without project | 428 | 0 | 136 | Parser error logged, no findings |
+
+Use Node 24 from the repository root. The engine installation matches the
+[LWC benchmark](../.github/actions/benchmark-lwc/action.yml). The probe checks
+parser logs because an empty findings list can hide a failed scan.
+
+```sh
+npm install --prefix target/lwc-engine --ignore-scripts --no-save @salesforce/code-analyzer-eslint-engine@0.48.0 @salesforce/code-analyzer-engine-api@0.43.0
+node scripts/audit-lwc-ts.cjs
+cargo test --locked --lib typescript_
+```
+
+### Native parser and proposed scope
+
+Oxc 0.75.0 parses the typed component with decorators, a type-only import and
+optional and definite-assignment fields. The Rust tests compare rule codes and
+positions across JS and TS parser modes on all 48 existing JS fixtures with
+default rule options. They also check LP031, LT004, LW019 and LW031 on a typed
+component. LT004 reports a string literal passed to Apex and skips a variable
+annotated as a string. This scanner does no TypeScript type inference.
+
+These tests exercise the scanner directly. Public LWC discovery still selects JS.
+The next steps are:
+
+1. Discover direct `lwc/<bundle>/*.ts` modules alongside JS. Exclude declaration
+   files, TSX, nested tests, mocks and unrelated TypeScript. Cover manifests,
+   caching, CLI, source linting and the language server.
+2. Reuse the `lwc` selector and existing codes without requiring a TypeScript
+   project. Test type-only imports, mixed specifiers, assertions, non-null
+   expressions and `satisfies` against the Lightning plugins explicitly configured
+   with a TypeScript parser. Check source positions on unsaved edits.
+3. Compare equivalent rule sets on typed fixtures and real bundles. Report the
+   default Code Analyzer configuration separately. General typescript-eslint
+   rules and full project type checking are outside this milestone.
+
 ## Automated parity checks
 
 The [comparison workflow](../.github/workflows/compare.yml) checks LWC changes in pull
