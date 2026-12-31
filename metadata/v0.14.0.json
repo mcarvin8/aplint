@@ -1,0 +1,1371 @@
+{
+  "version": "0.14.0",
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "runs": 5,
+  "commit": "5e73e9b1cedc620982d272498729cff1333dcb61",
+  "projects": [
+    {
+      "name": "apex-recipes",
+      "repo": "trailheadapps/apex-recipes",
+      "revision": "a37f4c18d50745de2aa9f67ea57f0f72bc764ae5",
+      "scope": "force-app",
+      "bundle": "formattedRecipeDisplay",
+      "target": "FormattedRecipeDisplayController",
+      "modes": {
+        "reference_default": {
+          "median_ms": 103.424,
+          "peak_kib": 23244,
+          "samples": [
+            {
+              "ms": 103.281,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 103.54,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 103.424,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 103.558,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 103.413,
+              "files": 517,
+              "rules": 155
+            }
+          ]
+        },
+        "current_default": {
+          "median_ms": 104.403,
+          "peak_kib": 23372,
+          "samples": [
+            {
+              "ms": 103.798,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 104.581,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 104.403,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 103.541,
+              "files": 517,
+              "rules": 155
+            },
+            {
+              "ms": 104.447,
+              "files": 517,
+              "rules": 155
+            }
+          ]
+        },
+        "uncached": {
+          "median_ms": 11.884,
+          "peak_kib": 10732,
+          "samples": [
+            {
+              "ms": 11.884,
+              "files": 159,
+              "rules": 10
+            },
+            {
+              "ms": 11.836,
+              "files": 159,
+              "rules": 10
+            },
+            {
+              "ms": 11.954,
+              "files": 159,
+              "rules": 10
+            },
+            {
+              "ms": 11.863,
+              "files": 159,
+              "rules": 10
+            },
+            {
+              "ms": 12.431,
+              "files": 159,
+              "rules": 10
+            }
+          ]
+        },
+        "cached": {
+          "median_ms": 13.522,
+          "peak_kib": 11280,
+          "samples": [
+            {
+              "ms": 13.522,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 142,
+                "partial": 0,
+                "misses": 17
+              }
+            },
+            {
+              "ms": 13.548,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 142,
+                "partial": 0,
+                "misses": 17
+              }
+            },
+            {
+              "ms": 14.177,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 142,
+                "partial": 0,
+                "misses": 17
+              }
+            },
+            {
+              "ms": 13.432,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 142,
+                "partial": 0,
+                "misses": 17
+              }
+            },
+            {
+              "ms": 13.373,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 142,
+                "partial": 0,
+                "misses": 17
+              }
+            }
+          ]
+        },
+        "manifest": {
+          "median_ms": 10.706,
+          "peak_kib": 10128,
+          "samples": [
+            {
+              "ms": 10.709,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 10.68,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 10.714,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 10.706,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 10.656,
+              "files": 1,
+              "rules": 10
+            }
+          ]
+        },
+        "rename": {
+          "median_ms": 13.585,
+          "peak_kib": 11176,
+          "samples": [
+            {
+              "ms": 13.585,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 141,
+                "partial": 0,
+                "misses": 18
+              }
+            },
+            {
+              "ms": 13.591,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 141,
+                "partial": 0,
+                "misses": 18
+              }
+            },
+            {
+              "ms": 13.707,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 141,
+                "partial": 0,
+                "misses": 18
+              }
+            },
+            {
+              "ms": 13.436,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 141,
+                "partial": 0,
+                "misses": 18
+              }
+            },
+            {
+              "ms": 13.396,
+              "files": 159,
+              "rules": 10,
+              "cache": {
+                "hits": 141,
+                "partial": 0,
+                "misses": 18
+              }
+            }
+          ]
+        }
+      },
+      "findings": [],
+      "added_by_rule": {
+        "MD006": 1,
+        "MD001": 1
+      },
+      "affected_callers": 2
+    },
+    {
+      "name": "NebulaLogger",
+      "repo": "jongpie/NebulaLogger",
+      "revision": "b792ac8d8b4eb31b14a164a24951c3cb4125a616",
+      "scope": "nebula-logger",
+      "bundle": "logBatchPurge",
+      "target": "LoggerSObjectMetadata",
+      "modes": {
+        "reference_default": {
+          "median_ms": 829.627,
+          "peak_kib": 77604,
+          "samples": [
+            {
+              "ms": 829.627,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 830.964,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 831.669,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 814.873,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 829.518,
+              "files": 1713,
+              "rules": 155
+            }
+          ]
+        },
+        "current_default": {
+          "median_ms": 836.764,
+          "peak_kib": 76764,
+          "samples": [
+            {
+              "ms": 836.764,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 834.278,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 838.392,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 845.431,
+              "files": 1713,
+              "rules": 155
+            },
+            {
+              "ms": 835.023,
+              "files": 1713,
+              "rules": 155
+            }
+          ]
+        },
+        "uncached": {
+          "median_ms": 31.356,
+          "peak_kib": 12344,
+          "samples": [
+            {
+              "ms": 31.356,
+              "files": 264,
+              "rules": 10
+            },
+            {
+              "ms": 31.486,
+              "files": 264,
+              "rules": 10
+            },
+            {
+              "ms": 31.283,
+              "files": 264,
+              "rules": 10
+            },
+            {
+              "ms": 30.69,
+              "files": 264,
+              "rules": 10
+            },
+            {
+              "ms": 31.77,
+              "files": 264,
+              "rules": 10
+            }
+          ]
+        },
+        "cached": {
+          "median_ms": 35.695,
+          "peak_kib": 15280,
+          "samples": [
+            {
+              "ms": 36.179,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 225,
+                "partial": 0,
+                "misses": 39
+              }
+            },
+            {
+              "ms": 35.607,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 225,
+                "partial": 0,
+                "misses": 39
+              }
+            },
+            {
+              "ms": 35.887,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 225,
+                "partial": 0,
+                "misses": 39
+              }
+            },
+            {
+              "ms": 35.24,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 225,
+                "partial": 0,
+                "misses": 39
+              }
+            },
+            {
+              "ms": 35.695,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 225,
+                "partial": 0,
+                "misses": 39
+              }
+            }
+          ]
+        },
+        "manifest": {
+          "median_ms": 25.502,
+          "peak_kib": 11084,
+          "samples": [
+            {
+              "ms": 25.858,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 25.502,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 25.736,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 25.464,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 25.209,
+              "files": 1,
+              "rules": 10
+            }
+          ]
+        },
+        "rename": {
+          "median_ms": 35.634,
+          "peak_kib": 15668,
+          "samples": [
+            {
+              "ms": 35.484,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 224,
+                "partial": 0,
+                "misses": 40
+              }
+            },
+            {
+              "ms": 35.634,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 224,
+                "partial": 0,
+                "misses": 40
+              }
+            },
+            {
+              "ms": 35.625,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 224,
+                "partial": 0,
+                "misses": 40
+              }
+            },
+            {
+              "ms": 35.796,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 224,
+                "partial": 0,
+                "misses": 40
+              }
+            },
+            {
+              "ms": 36.126,
+              "files": 264,
+              "rules": 10,
+              "cache": {
+                "hits": 224,
+                "partial": 0,
+                "misses": 40
+              }
+            }
+          ]
+        }
+      },
+      "findings": [],
+      "added_by_rule": {
+        "MD006": 4,
+        "MD001": 2
+      },
+      "affected_callers": 6
+    },
+    {
+      "name": "NPSP",
+      "repo": "SalesforceFoundation/NPSP",
+      "revision": "f5072b44781e7f31cb396c6919cfa7d0ead0ec6a",
+      "scope": "force-app",
+      "bundle": "batchProgress",
+      "target": "UTIL_BatchJobProgress_CTRL",
+      "modes": {
+        "reference_default": {
+          "median_ms": 2366.444,
+          "peak_kib": 280636,
+          "samples": [
+            {
+              "ms": 2439.055,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2427.21,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2341.662,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2366.444,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2332.678,
+              "files": 12194,
+              "rules": 155
+            }
+          ]
+        },
+        "current_default": {
+          "median_ms": 2472.641,
+          "peak_kib": 280836,
+          "samples": [
+            {
+              "ms": 2442.648,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2472.641,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2545.784,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2417.568,
+              "files": 12194,
+              "rules": 155
+            },
+            {
+              "ms": 2487.649,
+              "files": 12194,
+              "rules": 155
+            }
+          ]
+        },
+        "uncached": {
+          "median_ms": 125.238,
+          "peak_kib": 14476,
+          "samples": [
+            {
+              "ms": 127.138,
+              "files": 1199,
+              "rules": 10
+            },
+            {
+              "ms": 125.317,
+              "files": 1199,
+              "rules": 10
+            },
+            {
+              "ms": 122.991,
+              "files": 1199,
+              "rules": 10
+            },
+            {
+              "ms": 124.692,
+              "files": 1199,
+              "rules": 10
+            },
+            {
+              "ms": 125.238,
+              "files": 1199,
+              "rules": 10
+            }
+          ]
+        },
+        "cached": {
+          "median_ms": 144.079,
+          "peak_kib": 30312,
+          "samples": [
+            {
+              "ms": 144.079,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1061,
+                "partial": 0,
+                "misses": 138
+              }
+            },
+            {
+              "ms": 142.993,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1061,
+                "partial": 0,
+                "misses": 138
+              }
+            },
+            {
+              "ms": 145.992,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1061,
+                "partial": 0,
+                "misses": 138
+              }
+            },
+            {
+              "ms": 144.835,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1061,
+                "partial": 0,
+                "misses": 138
+              }
+            },
+            {
+              "ms": 144.027,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1061,
+                "partial": 0,
+                "misses": 138
+              }
+            }
+          ]
+        },
+        "manifest": {
+          "median_ms": 97.546,
+          "peak_kib": 11332,
+          "samples": [
+            {
+              "ms": 97.825,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 97.497,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 97.546,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 96.896,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 100.434,
+              "files": 1,
+              "rules": 10
+            }
+          ]
+        },
+        "rename": {
+          "median_ms": 143.872,
+          "peak_kib": 30300,
+          "samples": [
+            {
+              "ms": 143.642,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1060,
+                "partial": 0,
+                "misses": 139
+              }
+            },
+            {
+              "ms": 142.946,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1060,
+                "partial": 0,
+                "misses": 139
+              }
+            },
+            {
+              "ms": 149.956,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1060,
+                "partial": 0,
+                "misses": 139
+              }
+            },
+            {
+              "ms": 143.872,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1060,
+                "partial": 0,
+                "misses": 139
+              }
+            },
+            {
+              "ms": 145.324,
+              "files": 1199,
+              "rules": 10,
+              "cache": {
+                "hits": 1060,
+                "partial": 0,
+                "misses": 139
+              }
+            }
+          ]
+        }
+      },
+      "findings": [],
+      "added_by_rule": {
+        "MD006": 1
+      },
+      "affected_callers": 1
+    },
+    {
+      "name": "lwc-recipes",
+      "repo": "trailheadapps/lwc-recipes",
+      "revision": "d8585027681f2889f154eb4e06b8071262ff682b",
+      "scope": "force-app",
+      "bundle": "apexImperativeMethod",
+      "target": "ContactController",
+      "modes": {
+        "reference_default": {
+          "median_ms": 28.571,
+          "peak_kib": 12656,
+          "samples": [
+            {
+              "ms": 28.714,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.67,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.43,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.426,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.571,
+              "files": 810,
+              "rules": 155
+            }
+          ]
+        },
+        "current_default": {
+          "median_ms": 28.559,
+          "peak_kib": 12712,
+          "samples": [
+            {
+              "ms": 28.559,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.372,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.539,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.736,
+              "files": 810,
+              "rules": 155
+            },
+            {
+              "ms": 28.96,
+              "files": 810,
+              "rules": 155
+            }
+          ]
+        },
+        "uncached": {
+          "median_ms": 23.839,
+          "peak_kib": 10748,
+          "samples": [
+            {
+              "ms": 23.839,
+              "files": 145,
+              "rules": 10
+            },
+            {
+              "ms": 24.01,
+              "files": 145,
+              "rules": 10
+            },
+            {
+              "ms": 23.498,
+              "files": 145,
+              "rules": 10
+            },
+            {
+              "ms": 23.414,
+              "files": 145,
+              "rules": 10
+            },
+            {
+              "ms": 24.214,
+              "files": 145,
+              "rules": 10
+            }
+          ]
+        },
+        "cached": {
+          "median_ms": 25.058,
+          "peak_kib": 11112,
+          "samples": [
+            {
+              "ms": 25.258,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 136
+              }
+            },
+            {
+              "ms": 25.144,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 136
+              }
+            },
+            {
+              "ms": 24.994,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 136
+              }
+            },
+            {
+              "ms": 25.058,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 136
+              }
+            },
+            {
+              "ms": 25.047,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 136
+              }
+            }
+          ]
+        },
+        "manifest": {
+          "median_ms": 20.888,
+          "peak_kib": 10172,
+          "samples": [
+            {
+              "ms": 21.0,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 20.888,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 20.65,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 20.545,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 21.116,
+              "files": 1,
+              "rules": 10
+            }
+          ]
+        },
+        "rename": {
+          "median_ms": 24.976,
+          "peak_kib": 10920,
+          "samples": [
+            {
+              "ms": 24.82,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 137
+              }
+            },
+            {
+              "ms": 24.976,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 137
+              }
+            },
+            {
+              "ms": 24.593,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 137
+              }
+            },
+            {
+              "ms": 25.117,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 137
+              }
+            },
+            {
+              "ms": 25.167,
+              "files": 145,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 137
+              }
+            }
+          ]
+        }
+      },
+      "findings": [],
+      "added_by_rule": {
+        "MD006": 21,
+        "MD001": 1
+      },
+      "affected_callers": 21
+    },
+    {
+      "name": "lwc-dreamhouse",
+      "repo": "trailheadapps/dreamhouse-lwc",
+      "revision": "3352f7cc61d3ad00ad1cd822822d11a07a9188bb",
+      "scope": "force-app",
+      "bundle": "propertyCarousel",
+      "target": "PropertyController",
+      "modes": {
+        "reference_default": {
+          "median_ms": 14.932,
+          "peak_kib": 12260,
+          "samples": [
+            {
+              "ms": 14.824,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 14.74,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 14.932,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 15.281,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 15.118,
+              "files": 187,
+              "rules": 155
+            }
+          ]
+        },
+        "current_default": {
+          "median_ms": 14.785,
+          "peak_kib": 12744,
+          "samples": [
+            {
+              "ms": 14.785,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 14.939,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 14.867,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 14.546,
+              "files": 187,
+              "rules": 155
+            },
+            {
+              "ms": 14.28,
+              "files": 187,
+              "rules": 155
+            }
+          ]
+        },
+        "uncached": {
+          "median_ms": 8.467,
+          "peak_kib": 10272,
+          "samples": [
+            {
+              "ms": 9.517,
+              "files": 28,
+              "rules": 10
+            },
+            {
+              "ms": 8.66,
+              "files": 28,
+              "rules": 10
+            },
+            {
+              "ms": 8.467,
+              "files": 28,
+              "rules": 10
+            },
+            {
+              "ms": 8.274,
+              "files": 28,
+              "rules": 10
+            },
+            {
+              "ms": 8.389,
+              "files": 28,
+              "rules": 10
+            }
+          ]
+        },
+        "cached": {
+          "median_ms": 8.865,
+          "peak_kib": 10476,
+          "samples": [
+            {
+              "ms": 8.893,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 19
+              }
+            },
+            {
+              "ms": 9.149,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 19
+              }
+            },
+            {
+              "ms": 8.865,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 19
+              }
+            },
+            {
+              "ms": 8.729,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 19
+              }
+            },
+            {
+              "ms": 8.743,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 9,
+                "partial": 0,
+                "misses": 19
+              }
+            }
+          ]
+        },
+        "manifest": {
+          "median_ms": 7.798,
+          "peak_kib": 10184,
+          "samples": [
+            {
+              "ms": 7.73,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 7.837,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 7.798,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 7.879,
+              "files": 1,
+              "rules": 10
+            },
+            {
+              "ms": 7.778,
+              "files": 1,
+              "rules": 10
+            }
+          ]
+        },
+        "rename": {
+          "median_ms": 8.576,
+          "peak_kib": 10764,
+          "samples": [
+            {
+              "ms": 8.655,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 20
+              }
+            },
+            {
+              "ms": 8.538,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 20
+              }
+            },
+            {
+              "ms": 8.536,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 20
+              }
+            },
+            {
+              "ms": 8.646,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 20
+              }
+            },
+            {
+              "ms": 8.576,
+              "files": 28,
+              "rules": 10,
+              "cache": {
+                "hits": 8,
+                "partial": 0,
+                "misses": 20
+              }
+            }
+          ]
+        }
+      },
+      "findings": [],
+      "added_by_rule": {
+        "MD006": 3,
+        "MD001": 1
+      },
+      "affected_callers": 4
+    }
+  ],
+  "reference": "0.13.3",
+  "controls": [
+    {
+      "path": "src/Caller.flow-meta.xml",
+      "line": 2,
+      "column": 55,
+      "code": "MD004",
+      "rule": "MissingFlowApexAction",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Apex class 'Deleted' was not found in the project's package directories."
+    },
+    {
+      "path": "src/Caller.flow-meta.xml",
+      "line": 3,
+      "column": 21,
+      "code": "MD005",
+      "rule": "MissingSubflow",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Flow 'Child' was not found in the project's package directories."
+    },
+    {
+      "path": "src/Team.permissionset-meta.xml",
+      "line": 2,
+      "column": 27,
+      "code": "MD001",
+      "rule": "MissingApexClass",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Apex class 'Deleted' was not found in the project's package directories."
+    },
+    {
+      "path": "src/Team.permissionset-meta.xml",
+      "line": 3,
+      "column": 28,
+      "code": "MD002",
+      "rule": "MissingCustomObject",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Custom object 'Item__c' was not found in the project's package directories."
+    },
+    {
+      "path": "src/Team.permissionset-meta.xml",
+      "line": 4,
+      "column": 26,
+      "code": "MD003",
+      "rule": "MissingCustomField",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Custom field 'Account.Color__c' was not found in the project's package directories."
+    },
+    {
+      "path": "src/lwc/probe/probe.js",
+      "line": 1,
+      "column": 16,
+      "code": "MD006",
+      "rule": "MissingLwcApexClass",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Apex class 'Deleted' was not found in the project's package directories."
+    },
+    {
+      "path": "src/lwc/probe/probe.js",
+      "line": 2,
+      "column": 16,
+      "code": "MD007",
+      "rule": "MissingLwcApexMethod",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Apex method 'Service.missing' was not found."
+    },
+    {
+      "path": "src/lwc/probe/probe.js",
+      "line": 3,
+      "column": 16,
+      "code": "MD008",
+      "rule": "UnexposedLwcApexMethod",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Apex method 'Service.hidden' must be @AuraEnabled, static and public or global."
+    },
+    {
+      "path": "src/lwc/probe/probe.js",
+      "line": 4,
+      "column": 16,
+      "code": "MD009",
+      "rule": "MissingLwcCustomObject",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Custom object 'Item__c' was not found in the project's package directories."
+    },
+    {
+      "path": "src/lwc/probe/probe.js",
+      "line": 5,
+      "column": 16,
+      "code": "MD010",
+      "rule": "MissingLwcCustomField",
+      "category": "metadata",
+      "severity": "warning",
+      "message": "Custom field 'Account.Color__c' was not found in the project's package directories."
+    }
+  ],
+  "run_id": 53029047976
+}
