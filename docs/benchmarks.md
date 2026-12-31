@@ -21,7 +21,9 @@ The [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) runs the la
 - [`compare.yml`](../.github/workflows/compare.yml) runs only the comparisons affected by a pull request. Changes to `scripts/corpus.txt` run PMD, CPD, AppExchange, and Regex. Manual runs can select one engine or all engines. The PMD job runs aplint (upstream PMD rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](../scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](../scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine). A third job measures [Regex rules](rules.md#regex-rules) on the Apex corpus and compares findings by rule, file, line and column.
 - The `appexchange` job runs the bundled AppExchange Apex rules directly through PMD using JDK 21. It checks that both tools detect all 13 rules on fixtures, then measures the five Apex projects (only `force-app` for NPSP). Fixtures do not contribute to project agreement. Exact matches preserve duplicate counts and require the same rule, relative file and line. The `compare-appexchange` artifact includes sample times, Linux peak RSS, project revisions, excluded parse failures and unmatched locations. Differences are informational.
 
-## Apex CPD comparison
+<a id="apex-cpd-comparison"></a>
+
+## CPD comparison
 
 Choose `cpd` in **Compare with External Tools** or change the CPD implementation,
 tests or comparison scripts in a PR. Run locally with Python 3.10+, Git, Java 21
@@ -32,9 +34,28 @@ cargo build --release --locked
 PMD_HOME=/path/to/pmd-bin-7.30.0 RUNS=5 python3 scripts/compare_cpd.py
 ```
 
-Both tools scan the same tracked Apex classes and triggers from each project
-(only `force-app` for NPSP) at a minimum of 100 tokens. Set `CORPUS` to reuse
-existing project checkouts named as in [corpus.txt](../scripts/corpus.txt).
+Each timed comparison scans one language at a minimum of 100 tokens.
+Before timing, each language must match a synthetic duplicate exactly.
+The combined `--language all` scan must report one group for each language.
+Older release binaries without `--language` run the Apex comparison only.
+
+| Language | Projects |
+| --- | --- |
+| Apex | All five projects in [corpus.txt](../scripts/corpus.txt) |
+| JavaScript and HTML | [lwc-recipes](https://github.com/trailheadapps/lwc-recipes) and NPSP |
+| TypeScript | [code-analyzer-core](https://github.com/forcedotcom/code-analyzer-core), PMD engine sources |
+| Visualforce | NPSP |
+| XML | NebulaLogger and NPSP |
+
+NPSP and lwc-recipes use `force-app`. The benchmark stages the same tracked files
+for both tools. PMD discovers JavaScript as `ecmascript`. Staged copies of `.mjs`
+and `.cjs` files receive a `.js` suffix and Aura `.cmp` files receive `.html`.
+Reports use the original names. For the five additional languages, if PMD
+reports lexical errors, the benchmark verifies the rejected paths against
+the file inventory, records them in `skipped`, and reruns both tools on the
+accepted files. Unexpected failures and empty corpora fail the comparison.
+
+Set `CORPUS` to reuse project checkouts by the names above.
 Use clean checkouts because the benchmark reads tracked files from disk.
 Set `APLINT` to test another binary and `OUT` to change the output directory.
 
@@ -45,12 +66,13 @@ runs alternate tool order and include startup, parsing and report generation
 An exact group has the same token count and source ranges, including columns,
 regardless of location order. Shared starts count unique relative paths and
 start lines. This second measure can agree even when grouping or ranges differ.
-Corpus differences are informational. A synthetic duplicate must match exactly
-before timing begins.
+Corpus differences are informational.
 
 The `compare-cpd` artifact mirrors `target/compare-cpd-out/`. See `summary.md`
 for the tables and `results.json` for revisions, samples, RSS and unmatched groups
-and starts. Group differences list the token count followed by locations in
+and starts. The existing `projects` array and Pages headline remain Apex-only.
+The `languages` object holds results for the five additional languages.
+Group differences list the token count followed by locations in
 `[path, start line, start column, end line, end column]` order.
 
 ## AppExchange comparison

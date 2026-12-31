@@ -149,7 +149,7 @@ jobs:
   cpd:
     needs: changes
     if: needs.changes.outputs.cpd == 'true'
-    name: Apex CPD parity and performance
+    name: CPD parity and performance (six languages)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -185,6 +185,7 @@ jobs:
           echo "PMD_HOME=$RUNNER_TEMP/pmd-bin-$VERSION" >> "$GITHUB_ENV"
       - name: Compare duplicate detection
         env:
+          CPD_REQUIRE_ALL: '1'
           RUNS: ${{ inputs.runs || '5' }}
         run: |
           python3 scripts/compare_cpd.py

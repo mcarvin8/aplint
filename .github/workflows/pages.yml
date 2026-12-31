@@ -116,7 +116,7 @@ jobs:
           path: target/cpd-harness
           sparse-checkout: scripts
 
-      - name: Compare Apex duplicate detection on the same corpus
+      - name: Compare duplicate detection for supported languages
         if: steps.cpd.outputs.supported == 'true'
         env:
           APLINT: ${{ runner.temp }}/bin/aplint
