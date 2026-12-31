@@ -1,5 +1,5 @@
 {
- "aplint": "0.13.3",
+ "aplint": "0.14.0",
  "rules": [
   {
    "aliases": [],
@@ -1562,6 +1562,96 @@
    "code": "LW031",
    "description": "Validate @wire arguments and decorator targets.",
    "name": "valid-wire",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD001",
+   "description": "A permission set or profile references a missing local Apex class.",
+   "name": "MissingApexClass",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD002",
+   "description": "A permission set or profile references a missing local custom object.",
+   "name": "MissingCustomObject",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD003",
+   "description": "A permission set or profile references a missing local custom field.",
+   "name": "MissingCustomField",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD004",
+   "description": "A Flow Apex action references a missing local Apex class.",
+   "name": "MissingFlowApexAction",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD005",
+   "description": "A subflow call references a missing local Flow.",
+   "name": "MissingSubflow",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD006",
+   "description": "An LWC imports a missing local Apex class.",
+   "name": "MissingLwcApexClass",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD007",
+   "description": "An LWC imports a missing method on a local Apex class.",
+   "name": "MissingLwcApexMethod",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD008",
+   "description": "An LWC imports an Apex method that is not exposed to Lightning.",
+   "name": "UnexposedLwcApexMethod",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD009",
+   "description": "An LWC schema import references a missing local custom object.",
+   "name": "MissingLwcCustomObject",
+   "pmd": null,
+   "severity": "warning"
+  },
+  {
+   "aliases": [],
+   "category": "metadata",
+   "code": "MD010",
+   "description": "An LWC schema import references a missing local custom field.",
+   "name": "MissingLwcCustomField",
    "pmd": null,
    "severity": "warning"
   }
