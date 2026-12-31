@@ -93,6 +93,9 @@ permission or changing a Flow target requires a developer decision.
 
 ## Performance and release checks
 
+See [Metadata validation benchmarks](benchmarks.md#metadata-validation) for CLI timings,
+cache behavior, pinned inputs and the separate correctness checks.
+
 - Build the index once per project only when a selected check needs it. Benchmark an unchanged
   default scan against the current release to detect extra directory walks or XML parsing.
 - Measure cold indexing, warm no-op scans and a target rename on Nebula Logger and NPSP.

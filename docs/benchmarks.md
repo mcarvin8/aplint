@@ -21,6 +21,59 @@ The [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) runs the la
 - [`compare.yml`](../.github/workflows/compare.yml) runs only the comparisons affected by a pull request. Changes to `scripts/corpus.txt` run PMD, CPD, AppExchange, and Regex. Manual runs can select one engine or all engines. The PMD job runs aplint (upstream PMD rules) and PMD (restricted to the rules aplint implements) on the projects in [`scripts/corpus.txt`](../scripts/corpus.txt) and reports wall time (hyperfine), peak memory and per-rule agreement in the job summary. Run it locally with `scripts/compare.sh` (needs Java 17+, hyperfine and python3). A second job does the same for the flow rules against Code Analyzer's Flow Scanner, on the projects in [`scripts/flow-corpus.txt`](../scripts/flow-corpus.txt) and generated subflow projects; run it locally with `scripts/compare-flows.sh` (needs python3, npm and hyperfine). A third job measures [Regex rules](rules.md#regex-rules) on the Apex corpus and compares findings by rule, file, line and column.
 - The `appexchange` job runs the bundled AppExchange Apex rules directly through PMD using JDK 21. It checks that both tools detect all 13 rules on fixtures, then measures the five Apex projects (only `force-app` for NPSP). Fixtures do not contribute to project agreement. Exact matches preserve duplicate counts and require the same rule, relative file and line. The `compare-appexchange` artifact includes sample times, Linux peak RSS, project revisions, excluded parse failures and unmatched locations. Differences are informational.
 
+## Metadata validation
+
+The [Metadata benchmarks workflow](../.github/workflows/metadata-benchmark.yml) runs on
+relevant pull requests, published releases and manual dispatch. It uses a release build on
+Ubuntu and the five [pinned audit projects](metadata-audit.md#evidence-from-five-projects).
+It fetches the exact revisions into temporary directories. It does not modify the projects'
+dependency declarations or run project code.
+
+Run from the repository root with Python 3.10+ and Git.
+
+```sh
+cargo build --locked --release
+python3 scripts/benchmark_metadata.py target/release/aplint --runs 5
+```
+
+Use `--project NPSP` for one project. To use local Git sources instead of GitHub, pass
+`--corpus path/to/parent` once or more. Each parent contains repositories named
+`apex-recipes`, `NebulaLogger`, `NPSP`, `lwc-recipes` or `lwc-dreamhouse`. Only committed
+data at the pinned revisions is used. Supply `--reference path/to/old/aplint` for a separate
+comparison of default `--isolated` scans without metadata enabled. CI uses the published
+v0.13.3 binary, the last release before the metadata rules.
+
+### Reading the report
+
+The four main scenarios select only [MD001 through MD010](rules.md#salesforce-metadata)
+with all four inventories declared complete. Each sample launches a new CLI process.
+The median includes startup, indexing, scanning and JSON serialization. It excludes
+checkout, fixture edits and Python result validation. Each scenario has an untimed warmup.
+The script does not flush the operating system's filesystem cache.
+
+| Scenario | Timed work |
+| --- | --- |
+| Uncached | Full scan with a fresh project index and no CLI result cache |
+| Cached | Unchanged full scan with a primed `--cache` |
+| Manifest | Uncached scan restricted to one real LWC bundle with project-wide lookup |
+| Rename | First cached full scan after renaming an imported Apex class outside the bundle |
+
+The CLI reports files checked, which can include inputs requiring no parse. These counts
+do not measure parser invocations. Metadata callers are rechecked on cached scans, so
+cache hits on other inputs do not guarantee a speedup. Linux peak RSS comes from a separate
+GNU time run. The summary shows the uncached peak. The `metadata-benchmarks` artifact
+(`target/metadata-results.json` locally) includes individual samples, cache counts,
+per-scenario peaks, revisions, changed caller counts and diagnostics for review.
+
+### Correctness checks
+
+The synthetic project must produce one finding per rule and none after repair. On each
+real project the benchmark checks cached results against fresh diagnostics, requires MD006
+in the selected bundle after the rename, then restores the class and checks the cache again.
+Any findings on the untouched snapshots fail the job for review. A finding is a candidate
+for investigation, not proof of a false positive. There is no external parity score or
+timing threshold.
+
 <a id="apex-cpd-comparison"></a>
 
 ## CPD comparison
