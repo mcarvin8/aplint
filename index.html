@@ -136,9 +136,10 @@ npx aplint check force-app</code></pre>
       <p>Keep PMD rule names, <code>@SuppressWarnings</code> and <code>// NOPMD</code>.
         <a href="#migrate">Import your ruleset</a> and run supported
         <a href="#xpath">custom Apex XPath rules</a> without Java or PMD.</p></div>
-    <div class="feature"><h3>Duplicate Apex code</h3>
-      <p>Run <code>aplint cpd force-app</code> to find repeated blocks of 100 or more tokens
-        within and across classes and triggers. <a href="https://github.com/mcarvin8/aplint/blob/main/docs/cpd.md">Configure CPD</a>.
+    <div class="feature"><h3>Duplicate code detection</h3>
+      <p>Run <code>aplint cpd force-app --language all</code> to find repeated blocks
+        within Apex, JavaScript, TypeScript, HTML, Visualforce and XML.
+        <a href="https://github.com/mcarvin8/aplint/blob/main/docs/cpd.md">Configure CPD</a>.
         <a id="cpd-benchmark" hidden href="benchmarks/#cpd">Compare with PMD</a></p></div>
     <div class="feature"><h3>Flows too</h3>
       <p>Code Analyzer's Flow Scanner rules by the same names, including its dataflow rules for user data and
@@ -303,7 +304,7 @@ steps:
   const cpdLink = document.getElementById("cpd-benchmark");
   if (r.cpd_speedup) {
     cpdLink.hidden = false;
-    cpdLink.textContent = x(r.cpd_speedup) + " faster than PMD CPD";
+    cpdLink.textContent = x(r.cpd_speedup) + " faster than PMD CPD on Apex";
   }
   const typed = !!r.lwc_ts_speedup;
   document.getElementById("typed-language").hidden = !typed;
