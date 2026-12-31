@@ -4,6 +4,43 @@ aplint reads the nearest `aplint.toml` (or `.aplint.toml`) in the current direct
 
 Start with just the settings you want to change. For an existing PMD or Salesforce Code Analyzer setup, see [configuration migration](migration.md).
 
+## Salesforce metadata
+
+The ten [metadata rules](rules.md#salesforce-metadata) are off by default. Each option
+asserts that the checkout contains the full set of local definitions of that type.
+Leave an option out for a partial retrieval, sparse checkout or incomplete package set.
+
+```toml
+[metadata]
+complete-apex-classes = true
+complete-custom-objects = true
+complete-custom-fields = true
+complete-flows = true
+```
+
+| Inventory | References checked | Rules |
+| --- | --- | --- |
+| `complete-apex-classes` | Permission and profile access, Flow Apex actions, LWC Apex imports and method exposure | MD001, MD004, MD006 through MD008 |
+| `complete-custom-objects` | Object permissions and LWC schema imports | MD002, MD009 |
+| `complete-custom-fields` | Field permissions and direct LWC schema imports using decomposed fields | MD003, MD010 |
+| `complete-flows` | Subflow calls | MD005 |
+
+Each setting applies to every project in the scan. When projects differ in completeness,
+run them separately with `--config`. Run the CLI from the directory containing `aplint.toml`
+or below it. The working directory controls config discovery even if the input is elsewhere.
+
+- `aplint rules --isolated --select metadata` lists the full metadata catalog.
+- `aplint check force-app --select metadata --stats` runs only enabled metadata rules.
+  If no inventory enables any of the selected rules, the CLI warns and reports zero rules.
+  The warning alone does not cause a nonzero exit.
+- `--select ALL` includes Lightning Locker and respects the inventory settings.
+  `--isolated` ignores `aplint.toml`, so it cannot enable metadata checks.
+- For pull requests, use a full checkout and a [manifest](ci.md#linting-only-what-a-pull-request-changes)
+  to restrict callers. A changed target can break an unchanged caller outside the manifest.
+
+See [resolution limits](compatibility.md#metadata-reference-resolution) before enabling
+these checks in CI.
+
 ## Built-in rule options
 
 The example below shows the supported options together. Copy individual tables into your file as needed. See [rule selectors](rules.md) for the available names and categories.

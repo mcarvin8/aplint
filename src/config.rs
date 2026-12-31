@@ -186,7 +186,7 @@ pub struct Config {
     pub path: Option<PathBuf>,
     /// The directory patterns are relative to.
     pub root: PathBuf,
-    /// Rule selectors to run; empty means every rule.
+    /// Rule selectors to run. An empty list uses the default selection.
     pub select: Vec<String>,
     /// Rule selectors to skip.
     pub ignore: Vec<String>,
@@ -206,7 +206,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// The defaults: every rule, no excludes, PMD's rule options.
+    /// The default selection, no excludes and PMD's rule options.
     pub fn new(root: &Path) -> Self {
         Config {
             source_hash: [0; 32],
@@ -347,6 +347,31 @@ impl Config {
         select: &[String],
         ignore: &[String],
     ) -> Result<Vec<&'static dyn rules::Rule>> {
+        Ok(self.scan_rules(select, ignore)?.0)
+    }
+
+    /// Return the active checks and whether missing inventory settings disabled the entire selection.
+    pub(crate) fn scan_rules(
+        &self,
+        select: &[String],
+        ignore: &[String],
+    ) -> Result<(Vec<&'static dyn rules::Rule>, bool)> {
+        let mut rules = self.rule_inventory(select, ignore)?;
+        let had_rules = !rules.is_empty();
+        rules.retain(|r| {
+            r.meta().category != rules::Category::Metadata
+                || rules::metadata::enabled(self, r.meta().code)
+        });
+        let inactive = had_rules && rules.is_empty();
+        Ok((rules, inactive))
+    }
+
+    /// Catalog queries can list rules even when the checkout cannot run them.
+    pub(crate) fn rule_inventory(
+        &self,
+        select: &[String],
+        ignore: &[String],
+    ) -> Result<Vec<&'static dyn rules::Rule>> {
         let all = rules::all();
         let select = if select.is_empty() {
             &self.select
@@ -361,11 +386,7 @@ impl Config {
             .into_iter()
             .filter(|r| {
                 if select.is_empty() {
-                    match r.meta().category {
-                        rules::Category::Locker => false,
-                        rules::Category::Metadata => rules::metadata::enabled(self, r.meta().code),
-                        _ => true,
-                    }
+                    r.meta().category != rules::Category::Locker
                 } else {
                     select.iter().any(|s| rules::matches(r.meta(), s))
                 }

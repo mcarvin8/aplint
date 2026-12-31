@@ -1,5 +1,5 @@
 //! Local Apex and schema references in static Lightning Web Component imports.
-use super::{Category, Config, Index, Kind, Meta, Resolution, Rule, Severity};
+use super::{Category, Index, Kind, Meta, Resolution, Rule, Severity};
 use crate::{
     metadata::Definition,
     rules::{
@@ -81,11 +81,8 @@ pub(super) struct Checks {
 }
 
 impl Checks {
-    pub(super) fn new(config: &Config, rules: &[&dyn Rule]) -> Option<Self> {
-        let selected = |rule: &ImportRule| {
-            super::enabled(config, rule.0.code)
-                && rules.iter().any(|r| r.meta().code == rule.0.code)
-        };
+    pub(super) fn new(rules: &[&dyn Rule]) -> Option<Self> {
+        let selected = |rule: &ImportRule| rules.iter().any(|r| r.meta().code == rule.0.code);
         let class = selected(&CLASS);
         let method = selected(&METHOD);
         let exposure = selected(&EXPOSURE);
