@@ -1,0 +1,501 @@
+{
+  "version": "0.13.3",
+  "metrics": {
+    "initialize": {
+      "p50_ms": 1.247597,
+      "p95_ms": 1.382356
+    },
+    "first diagnostics": {
+      "p50_ms": 0.143482,
+      "p95_ms": 0.177723
+    },
+    "restart to diagnostics": {
+      "p50_ms": 1.413091,
+      "p95_ms": 1.563534
+    },
+    "quickfix": {
+      "p50_ms": 0.072337,
+      "p95_ms": 0.089873
+    },
+    "source.fixAll.aplint": {
+      "p50_ms": 0.069353,
+      "p95_ms": 0.10827
+    },
+    "Flow cycle": {
+      "p50_ms": 0.041582,
+      "p95_ms": 0.052568
+    },
+    "apex-recipes initialize": {
+      "p50_ms": 1.208849,
+      "p95_ms": 1.328356
+    },
+    "apex-recipes first diagnostics": {
+      "p50_ms": 2.25014,
+      "p95_ms": 2.323378
+    },
+    "apex-recipes signature": {
+      "p50_ms": 0.317279,
+      "p95_ms": 0.359212
+    },
+    "apex-recipes reference": {
+      "p50_ms": 0.3176,
+      "p95_ms": 0.383127
+    },
+    "apex-recipes p10": {
+      "p50_ms": 0.464147,
+      "p95_ms": 0.523795
+    },
+    "apex-recipes p50": {
+      "p50_ms": 1.072087,
+      "p95_ms": 1.089983
+    },
+    "apex-recipes p95": {
+      "p50_ms": 2.937747,
+      "p95_ms": 2.965879
+    },
+    "fflib-apex-common initialize": {
+      "p50_ms": 1.235799,
+      "p95_ms": 1.453361
+    },
+    "fflib-apex-common first diagnostics": {
+      "p50_ms": 2.484006,
+      "p95_ms": 2.551145
+    },
+    "fflib-apex-common signature": {
+      "p50_ms": 0.332071,
+      "p95_ms": 0.417288
+    },
+    "fflib-apex-common reference": {
+      "p50_ms": 0.312182,
+      "p95_ms": 0.341195
+    },
+    "fflib-apex-common p10": {
+      "p50_ms": 0.408675,
+      "p95_ms": 0.448544
+    },
+    "fflib-apex-common p50": {
+      "p50_ms": 1.307635,
+      "p95_ms": 1.336197
+    },
+    "fflib-apex-common p95": {
+      "p50_ms": 10.715047,
+      "p95_ms": 10.968321
+    },
+    "NebulaLogger initialize": {
+      "p50_ms": 1.201638,
+      "p95_ms": 1.408284
+    },
+    "NebulaLogger first diagnostics": {
+      "p50_ms": 2.257531,
+      "p95_ms": 2.316117
+    },
+    "NebulaLogger signature": {
+      "p50_ms": 0.31763,
+      "p95_ms": 0.343038
+    },
+    "NebulaLogger reference": {
+      "p50_ms": 0.318932,
+      "p95_ms": 0.347854
+    },
+    "NebulaLogger p10": {
+      "p50_ms": 0.318422,
+      "p95_ms": 0.352792
+    },
+    "NebulaLogger p50": {
+      "p50_ms": 1.090865,
+      "p95_ms": 1.12859
+    },
+    "NebulaLogger p95": {
+      "p50_ms": 12.436605,
+      "p95_ms": 12.56187
+    },
+    "NPSP initialize": {
+      "p50_ms": 1.177092,
+      "p95_ms": 1.30427
+    },
+    "NPSP first diagnostics": {
+      "p50_ms": 2.995342,
+      "p95_ms": 3.067119
+    },
+    "NPSP signature": {
+      "p50_ms": 0.321265,
+      "p95_ms": 0.345041
+    },
+    "NPSP reference": {
+      "p50_ms": 0.31752,
+      "p95_ms": 0.346883
+    },
+    "NPSP p10": {
+      "p50_ms": 0.597084,
+      "p95_ms": 0.636592
+    },
+    "NPSP p50": {
+      "p50_ms": 1.84474,
+      "p95_ms": 1.890047
+    },
+    "NPSP p95": {
+      "p50_ms": 15.241826,
+      "p95_ms": 15.437966
+    }
+  },
+  "projects": {
+    "apex-recipes": {
+      "revision": "a37f4c18d50745de2aa9f67ea57f0f72bc764ae5",
+      "classes": 139,
+      "documents": {
+        "apex-recipes p10": {
+          "path": "force-app/main/default/classes/Async Apex Recipes/ScheduledApexDemo.cls",
+          "bytes": 749,
+          "findings": 3
+        },
+        "apex-recipes p50": {
+          "path": "force-app/tests/Collection Recipes/IterationRecipes_Tests.cls",
+          "bytes": 2656,
+          "findings": 6
+        },
+        "apex-recipes p95": {
+          "path": "force-app/main/default/classes/Shared Code/RestClient.cls",
+          "bytes": 15468,
+          "findings": 20
+        }
+      },
+      "idle_kib": 7360,
+      "open_documents": 100,
+      "open_kib": 12036
+    },
+    "fflib-apex-common": {
+      "revision": "785a4d23ec874c9f4a1cba8666c3a770d6f8600c",
+      "classes": 31,
+      "documents": {
+        "fflib-apex-common p10": {
+          "path": "sfdx-source/apex-common/main/classes/fflib_ISelectorFactory.cls",
+          "bytes": 1932,
+          "findings": 0
+        },
+        "fflib-apex-common p50": {
+          "path": "sfdx-source/apex-common/main/classes/fflib_ISObjectUnitOfWork.cls",
+          "bytes": 12461,
+          "findings": 18
+        },
+        "fflib-apex-common p95": {
+          "path": "sfdx-source/apex-common/main/classes/fflib_QueryFactory.cls",
+          "bytes": 39778,
+          "findings": 318
+        }
+      },
+      "idle_kib": 7580,
+      "open_documents": 31,
+      "open_kib": 14176
+    },
+    "NebulaLogger": {
+      "revision": "b792ac8d8b4eb31b14a164a24951c3cb4125a616",
+      "classes": 236,
+      "documents": {
+        "NebulaLogger p10": {
+          "path": "nebula-logger/extra-tests/name-shadowing/System/Assert.cls",
+          "bytes": 662,
+          "findings": 1
+        },
+        "NebulaLogger p50": {
+          "path": "nebula-logger/extra-tests/integration-tests/classes/LoggerSObjectHandler_Tests_Flow.cls",
+          "bytes": 2422,
+          "findings": 5
+        },
+        "NebulaLogger p95": {
+          "path": "nebula-logger/core/tests/logger-engine/classes/ComponentLogger_Tests.cls",
+          "bytes": 35024,
+          "findings": 17
+        }
+      },
+      "idle_kib": 6996,
+      "open_documents": 100,
+      "open_kib": 16620
+    },
+    "NPSP": {
+      "revision": "f5072b44781e7f31cb396c6919cfa7d0ead0ec6a",
+      "classes": 1044,
+      "documents": {
+        "NPSP p10": {
+          "path": "force-app/infrastructure/apex-extensions/main/default/classes/triggerHandlers/fflib_SObjectTriggerHandler.cls",
+          "bytes": 2294,
+          "findings": 6
+        },
+        "NPSP p50": {
+          "path": "force-app/main/default/classes/UTIL_CurrencyConversion_TEST.cls",
+          "bytes": 7385,
+          "findings": 20
+        },
+        "NPSP p95": {
+          "path": "force-app/main/domain/Addresses.cls",
+          "bytes": 49503,
+          "findings": 44
+        }
+      },
+      "idle_kib": 7176,
+      "open_documents": 100,
+      "open_kib": 16100
+    }
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "samples": 30,
+  "project_mode": {
+    "version": "0.13.3",
+    "metrics": {
+      "initialize": {
+        "p50_ms": 1.327465,
+        "p95_ms": 1.52109
+      },
+      "first diagnostics": {
+        "p50_ms": 0.1215,
+        "p95_ms": 0.151775
+      },
+      "restart to diagnostics": {
+        "p50_ms": 1.477196,
+        "p95_ms": 1.707958
+      },
+      "quickfix": {
+        "p50_ms": 0.070855,
+        "p95_ms": 0.092958
+      },
+      "source.fixAll.aplint": {
+        "p50_ms": 0.068792,
+        "p95_ms": 0.08089
+      },
+      "Flow cycle": {
+        "p50_ms": 0.127359,
+        "p95_ms": 0.170813
+      },
+      "Flow cycle through dependent": {
+        "p50_ms": 0.132826,
+        "p95_ms": 0.18272
+      },
+      "apex-recipes initialize": {
+        "p50_ms": 32.345657,
+        "p95_ms": 33.166095
+      },
+      "apex-recipes first diagnostics": {
+        "p50_ms": 4.771079,
+        "p95_ms": 5.038556
+      },
+      "apex-recipes signature": {
+        "p50_ms": 2.678769,
+        "p95_ms": 2.832026
+      },
+      "apex-recipes reference": {
+        "p50_ms": 2.669966,
+        "p95_ms": 2.827209
+      },
+      "apex-recipes reference through dependent": {
+        "p50_ms": 2.684428,
+        "p95_ms": 2.84164
+      },
+      "apex-recipes p10": {
+        "p50_ms": 0.698625,
+        "p95_ms": 0.765434
+      },
+      "apex-recipes p50": {
+        "p50_ms": 1.61958,
+        "p95_ms": 1.663385
+      },
+      "apex-recipes p95": {
+        "p50_ms": 3.908232,
+        "p95_ms": 3.986397
+      },
+      "fflib-apex-common initialize": {
+        "p50_ms": 24.283052,
+        "p95_ms": 26.253191
+      },
+      "fflib-apex-common first diagnostics": {
+        "p50_ms": 5.496004,
+        "p95_ms": 5.828707
+      },
+      "fflib-apex-common signature": {
+        "p50_ms": 3.268333,
+        "p95_ms": 3.422751
+      },
+      "fflib-apex-common reference": {
+        "p50_ms": 3.311527,
+        "p95_ms": 3.508268
+      },
+      "fflib-apex-common reference through dependent": {
+        "p50_ms": 3.328062,
+        "p95_ms": 3.525193
+      },
+      "fflib-apex-common p10": {
+        "p50_ms": 0.752214,
+        "p95_ms": 0.776911
+      },
+      "fflib-apex-common p50": {
+        "p50_ms": 1.975086,
+        "p95_ms": 1.996688
+      },
+      "fflib-apex-common p95": {
+        "p50_ms": 13.166767,
+        "p95_ms": 13.476726
+      },
+      "NebulaLogger initialize": {
+        "p50_ms": 229.813052,
+        "p95_ms": 256.189951
+      },
+      "NebulaLogger first diagnostics": {
+        "p50_ms": 9.77992,
+        "p95_ms": 11.430706
+      },
+      "NebulaLogger signature": {
+        "p50_ms": 7.347227,
+        "p95_ms": 7.605319
+      },
+      "NebulaLogger reference": {
+        "p50_ms": 7.407545,
+        "p95_ms": 8.712168
+      },
+      "NebulaLogger reference through dependent": {
+        "p50_ms": 7.426013,
+        "p95_ms": 8.747861
+      },
+      "NebulaLogger p10": {
+        "p50_ms": 0.608272,
+        "p95_ms": 0.621741
+      },
+      "NebulaLogger p50": {
+        "p50_ms": 1.554483,
+        "p95_ms": 1.596836
+      },
+      "NebulaLogger p95": {
+        "p50_ms": 18.428625,
+        "p95_ms": 18.654811
+      },
+      "NPSP initialize": {
+        "p50_ms": 607.187793,
+        "p95_ms": 637.253892
+      },
+      "NPSP first diagnostics": {
+        "p50_ms": 65.698021,
+        "p95_ms": 78.576023
+      },
+      "NPSP signature": {
+        "p50_ms": 62.811981,
+        "p95_ms": 67.068518
+      },
+      "NPSP reference": {
+        "p50_ms": 63.320704,
+        "p95_ms": 67.727865
+      },
+      "NPSP reference through dependent": {
+        "p50_ms": 63.350338,
+        "p95_ms": 67.75807
+      },
+      "NPSP p10": {
+        "p50_ms": 0.903649,
+        "p95_ms": 0.932361
+      },
+      "NPSP p50": {
+        "p50_ms": 2.570148,
+        "p95_ms": 2.604009
+      },
+      "NPSP p95": {
+        "p50_ms": 19.697657,
+        "p95_ms": 20.018052
+      }
+    },
+    "projects": {
+      "apex-recipes": {
+        "revision": "a37f4c18d50745de2aa9f67ea57f0f72bc764ae5",
+        "classes": 139,
+        "documents": {
+          "apex-recipes p10": {
+            "path": "force-app/main/default/classes/Async Apex Recipes/ScheduledApexDemo.cls",
+            "bytes": 749,
+            "findings": 2
+          },
+          "apex-recipes p50": {
+            "path": "force-app/tests/Collection Recipes/IterationRecipes_Tests.cls",
+            "bytes": 2656,
+            "findings": 6
+          },
+          "apex-recipes p95": {
+            "path": "force-app/main/default/classes/Shared Code/RestClient.cls",
+            "bytes": 15468,
+            "findings": 18
+          }
+        },
+        "idle_kib": 13452,
+        "open_documents": 100,
+        "open_kib": 16324
+      },
+      "fflib-apex-common": {
+        "revision": "785a4d23ec874c9f4a1cba8666c3a770d6f8600c",
+        "classes": 31,
+        "documents": {
+          "fflib-apex-common p10": {
+            "path": "sfdx-source/apex-common/main/classes/fflib_ISelectorFactory.cls",
+            "bytes": 1932,
+            "findings": 3
+          },
+          "fflib-apex-common p50": {
+            "path": "sfdx-source/apex-common/main/classes/fflib_ISObjectUnitOfWork.cls",
+            "bytes": 12461,
+            "findings": 48
+          },
+          "fflib-apex-common p95": {
+            "path": "sfdx-source/apex-common/main/classes/fflib_QueryFactory.cls",
+            "bytes": 39778,
+            "findings": 311
+          }
+        },
+        "idle_kib": 14392,
+        "open_documents": 31,
+        "open_kib": 19328
+      },
+      "NebulaLogger": {
+        "revision": "b792ac8d8b4eb31b14a164a24951c3cb4125a616",
+        "classes": 236,
+        "documents": {
+          "NebulaLogger p10": {
+            "path": "nebula-logger/extra-tests/name-shadowing/System/Assert.cls",
+            "bytes": 662,
+            "findings": 1
+          },
+          "NebulaLogger p50": {
+            "path": "nebula-logger/extra-tests/integration-tests/classes/LoggerSObjectHandler_Tests_Flow.cls",
+            "bytes": 2422,
+            "findings": 5
+          },
+          "NebulaLogger p95": {
+            "path": "nebula-logger/core/tests/logger-engine/classes/ComponentLogger_Tests.cls",
+            "bytes": 35024,
+            "findings": 17
+          }
+        },
+        "idle_kib": 37312,
+        "open_documents": 100,
+        "open_kib": 45264
+      },
+      "NPSP": {
+        "revision": "f5072b44781e7f31cb396c6919cfa7d0ead0ec6a",
+        "classes": 1044,
+        "documents": {
+          "NPSP p10": {
+            "path": "force-app/infrastructure/apex-extensions/main/default/classes/triggerHandlers/fflib_SObjectTriggerHandler.cls",
+            "bytes": 2294,
+            "findings": 6
+          },
+          "NPSP p50": {
+            "path": "force-app/main/default/classes/UTIL_CurrencyConversion_TEST.cls",
+            "bytes": 7385,
+            "findings": 20
+          },
+          "NPSP p95": {
+            "path": "force-app/main/domain/Addresses.cls",
+            "bytes": 49503,
+            "findings": 45
+          }
+        },
+        "idle_kib": 51356,
+        "open_documents": 100,
+        "open_kib": 81828
+      }
+    }
+  },
+  "run_id": 52873046701
+}
