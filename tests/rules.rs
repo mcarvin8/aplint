@@ -136,6 +136,7 @@ fn rule_fixtures() {
             config.complete_apex_classes = true;
             config.complete_custom_objects = true;
             config.complete_custom_fields = true;
+            config.complete_flows = true;
             config.select = vec![code.to_owned()];
             aplint::Workspace::new(config)
                 .unwrap()

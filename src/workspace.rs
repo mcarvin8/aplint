@@ -88,7 +88,7 @@ impl Workspace {
     /// Build a source linter with the selected built-in and custom rules.
     pub fn linter(&self) -> Linter<'_> {
         let mut linter = Linter::with_options(self.rules.clone(), self.config.options.clone());
-        linter.access = crate::rules::metadata::Access::new(&self.config, &self.rules);
+        linter.metadata = crate::rules::metadata::Scanner::new(&self.config, &self.rules);
         if !self.custom_rules().is_empty() {
             linter.custom = Some(&self.config);
             linter.xpath = self
@@ -231,8 +231,8 @@ impl Workspace {
             prepare_flows(&mut linter, &files);
         }
         self.scope(&mut files, &mut warnings);
-        if let Some(access) = &mut linter.access {
-            access.prepare(&files, config)?;
+        if let Some(scanner) = &mut linter.metadata {
+            scanner.prepare(&files, config)?;
         }
         let read_errors = std::sync::Mutex::new(Vec::new());
         let mut diags: Vec<Diagnostic> = files

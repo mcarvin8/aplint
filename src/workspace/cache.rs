@@ -324,8 +324,8 @@ impl Workspace {
         let flows = flow_dependencies(&files, needs_flows);
         let mut warnings = Vec::new();
         self.scope(&mut files, &mut warnings);
-        if let Some(access) = &mut linter.access {
-            access.prepare(&files, &self.config)?;
+        if let Some(scanner) = &mut linter.metadata {
+            scanner.prepare(&files, &self.config)?;
         }
         let mut paths: BTreeSet<_> = files
             .iter()
@@ -353,7 +353,7 @@ impl Workspace {
                 .as_ref()
                 .and_then(|s| s.files.get(shown))
                 // Targets can appear or disappear outside the scan and manifest.
-                .filter(|_| !linter.checks_access(path))
+                .filter(|_| !linter.checks_metadata(path))
                 .filter(|e| e.content == source.digest);
             inputs.push(Input {
                 path,

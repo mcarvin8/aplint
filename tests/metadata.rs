@@ -541,3 +541,143 @@ fn ignored_fields_weaken_only_field_coverage() {
     assert_eq!(ds.len(), 1);
     assert_eq!(ds[0].code, "MD002");
 }
+
+const FLOW_REFS: &str = "[metadata]\ncomplete-apex-classes=true\ncomplete-flows=true";
+
+#[test]
+fn flow_references_use_independent_completeness_and_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["src"]);
+    let file = write(
+        root,
+        "src/Run.flow-meta.xml",
+        r#"<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+<actionCalls><actionType> apex </actionType><actionName>
+   DeletedAction
+</actionName></actionCalls>
+<subflows><flowName>Deleted_Flow</flowName></subflows>
+</Flow>"#,
+    );
+    for (settings, expected) in [
+        ("select=['ALL']", vec![]),
+        (ENABLED, vec!["MD004"]),
+        ("[metadata]\ncomplete-flows=true", vec!["MD005"]),
+        (
+            &format!("select=['metadata']\n{FLOW_REFS}"),
+            vec!["MD004", "MD005"],
+        ),
+        (
+            &format!("select=['MissingFlowApexAction']\n{FLOW_REFS}"),
+            vec!["MD004"],
+        ),
+        (
+            &format!("select=['MissingSubflow']\n{FLOW_REFS}"),
+            vec!["MD005"],
+        ),
+        (&format!("select=['MD001','MD003']\n{FLOW_REFS}"), vec![]),
+        (&format!("select=['flow']\n{FLOW_REFS}"), vec![]),
+    ] {
+        let report = workspace(root, settings).lint(&[&file]).unwrap();
+        assert_eq!(
+            report
+                .diagnostics
+                .iter()
+                .map(|d| d.code.as_ref())
+                .collect::<Vec<_>>(),
+            expected,
+            "{settings}"
+        );
+    }
+    let ws = workspace(
+        root,
+        &format!("{FLOW_REFS}\n[rules.MD005]\nseverity='error'"),
+    );
+    let ds = ws.lint(&[&file]).unwrap().diagnostics;
+    assert_eq!((ds[0].line, ds[0].column), (3, 4));
+    assert!(ds[0].message.contains("Apex class 'DeletedAction'"));
+    assert_eq!((ds[1].line, ds[1].column), (5, 21));
+    assert!(ds[1].message.contains("Flow 'Deleted_Flow'"));
+    assert_eq!(ds[1].severity.as_str(), "error");
+    project(root, &["src", "absent"]);
+    assert!(ws.lint(&[&file]).unwrap().diagnostics.is_empty());
+}
+
+#[test]
+fn flow_manifest_keeps_external_package_targets_and_rejects_nonliteral_calls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["ui", "core"]);
+    write(root, "core/classes/Save.cls", "class Save {}");
+    write(root, "core/flows/Child.flow-meta.xml", "<Flow/>");
+    write(root, "core/flows/Old.flow", "<Flow/>");
+    write(root, "core/flows/Versioned-3.flow", "<Flow/>");
+    write(
+        root,
+        "ui/Other.flow-meta.xml",
+        "<Flow><subflows><flowName>Unselected</flowName></subflows></Flow>",
+    );
+    let manifest = write(
+        root,
+        "package.xml",
+        "<Package><types><members>Run</members><name>Flow</name></types></Package>",
+    );
+    write(
+        root,
+        "ui/Run.flow",
+        r#"<Flow xmlns:f="urn:foreign">
+<actionCalls><actionName>shop.SAVE</actionName><actionType>apex</actionType></actionCalls>
+<actionCalls><actionType>apex</actionType><actionName>pay.Action</actionName></actionCalls>
+<actionCalls><actionType>apex</actionType><actionName>pkg__Action</actionName></actionCalls>
+<actionCalls><actionType>apex</actionType><actionName>{!resource}</actionName></actionCalls>
+<actionCalls><actionType>emailSimple</actionType><actionName>Send</actionName></actionCalls>
+<actionCalls><actionType>apex</actionType><actionType>apex</actionType><actionName>Dup</actionName></actionCalls>
+<actionCalls><f:actionType>apex</f:actionType><actionName>Foreign</actionName></actionCalls>
+<actionCalls><actionName>NoType</actionName></actionCalls>
+<actionCalls><actionType>apex<!-- split -->Other</actionType><actionName>Mixed</actionName></actionCalls>
+<actionCalls><actionType>apex</actionType><actionName>Gone</actionName></actionCalls>
+<subflows><flowName>shop__CHILD</flowName></subflows>
+<subflows><flowName>Old</flowName></subflows>
+<subflows><flowName>Versioned</flowName></subflows>
+<subflows><flowName>pay__Flow</flowName></subflows>
+<subflows><flowName>unknown__Flow</flowName></subflows>
+<subflows><flowName>Run</flowName></subflows>
+<subflows><flowName>{!child}</flowName></subflows>
+<subflows><flowName>Missing</flowName></subflows>
+<classAccesses><apexClass>WrongRoot</apexClass></classAccesses>
+</Flow>"#,
+    );
+    let ws = workspace(root, FLOW_REFS)
+        .with_manifests(&[manifest])
+        .unwrap();
+    let report = ws.lint(&[root.join("ui")]).unwrap();
+    assert_eq!(report.files_checked, 1);
+    assert!(report.warnings.is_empty());
+    let ds = report.diagnostics;
+    assert_eq!(ds.len(), 2, "{ds:?}");
+    assert!(ds[0].message.contains("'Gone'"));
+    assert!(ds[1].message.contains("'Missing'"));
+}
+
+#[test]
+fn flow_cycle_checks_and_reference_checks_share_callers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["src"]);
+    let caller = include_str!("fixtures/rules/AL701.flow-meta.xml").replace(
+        "</Flow>",
+        "<subflows><flowName>Gone</flowName></subflows></Flow>",
+    );
+    write(root, "src/AL701.flow-meta.xml", &caller);
+    write(
+        root,
+        "src/AL701_callee.flow-meta.xml",
+        include_str!("fixtures/rules/AL701_callee.flow-meta.xml"),
+    );
+    let ws = workspace(root, &format!("select=['AL701','MD005']\n{FLOW_REFS}"));
+    let ds = ws.lint(&[root]).unwrap().diagnostics;
+    assert!(ds.iter().any(|d| d.code == "AL701"));
+    let missing = ds.iter().filter(|d| d.code == "MD005").collect::<Vec<_>>();
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(missing[0].message.contains("'Gone'"));
+}

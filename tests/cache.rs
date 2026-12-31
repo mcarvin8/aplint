@@ -310,3 +310,63 @@ fn cached_permissions_follow_schema_changes_outside_the_manifest() {
     fs::remove_file(field).unwrap();
     assert!(check_schema().contains("MD003"));
 }
+
+#[test]
+fn cached_flow_calls_refresh_outside_the_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['MD004','MD005']\n[metadata]\ncomplete-apex-classes=true\ncomplete-flows=true",
+    )
+    .unwrap();
+    fs::write(
+        root.join("Caller.flow-meta.xml"),
+        r#"<Flow>
+<actionCalls><actionType>apex</actionType><actionName>Save</actionName></actionCalls>
+<subflows><flowName>Child</flowName></subflows>
+</Flow>"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("package.xml"),
+        "<Package><types><members>Caller</members><name>Flow</name></types></Package>",
+    )
+    .unwrap();
+    let check_refs = || compare(root, &["--manifest", "package.xml"], "misses=1");
+    let before = check_refs();
+    assert!(before.contains("MD004") && before.contains("MD005"));
+    fs::write(root.join("Save.cls"), "class Save {}").unwrap();
+    let child = root.join("Child.flow-meta.xml");
+    fs::write(&child, "<Flow/>").unwrap();
+    assert_eq!(check_refs().trim(), "[]");
+    fs::remove_file(child).unwrap();
+    assert!(check_refs().contains("MD005"));
+}
+
+#[test]
+fn metadata_checks_reuse_unrelated_cached_file_types() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("aplint.toml"),
+        "[metadata]\ncomplete-apex-classes=true\ncomplete-flows=true",
+    )
+    .unwrap();
+    fs::write(root.join("Run.flow-meta.xml"), "<Flow/>").unwrap();
+    fs::write(root.join("Admin.profile-meta.xml"), "<Profile/>").unwrap();
+    let permission_only = ["--select", "MD001"];
+    compare(root, &permission_only, "misses=2");
+    compare(root, &permission_only, "hits=1, partial=0, misses=1");
+    compare(root, &["--select", "MD005"], "misses=1");
+}
