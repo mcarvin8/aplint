@@ -271,3 +271,42 @@ fn cached_permission_files_follow_class_changes_outside_manifest() {
     fs::remove_file(class).unwrap();
     assert!(compare(root, &args, "misses=1").contains("MD001"));
 }
+
+#[test]
+fn cached_permissions_follow_schema_changes_outside_the_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."}]}"#,
+    )
+    .unwrap();
+    fs::write(root.join("aplint.toml"),"select=['metadata']\n[metadata]\ncomplete-custom-objects=true\ncomplete-custom-fields=true").unwrap();
+    fs::write(
+        root.join("Seller.permissionset-meta.xml"),
+        r#"<PermissionSet>
+<objectPermissions><object>Item__c</object></objectPermissions>
+<fieldPermissions><field>Item__c.Color__c</field></fieldPermissions>
+</PermissionSet>"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("package.xml"),
+        "<Package><types><members>Seller</members><name>PermissionSet</name></types></Package>",
+    )
+    .unwrap();
+    let args = ["--manifest", "package.xml"];
+    let check_schema = || compare(root, &args, "misses=1");
+    let missing = check_schema();
+    assert!(missing.contains("MD002"));
+    assert!(!missing.contains("MD003"));
+    let dir = root.join("objects/Item__c");
+    fs::create_dir_all(dir.join("fields")).unwrap();
+    fs::write(dir.join("Item__c.object-meta.xml"), "<CustomObject/>").unwrap();
+    assert!(check_schema().contains("MD003"));
+    let field = dir.join("fields/Color__c.field-meta.xml");
+    fs::write(&field, "<CustomField/>").unwrap();
+    assert_eq!(check_schema().trim(), "[]");
+    fs::remove_file(field).unwrap();
+    assert!(check_schema().contains("MD003"));
+}

@@ -372,3 +372,172 @@ fn only_direct_literal_class_access_values_in_salesforce_documents_count() {
     assert_eq!((ds[0].line, ds[0].column), (11, 14));
     assert_eq!((ds[1].line, ds[1].column), (12, 24));
 }
+
+const SCHEMA: &str = "[metadata]\ncomplete-custom-objects=true\ncomplete-custom-fields=true";
+
+#[test]
+fn schema_permissions_require_independent_inventory_assertions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["ui"]);
+    let profile = write(
+        root,
+        "ui/Admin.profile-meta.xml",
+        r#"<Profile>
+<classAccesses><apexClass>Deleted</apexClass></classAccesses>
+<objectPermissions><object>Lost__c</object></objectPermissions>
+<fieldPermissions><field>Lost__c.Removed__c</field></fieldPermissions>
+<fieldPermissions><field>
+    Account.Retired__c
+</field></fieldPermissions>
+</Profile>"#,
+    );
+    for (settings, expected) in [
+        ("select=['ALL']", vec![]),
+        (
+            "select=['metadata']\n[metadata]\ncomplete-custom-objects=true",
+            vec!["MD002"],
+        ),
+        ("[metadata]\ncomplete-custom-fields=true", vec!["MD003"]),
+        (SCHEMA, vec!["MD002", "MD003"]),
+        (&format!("select=['MD002']\n{SCHEMA}"), vec!["MD002"]),
+        (
+            &format!("ignore=['MissingCustomObject']\n{SCHEMA}"),
+            vec!["MD003"],
+        ),
+        (
+            &format!("select=['MD']\n{SCHEMA}\ncomplete-apex-classes=true"),
+            vec!["MD001", "MD002", "MD003"],
+        ),
+    ] {
+        let report = workspace(root, settings).lint(&[&profile]).unwrap();
+        assert_eq!(
+            report
+                .diagnostics
+                .iter()
+                .map(|d| d.code.as_ref())
+                .collect::<Vec<_>>(),
+            expected,
+            "{settings}"
+        );
+    }
+    let ws = workspace(
+        root,
+        &format!("{SCHEMA}\n[rules.MissingCustomField]\nseverity='error'"),
+    );
+    let ds = ws.lint(&[&profile]).unwrap().diagnostics;
+    assert_eq!(ds[0].rule, "MissingCustomObject");
+    assert!(ds[0].message.contains("Custom object 'Lost__c'"));
+    assert_eq!(ds[1].rule, "MissingCustomField");
+    assert_eq!((ds[1].line, ds[1].column), (6, 5));
+    assert_eq!(ds[1].severity.as_str(), "error");
+    assert!(ds[1].message.contains("Custom field 'Account.Retired__c'"));
+}
+
+#[test]
+fn schema_permissions_resolve_decomposed_fields_across_packages_and_skip_uncertain_targets() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["ui", "core"]);
+    write(root, "core/objects/Item__c/Item__c.object-meta.xml", "");
+    write(
+        root,
+        "core/objects/Item__c/fields/Color__c.field-meta.xml",
+        "",
+    );
+    write(
+        root,
+        "core/objects/Account/fields/Area__c.field-meta.xml",
+        "",
+    );
+    write(root, "core/objects/Old__c.object", "");
+    write(root, "core/objects/AccountHistory.object", "");
+    write(
+        root,
+        "core/objects/Policy__mdt/Policy__mdt.object-meta.xml",
+        "",
+    );
+    write(root, "core/objects/Dup__c/Dup__c.object-meta.xml", "");
+    write(root, "ui/objects/Dup__c/Dup__c.object-meta.xml", "");
+    let mut xml =
+        String::from(r#"<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">"#);
+    for object in [
+        "Account",
+        "shop__Item__c",
+        "pay__Other__c",
+        "other__Foreign__c",
+        "Bad__mdt",
+        "Dup__c",
+        "Old__c",
+        "Wrong.Path__c",
+    ] {
+        xml.push_str(&format!(
+            "<objectPermissions><object>{object}</object></objectPermissions>"
+        ));
+    }
+    for field in [
+        "Account.Name",
+        "Item__c.Name",
+        "ACCOUNT.area__C",
+        "shop__Item__c.SHOP__Color__c",
+        "Item__c.pay__Code__c",
+        "pay__Other__c.Field__c",
+        "Account.other__Field__c",
+        "Account.Parent.Name__c",
+        "Account.Address__s",
+        "Account.Contact__pc",
+        "Item__c.Owner__r",
+        "Item__r.Bad__c",
+        "Policy__mdt.Key__c",
+        "Old__c.Hidden__c",
+        "AccountHistory.Key__c",
+        "Dup__c.Name__c",
+        "Invalid__c",
+        "Account.Color__c",
+        "Shop__Item__c.Shop__Gone__c",
+    ] {
+        xml.push_str(&format!(
+            "\n<fieldPermissions><field>{field}</field></fieldPermissions>"
+        ));
+    }
+    xml.push_str("</PermissionSet>");
+    write(root, "ui/Seller.permissionset-meta.xml", &xml);
+    let manifest = write(
+        root,
+        "package.xml",
+        "<Package><types><members>Seller</members><name>PermissionSet</name></types></Package>",
+    );
+    let ws = workspace(root, &format!("select=['metadata']\n{SCHEMA}"))
+        .with_manifests(&[manifest])
+        .unwrap();
+    let report = ws.lint(&[root.join("ui")]).unwrap();
+    assert_eq!(report.files_checked, 1);
+    let ds = report.diagnostics;
+    assert_eq!(ds.len(), 2, "{ds:?}");
+    assert!(ds[0].message.contains("Account.Color__c"));
+    assert!(ds[1].message.contains("Shop__Item__c.Shop__Gone__c"));
+}
+
+#[test]
+fn ignored_fields_weaken_only_field_coverage() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["src"]);
+    write(
+        root,
+        "src/objects/Account/fields/Private__c.field-meta.xml",
+        "",
+    );
+    write(
+        root,
+        "src/User.profile-meta.xml",
+        r#"<Profile>
+<objectPermissions><object>Deleted__c</object></objectPermissions>
+<fieldPermissions><field>Account.Retired__c</field></fieldPermissions>
+</Profile>"#,
+    );
+    let ws = workspace(root, &format!("exclude=['*.field-meta.xml']\n{SCHEMA}"));
+    let ds = ws.lint(&[root]).unwrap().diagnostics;
+    assert_eq!(ds.len(), 1);
+    assert_eq!(ds[0].code, "MD002");
+}

@@ -160,6 +160,8 @@ pub const FILE_NAMES: &[&str] = &["aplint.toml", ".aplint.toml"];
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 struct MetadataSettings {
     complete_apex_classes: bool,
+    complete_custom_objects: bool,
+    complete_custom_fields: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -191,6 +193,10 @@ pub struct Config {
     pub options: Options,
     /// Assert a complete inventory of local Apex classes for metadata checks.
     pub complete_apex_classes: bool,
+    /// Assert a complete inventory of local custom objects.
+    pub complete_custom_objects: bool,
+    /// Assert a complete inventory of decomposed custom fields.
+    pub complete_custom_fields: bool,
     exclude: Patterns,
     pub(crate) custom: Vec<CustomRule>,
     per_file_ignores: Vec<(Patterns, Vec<Cow<'static, str>>)>,
@@ -207,6 +213,8 @@ impl Config {
             ignore: vec![],
             options: Options::default(),
             complete_apex_classes: false,
+            complete_custom_objects: false,
+            complete_custom_fields: false,
             exclude: Patterns::default(),
             custom: vec![],
             per_file_ignores: vec![],
@@ -319,6 +327,8 @@ impl Config {
             ignore: raw.ignore,
             options,
             complete_apex_classes: raw.metadata.complete_apex_classes,
+            complete_custom_objects: raw.metadata.complete_custom_objects,
+            complete_custom_fields: raw.metadata.complete_custom_fields,
             exclude: Patterns::new(&raw.exclude)?,
             custom,
             per_file_ignores,
@@ -348,7 +358,7 @@ impl Config {
                 if select.is_empty() {
                     match r.meta().category {
                         rules::Category::Locker => false,
-                        rules::Category::Metadata => self.complete_apex_classes,
+                        rules::Category::Metadata => rules::metadata::enabled(self, r.meta().code),
                         _ => true,
                     }
                 } else {
