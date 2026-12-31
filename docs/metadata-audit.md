@@ -1,9 +1,10 @@
 # Salesforce metadata validation audit
 
-Start with **Apex class references in permission sets and profiles**. An explicit
-`classAccesses/apexClass` value has one target and a useful location to underline.
-Make missing-target checks opt-in for projects that declare their local class inventory
-complete. Keep partial checkouts quiet by default. This proposal adds no rules or settings.
+The audit informed [ten metadata rules](rules.md#salesforce-metadata) for permission
+sets, profiles, Flow calls and LWC imports. They require explicit inventory settings
+to avoid reporting missing definitions in partial checkouts. See the
+[configuration guide](configuration.md#salesforce-metadata) for setup and
+[resolution limits](compatibility.md#metadata-reference-resolution) for current scope.
 
 ## What existing tools cover
 

@@ -7,7 +7,7 @@
 
   <p align="center">
     A fast Salesforce linter written in Rust. <br /> <br />
-    Check Apex, Flow metadata, Aura JavaScript, LWC JavaScript and TypeScript, and project text files locally or in CI with a single native binary.
+    Check Apex, Flow, Aura, LWC and project text files, and validate Salesforce metadata references locally or in CI with a single native binary.
   </p>
 </div>
 
@@ -145,7 +145,23 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | [Salesforce metadata (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#salesforce-metadata) | 10 | `metadata` |
 | **Total** | **168** | `ALL` |
 
-Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --format json` for the rules selected in your project.
+Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --isolated --format json` for the full catalog, including opt-in rules.
+
+### Salesforce metadata validation
+
+Check permission sets, profiles, Flow calls and LWC imports against local package directories.
+Enable only the inventories you have in full. For example, if all local Apex classes are
+checked in, add this table to `aplint.toml`.
+
+```toml
+[metadata]
+complete-apex-classes = true
+```
+
+Run `aplint check force-app --select metadata --stats` to check Apex references in those
+files. Ordinary scans also include the enabled rules unless your selectors exclude them.
+See [metadata configuration](https://github.com/mcarvin8/aplint/blob/main/docs/configuration.md#salesforce-metadata)
+for custom objects, fields, subflows and partial checkouts.
 
 ### Project-wide Apex rules
 
@@ -262,7 +278,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 | [Safe autofixes](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) | Preview, apply and verify edits |
 | [LWC and Aura audit](https://github.com/mcarvin8/aplint/blob/main/docs/lwc-audit.md) | Proposed Lightning rules and Code Analyzer coverage |
 | [Metadata benchmarks](https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#metadata-validation) | Full, cached, manifest and rename scans on five projects |
-| [Metadata validation audit](https://github.com/mcarvin8/aplint/blob/main/docs/metadata-audit.md) | Cross-component references, partial projects and proposed checks |
+| [Metadata validation audit](https://github.com/mcarvin8/aplint/blob/main/docs/metadata-audit.md) | Cross-component references, partial projects and resolution limits |
 | [Autofix audit](https://github.com/mcarvin8/aplint/blob/main/docs/fixability.md) | Proposed edits and safety constraints |
 
 ## Roadmap

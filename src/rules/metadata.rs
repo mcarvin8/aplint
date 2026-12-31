@@ -172,16 +172,18 @@ pub(crate) struct Scanner {
 }
 
 impl Scanner {
-    pub fn new(config: &Config, rules: &[&dyn Rule]) -> Option<Box<Self>> {
-        let checks: Vec<_> = REFERENCES
+    pub fn new(rules: &[&dyn Rule]) -> Option<Box<Self>> {
+        if !rules
             .iter()
-            .filter(|p| enabled(config, p.meta.code))
-            .filter(|p| rules.iter().any(|r| r.meta().code == p.meta.code))
-            .collect();
-        let imports = lwc::Checks::new(config, rules);
-        if checks.is_empty() && imports.is_none() {
+            .any(|rule| rule.meta().category == Category::Metadata)
+        {
             return None;
         }
+        let checks: Vec<_> = REFERENCES
+            .iter()
+            .filter(|p| rules.iter().any(|r| r.meta().code == p.meta.code))
+            .collect();
+        let imports = lwc::Checks::new(rules);
         Some(Box::new(Self {
             checks,
             imports,

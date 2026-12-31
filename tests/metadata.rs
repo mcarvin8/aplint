@@ -991,3 +991,134 @@ import gone from '@salesforce/schema/Shop__Item__c.Removed__c';"#,
             .contains("Shop__Item__c.Removed__c")
     );
 }
+
+#[test]
+fn inventory_settings_gate_metadata_even_with_explicit_selection() {
+    let root = Path::new(".");
+    for (settings, expected) in [
+        ("", vec![]),
+        (
+            "complete-apex-classes=true",
+            vec!["MD001", "MD004", "MD006", "MD007", "MD008"],
+        ),
+        ("complete-custom-objects=true", vec!["MD002", "MD009"]),
+        ("complete-custom-fields=true", vec!["MD003", "MD010"]),
+        ("complete-flows=true", vec!["MD005"]),
+    ] {
+        let config = Config::parse(&format!("[metadata]\n{settings}"), root).unwrap();
+        for select in [
+            vec![],
+            vec!["ALL".into()],
+            vec!["metadata".into()],
+            vec!["MD".into()],
+        ] {
+            let active = config.selected_rules(&select, &[]).unwrap();
+            let codes: Vec<_> = active
+                .iter()
+                .map(|r| r.meta().code)
+                .filter(|c| c.starts_with("MD"))
+                .collect();
+            assert_eq!(codes, expected, "{settings}, {select:?}");
+        }
+    }
+}
+
+#[test]
+fn inactive_metadata_notice_is_specific_to_an_entirely_disabled_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "src/Test.cls", "class Test {}");
+    for (settings, warn) in [
+        ("select=['MD001']", true),
+        ("select=['MD001']\n[metadata]\ncomplete-flows=true", true),
+        ("select=['metadata']\nignore=['metadata']", false),
+        ("select=['MD001','AL401']", false),
+        ("select=['ALL']", false),
+        (
+            "select=['MD001','Note']\n[[regex]]\nname='Note'\npattern='TODO'\nmessage='Test'\nfiles=['*.cls']",
+            false,
+        ),
+    ] {
+        let report = workspace(root, settings).lint(&[root]).unwrap();
+        assert_eq!(report.warnings.len(), usize::from(warn), "{settings}");
+        if warn {
+            assert!(report.warnings[0].contains("[metadata]"));
+        }
+    }
+}
+
+#[test]
+fn cli_catalog_lists_all_metadata_but_sarif_and_stats_only_include_active_rules() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["src"]);
+    write(root, "src/Admin.profile-meta.xml", PROFILE);
+    write(root, "aplint.toml", SCHEMA);
+    let run = |args: &[&str]| {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_aplint"))
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(result.status.success(), "{args:?} {stderr}");
+        (
+            serde_json::from_slice::<serde_json::Value>(&result.stdout).unwrap(),
+            stderr,
+        )
+    };
+    let (catalog, _) = run(&[
+        "rules",
+        "--select",
+        "metadata",
+        "--format",
+        "json",
+        "--isolated",
+    ]);
+    let rows = catalog.as_array().unwrap();
+    assert_eq!(rows.len(), 10);
+    for (n, rule) in rows.iter().enumerate() {
+        assert_eq!(rule["code"], format!("MD{:03}", n + 1));
+        assert_eq!(rule["category"], "metadata");
+        assert_eq!(rule["severity"], "warning");
+        assert!(rule["pmd"].is_null());
+    }
+    let (fixable, _) = run(&[
+        "rules",
+        "--select",
+        "metadata",
+        "--fixable",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(fixable, serde_json::json!([]));
+    let (log, stats) = run(&[
+        "check", "src", "--cache", "--select", "metadata", "--format", "sarif", "--stats",
+    ]);
+    let rules = log["runs"][0]["tool"]["driver"]["rules"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        rules
+            .iter()
+            .map(|v| v["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["MD002", "MD003", "MD009", "MD010"]
+    );
+    assert!(stats.contains("with 4 rules"), "{stats}");
+    assert!(!stats.contains("no metadata checks"));
+    let (empty, stats) = run(&[
+        "check",
+        "src",
+        "--cache",
+        "--isolated",
+        "--select",
+        "metadata",
+        "--format",
+        "json",
+        "--stats",
+    ]);
+    assert_eq!(empty, serde_json::json!([]));
+    assert!(stats.contains("no metadata checks enabled"), "{stats}");
+    assert!(stats.contains("with 0 rules"), "{stats}");
+}

@@ -2,6 +2,28 @@
 
 See [rule selection](rules.md) for the supported engines and [benchmarks](benchmarks.md) for the comparison methodology.
 
+## Metadata reference resolution
+
+The [metadata checks](rules.md#salesforce-metadata) run offline in CLI and Rust
+`Workspace` scans. They require a discoverable `sfdx-project.json` and usable local
+`packageDirectories`. A file without a project index produces no metadata findings.
+Single-source linting and editor buffers do not run these checks.
+
+The nearest project supplies local definitions across package directories. The project
+namespace can qualify a local name. A declared external namespace does not supply an
+inventory of installed components. Unknown namespaces and ambiguous definitions do not
+produce missing-target warnings. Package visibility and target-org deployment validation
+remain outside the scope of these checks.
+
+The index uses source filenames for existence. It checks Apex declarations for LWC method
+imports, but does not validate Flow invocable signatures, active Flow versions, effective
+user permissions or schema relationship paths. Findings support severity overrides,
+per-file ignores, baselines and SARIF. There are no automatic edits.
+
+Metadata callers are rechecked with `--cache`. A warm scan can take longer than an
+uncached scan because the index is rebuilt and cached results are read and written.
+See the [metadata benchmarks](benchmarks.md#metadata-validation) for measurements.
+
 ## Project-wide Apex rules
 
 For `UnusedMethod` and `AvoidInterfaceAsMapKey`, aplint looks up the nearest `sfdx-project.json` for each Apex input and indexes Apex files in its `packageDirectories`. No environment variable or Apex Language Server is required. Even when checking one file or using `--manifest`, sibling packages supply references without adding diagnostics outside the requested scope. Without a project file, pass all related sources together. Library callers can use `Linter::set_apex` before linting individual files. In a single class without a project index, internal calls and field reads alone do not trigger unused public method warnings.

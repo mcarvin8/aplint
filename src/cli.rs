@@ -11,7 +11,7 @@ use std::time::Instant;
 #[command(
     name = "aplint",
     version,
-    about = "An extremely fast Salesforce Apex linter, written in Rust"
+    about = "An extremely fast Salesforce linter, written in Rust"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -21,7 +21,7 @@ struct Cli {
 #[derive(Args)]
 struct Selection {
     /// Only run these rules. Each entry is a code (AL401), a code prefix (AL4),
-    /// a rule name (EmptyCatchBlock), a category (security) or ALL.
+    /// a rule name (EmptyCatchBlock), a category (security) or ALL. Metadata checks also require [metadata] inventory settings.
     #[arg(long, value_delimiter = ',')]
     select: Vec<String>,
     /// Skip these rules (same syntax as --select), on top of the config's `ignore`.
@@ -294,9 +294,9 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
             if config.select.is_empty() {
                 config.select.push("ALL".into());
             }
-            let workspace =
-                Workspace::with_selectors(config, &selection.select, &selection.ignore)?;
-            print_rules(&workspace, format, fixable)?;
+            let inventory = config.rule_inventory(&selection.select, &selection.ignore)?;
+            config.select_custom(&selection.select, &selection.ignore);
+            print_rules(&inventory, &config.custom, format, fixable)?;
             Ok(0)
         }
         Command::Check {
@@ -398,17 +398,17 @@ pub fn run_cli(args: impl IntoIterator<Item = impl Into<OsString>>) -> Result<u8
     }
 }
 
-fn print_rules(workspace: &Workspace, format: RulesFormat, fixable: bool) -> Result<()> {
-    let rules: Vec<_> = workspace
-        .rules()
+fn print_rules(
+    inventory: &[&dyn rules::Rule],
+    custom: &[crate::config::CustomRule],
+    format: RulesFormat,
+    fixable: bool,
+) -> Result<()> {
+    let rules: Vec<_> = inventory
         .iter()
         .filter(|rule| !fixable || crate::fix::fixable(rule.meta().code))
         .collect();
-    let custom = if fixable {
-        &[][..]
-    } else {
-        workspace.custom_rules()
-    };
+    let custom = if fixable { &[][..] } else { custom };
     let mut out = io::stdout().lock();
     match format {
         RulesFormat::Text => {

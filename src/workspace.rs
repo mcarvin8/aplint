@@ -33,6 +33,7 @@ use std::sync::Mutex;
 pub struct Workspace {
     config: Config,
     rules: Vec<&'static dyn Rule>,
+    inactive_metadata: bool,
     manifest: Option<Manifest>,
     editor: Option<Box<EditorIndex>>,
 }
@@ -60,11 +61,12 @@ impl Workspace {
         select: &[String],
         ignore: &[String],
     ) -> Result<Self> {
-        let rules = config.selected_rules(select, ignore)?;
+        let (rules, inactive_metadata) = config.scan_rules(select, ignore)?;
         config.select_custom(select, ignore);
         Ok(Self {
             config,
             rules,
+            inactive_metadata,
             manifest: None,
             editor: None,
         })
@@ -88,7 +90,7 @@ impl Workspace {
     /// Build a source linter with the selected built-in and custom rules.
     pub fn linter(&self) -> Linter<'_> {
         let mut linter = Linter::with_options(self.rules.clone(), self.config.options.clone());
-        linter.metadata = crate::rules::metadata::Scanner::new(&self.config, &self.rules);
+        linter.metadata = crate::rules::metadata::Scanner::new(&self.rules);
         if !self.custom_rules().is_empty() {
             linter.custom = Some(&self.config);
             linter.xpath = self
@@ -187,6 +189,9 @@ impl Workspace {
     }
 
     fn scope(&self, files: &mut Vec<PathBuf>, warnings: &mut Vec<String>) {
+        if self.inactive_metadata && self.custom_rules().is_empty() {
+            warnings.push("no metadata checks enabled. Set the corresponding complete-* options in [metadata] in aplint.toml only for complete local inventories".to_owned());
+        }
         if let Some(m) = &self.manifest {
             files.retain(|f| m.includes(f));
             if m.is_empty() {
