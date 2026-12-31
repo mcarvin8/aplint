@@ -681,3 +681,181 @@ fn flow_cycle_checks_and_reference_checks_share_callers() {
     assert_eq!(missing.len(), 1, "{missing:?}");
     assert!(missing[0].message.contains("'Gone'"));
 }
+
+const LWC_REFS: &str = "select=['MD006','MD007','MD008']\n[metadata]\ncomplete-apex-classes=true";
+
+#[test]
+fn lwc_manifest_resolves_methods_across_packages_and_respects_rule_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["core", "ui"]);
+    write(
+        root,
+        "core/classes/Service.cls",
+        r#"global class Service {
+        @AuraEnabled(cacheable=true) public static String load() {return 'ok';}
+        @AuraEnabled global static void resume() {}
+        public static void hidden() {}
+        @AuraEnabled public void instanceCall() {}
+        @AuraEnabled private static void internalCall() {}
+        public class Nested {public static void nestedOnly() {}}
+    }"#,
+    );
+    let file = write(
+        root,
+        "ui/lwc/card/card.ts",
+        r#"import alias from '@salesforce/apex/Shop.service.LOAD';
+import more from '@salesforce/apexContinuation/Service.resume';
+import missing from '@salesforce/apex/Deleted.load';
+import nested from '@salesforce/apex/Service.nestedOnly';
+import hidden from '@salesforce/apex/Service.hidden';
+import instance from '@salesforce/apex/Service.instanceCall';
+import internal from '@salesforce/apex/Service.internalCall';
+const value: string = 'ok';"#,
+    );
+    write(
+        root,
+        "ui/lwc/other/other.js",
+        "import run from '@salesforce/apex/Unknown.run';",
+    );
+    let manifest = write(
+        root,
+        "package.xml",
+        "<Package><types><members>card</members><name>LightningComponentBundle</name></types></Package>",
+    );
+    let check = |settings: &str| {
+        workspace(root, settings)
+            .with_manifests(&[&manifest])
+            .unwrap()
+            .lint(&[root.join("ui")])
+            .unwrap()
+    };
+    let report = check(&format!("{LWC_REFS}\n[rules.MD007]\nseverity='error'"));
+    assert_eq!(report.files_checked, 1);
+    assert!(report.warnings.is_empty());
+    let ds = report.diagnostics;
+    assert_eq!(
+        ds.iter()
+            .map(|d| (d.code.as_ref(), d.line))
+            .collect::<Vec<_>>(),
+        [
+            ("MD006", 3),
+            ("MD007", 4),
+            ("MD008", 5),
+            ("MD008", 6),
+            ("MD008", 7)
+        ]
+    );
+    assert_eq!(ds[0].column, 22);
+    assert_eq!(Path::new(&ds[0].path), file);
+    assert!(ds[0].message.contains("'Deleted'"));
+    assert_eq!(ds[1].severity.as_str(), "error");
+    assert!(ds[1].message.contains("'Service.nestedOnly'"));
+    assert!(ds[2].message.contains("@AuraEnabled"));
+    for (name, expected) in [
+        ("MissingLwcApexClass", 1),
+        ("MissingLwcApexMethod", 1),
+        ("UnexposedLwcApexMethod", 3),
+    ] {
+        let report = check(&format!("select=['{name}']\n{ENABLED}"));
+        assert_eq!(report.diagnostics.len(), expected);
+        assert!(report.diagnostics.iter().all(|d| d.rule == name));
+    }
+    assert!(check("select=['metadata']").diagnostics.is_empty());
+    assert!(
+        check("select=['ALL']")
+            .diagnostics
+            .iter()
+            .all(|d| d.category != "metadata")
+    );
+    let defaults = check(ENABLED);
+    assert_eq!(
+        defaults
+            .diagnostics
+            .iter()
+            .filter(|d| d.category == "metadata")
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn lwc_apex_skips_ambiguous_imports_and_unreliable_declarations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["src"]);
+    for (name, source) in [
+        ("Bad", "public class Bad { public void broken("),
+        ("Mismatch", "public class Another {}"),
+        ("Derived", "public class Derived extends Parent {}"),
+        (
+            "Duplicate",
+            "public class Duplicate {} public class Another {}",
+        ),
+        (
+            "Overloads",
+            "public class Overloads {public static void run() {} public static void run(Integer i) {}}",
+        ),
+    ] {
+        write(root, &format!("src/classes/{name}.cls"), source);
+    }
+    write(
+        root,
+        "src/lwc/card/card.ts",
+        r#"import a from '@salesforce/apex/Bad.run';
+import b from '@salesforce/apex/Mismatch.run';
+import c from '@salesforce/apex/Derived.run';
+import d from '@salesforce/apex/Duplicate.run';
+import e from '@salesforce/apex/Overloads.run';
+import f from '@salesforce/apex/pay.External.run';
+import g from '@salesforce/apex/pkg__Class.run';
+import h from '@salesforce/apex/other.Missing.run';
+import i from '@salesforce/apex/Deleted.not-valid';
+import type Foo from '@salesforce/apex/Ghost.run';
+import { named } from '@salesforce/apex/Ghost.run';
+import '@salesforce/apex/Ghost.run';
+// import nope from '@salesforce/apex/Missing.run';
+const text = "import nope from '@salesforce/apex/Missing.run';";
+const module = import('@salesforce/apex/Ghost.run');
+// aplint-disable-next-line MD006
+import suppressed from '@salesforce/apex/Ghost.run';
+"#,
+    );
+    for file in ["__tests__/card.test.js", "__mocks__/card.js", "types.d.ts"] {
+        write(
+            root,
+            &format!("src/lwc/card/{file}"),
+            "import nope from '@salesforce/apex/Deleted.run';",
+        );
+    }
+    write(
+        root,
+        "src/lwc/card/broken.js",
+        "import nope from '@salesforce/apex/Deleted.run'; const = ;",
+    );
+    let report = workspace(root, LWC_REFS)
+        .lint(&[root.join("src/lwc")])
+        .unwrap();
+    assert_eq!(report.files_checked, 2);
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+}
+
+#[test]
+fn lwc_apex_imports_coexist_with_lightning_rules() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["src"]);
+    let file = write(
+        root,
+        "src/lwc/card/card.js",
+        r#"import load from '@salesforce/apexContinuation/Deleted.load';
+import { LightningElement } from 'lwc';
+export default class Card extends LightningElement {
+    connectedCallback() { setTimeout(() => {}, 1); }
+}"#,
+    );
+    let ws = workspace(root, &format!("select=['lwc','metadata']\n{ENABLED}"));
+    let ds = ws.lint(&[&file]).unwrap().diagnostics;
+    assert!(ds.iter().any(|d| d.code == "MD006"));
+    assert!(ds.iter().any(|d| d.category == "lwc"), "{ds:?}");
+}

@@ -131,7 +131,18 @@ fn rule_fixtures() {
                 r#"{"packageDirectories":[{"path":"."}]}"#,
             )
             .unwrap();
-            fs::write(root.join(file), &src).unwrap();
+            if file.ends_with(".js") {
+                let bundle = root.join("lwc/example");
+                fs::create_dir_all(&bundle).unwrap();
+                fs::write(bundle.join(file), &src).unwrap();
+                fs::write(
+                    root.join("Service.cls"),
+                    "public class Service { public static void hidden() {} }",
+                )
+                .unwrap();
+            } else {
+                fs::write(root.join(file), &src).unwrap();
+            }
             let mut config = aplint::config::Config::new(root);
             config.complete_apex_classes = true;
             config.complete_custom_objects = true;

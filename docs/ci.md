@@ -69,11 +69,11 @@ Pass the deployment manifest. Deleted files in `destructiveChanges.xml` have not
 A manifest with no supported members produces no findings. A named member with no matching
 file under the given paths produces a warning.
 
-With [metadata rules](rules.md#salesforce-metadata) enabled, a manifest containing only a `PermissionSet`, `Profile` or `Flow`
+With [metadata rules](rules.md#salesforce-metadata) enabled, a manifest containing only a `PermissionSet`, `Profile`, `Flow` or `LightningComponentBundle`
 still resolves classes, objects, fields and subflows from all package directories.
 A manifest listing a changed target skips callers outside the manifest. Run a full check
 after deleting or renaming a target to find stale references. Cached scans recheck
-selected metadata callers on every run.
+selected metadata callers on every run, including LWC imports whose Apex targets may have changed.
 
 ## GitHub code scanning
 
