@@ -8,6 +8,8 @@ on:
     paths:
       - scripts/benchmark_metadata.py
       - scripts/test_benchmark_metadata.py
+      - scripts/import_metadata.py
+      - scripts/test_import_metadata.py
       - src/metadata.rs
       - src/rules/metadata.rs
       - src/rules/metadata/**
@@ -37,7 +39,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-bin: false
-      - run: python3 -m unittest discover -s scripts -p test_benchmark_metadata.py
+      - run: python3 -m unittest discover -s scripts -p 'test_*metadata.py'
       - run: cargo build --locked --release
       - name: Get the last release before metadata checks
         env:
@@ -54,9 +56,48 @@ jobs:
           python3 scripts/benchmark_metadata.py target/release/aplint \
             --reference "$RUNNER_TEMP/aplint" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
+      - name: Validate the report before publication
+        run: |
+          python3 scripts/import_metadata.py target/metadata-results.json "$RUNNER_TEMP/preview" \
+            "v$(jq -r .version target/metadata-results.json)" "$GITHUB_RUN_ID"
       - uses: actions/upload-artifact@v7
         if: always() && hashFiles('target/metadata-results.json') != ''
         with:
           name: metadata-benchmarks
           path: target/metadata-results.json
           if-no-files-found: error
+
+  publish:
+    name: Publish metadata benchmarks
+    needs: benchmark
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    concurrency: benchmarks-page
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: metadata-benchmarks
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: site
+      - name: Import matching release and rebuild Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 scripts/import_metadata.py metadata-results.json site/metadata "$TAG" "$GITHUB_RUN_ID"
+          cd site
+          git add metadata/index.json "metadata/$TAG.json"
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: publish metadata benchmarks for $TAG"
+          git push origin HEAD:gh-pages
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

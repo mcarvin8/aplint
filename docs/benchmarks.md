@@ -23,6 +23,9 @@ The [benchmarks page](https://mcarvin8.github.io/aplint/benchmarks/) runs the la
 
 ## Metadata validation
 
+[Browse metadata benchmarks by release](https://mcarvin8.github.io/aplint/metadata/).
+Stable releases publish the validated report. Pull requests and manual runs only upload artifacts.
+
 The [Metadata benchmarks workflow](../.github/workflows/metadata-benchmark.yml) runs on
 relevant pull requests, published releases and manual dispatch. It uses a release build on
 Ubuntu and the five [pinned audit projects](metadata-audit.md#evidence-from-five-projects).
