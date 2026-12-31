@@ -105,8 +105,36 @@ permission or changing a Flow target requires a developer decision.
   recovery from malformed XML. Compare each incremental result with a fresh workspace scan.
   Measure project startup and edit latency with the existing LSP benchmark harness.
 
-The first implementation PR should prove the index and resolution states with fixtures.
-Follow with the opt-in class check and compare findings on the pinned projects before
-expanding to fields or other callers.
+## Implementation status
+
+The Rust library exposes [`metadata::Index`](../src/metadata.rs) for explicit project
+lookups. Build it once per project and reuse it across referring files. Normal lint
+runs do not construct it. No metadata diagnostics or CLI settings ship with the index.
+
+```rust
+use aplint::{config::Config, metadata::{Index, Kind, Resolution}};
+use std::path::Path;
+
+fn inspect(file: &Path, config: &Config) -> anyhow::Result<()> {
+    if let Some(index) = Index::discover(file, config, &[])? {
+        if let Resolution::Resolved(class) = index.resolve(Kind::ApexClass, "OrderService") {
+            println!("{}", class.path.display());
+        }
+    }
+    Ok(())
+}
+```
+
+The empty slice keeps absent names unknown. Only pass `&[Kind::ApexClass]` if the project
+owns a complete set of local class sources. For explicitly complete kinds, discovery performs
+a second filename walk to detect filtered declarations. Missing package directories weaken
+all completeness assertions. Ambiguous definitions stay unknown.
+
+The index reads filenames, not declaration bodies. It identifies Apex classes, objects,
+decomposed fields and source-format Flows. Callers still need to validate the reference
+syntax and decide whether the source format is supported. Method signatures, XML contents,
+package visibility and editor overlays remain outside this lookup.
+
+The next step is the opt-in permission class check with manifest support and source ranges.
 
 [Roadmap](roadmap.md)

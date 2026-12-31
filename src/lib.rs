@@ -18,6 +18,7 @@ pub mod diagnostic;
 pub mod fix;
 pub mod flow;
 mod lsp;
+pub mod metadata;
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use lsp::benchmark_session;
