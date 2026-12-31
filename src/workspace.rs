@@ -88,10 +88,7 @@ impl Workspace {
     /// Build a source linter with the selected built-in and custom rules.
     pub fn linter(&self) -> Linter<'_> {
         let mut linter = Linter::with_options(self.rules.clone(), self.config.options.clone());
-        if self.config.complete_apex_classes && self.rules.iter().any(|r| r.meta().code == "MD001")
-        {
-            linter.access = Some(Box::default());
-        }
+        linter.access = crate::rules::metadata::Access::new(&self.config, &self.rules);
         if !self.custom_rules().is_empty() {
             linter.custom = Some(&self.config);
             linter.xpath = self

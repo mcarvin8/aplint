@@ -134,6 +134,8 @@ fn rule_fixtures() {
             fs::write(root.join(file), &src).unwrap();
             let mut config = aplint::config::Config::new(root);
             config.complete_apex_classes = true;
+            config.complete_custom_objects = true;
+            config.complete_custom_fields = true;
             config.select = vec![code.to_owned()];
             aplint::Workspace::new(config)
                 .unwrap()

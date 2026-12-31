@@ -31,31 +31,54 @@ Use `aplint rules --select flow --format json` to inspect aliases. See [Flow com
 
 ## Salesforce metadata
 
-### MD001
-
-**MissingApexClass** warns when a permission set or profile names a local Apex class
-that is absent from the project's package directories. Enable this only in a checkout
-containing every local Apex class. Add the following table to `aplint.toml`.
+Permission set and profile checks require an explicit inventory declaration for each type.
+Enable only the types whose local definitions are complete in your checkout. These settings
+apply to every project in the scan, even when a manifest limits the reported files.
 
 ```toml
 [metadata]
-complete-apex-classes = true
+complete-apex-classes = true  # MD001
+complete-custom-objects = true  # MD002
+complete-custom-fields = true  # MD003
 ```
 
-Run `aplint check force-app --select metadata` to check only metadata. The default
-selection includes MD001 once enabled. If your config lists selectors, add `MD001`,
-`MissingApexClass` or `metadata`. Selecting `ALL` alone cannot assert completeness.
+Run `aplint check force-app --select metadata` to check only permissions. The default
+selection includes each enabled rule. If your config lists selectors, add `metadata` or
+the individual rule names or codes. Selecting `ALL` alone cannot assert completeness.
 
-The check reads direct `classAccesses/apexClass` values in `.permissionset-meta.xml`
-and `.profile-meta.xml` files, including entries with `enabled` set to false. It points
-to the class name. It does not change access grants. A class in another package directory
-can satisfy the reference even when the [manifest](ci.md#linting-only-what-a-pull-request-changes)
-or input path lists only the caller.
+All three rules run in CLI and Rust workspace scans. The nearest `sfdx-project.json`
+defines the lookup scope. The [manifest](ci.md#linting-only-what-a-pull-request-changes)
+can select a single `PermissionSet` or `Profile` while definitions in other package
+directories remain visible. Missing packages or excluded definitions weaken the corresponding
+inventory. Ambiguous names, external or unknown namespaces and malformed XML stay silent.
+Use per-file ignores, severity overrides or a baseline to manage exceptions.
 
-The nearest `sfdx-project.json` defines the lookup scope. Missing packages, excluded
-class files, ambiguous names, external or unknown namespaces and malformed XML do not
-produce missing-class findings. Use per-file ignores, severity overrides or a baseline
-to manage exceptions. This check runs in CLI and Rust workspace scans only.
+### MD001
+
+**MissingApexClass** warns when a permission set or profile names a local Apex class
+that is absent from the project's package directories. It reads direct `classAccesses/apexClass`
+values in `.permissionset-meta.xml` and `.profile-meta.xml` files, including entries with
+`enabled` set to false.
+
+### MD002
+
+**MissingCustomObject** warns when `objectPermissions/object` names a local `__c` object
+without a matching `.object-meta.xml` or `.object` definition. Standard objects such as
+`Account` do not require a local definition. Set `complete-custom-objects = true` in
+`[metadata]` to enable this rule.
+
+### MD003
+
+**MissingCustomField** warns when `fieldPermissions/field` references a missing local
+`__c` field. Set `complete-custom-fields = true` in `[metadata]` only for projects with
+decomposed field definitions. This works independently of MD002.
+
+For example, `Account.Region__c` needs `objects/Account/fields/Region__c.field-meta.xml`
+even if there is no local `Account.object-meta.xml`. For `Property__c.Region__c`, the
+check first requires a unique `Property__c.object-meta.xml`. This avoids additional field
+warnings when the parent object is missing. MD002 checks explicit object permissions only.
+Standard fields such as `Property__c.Name`, relationship paths, generated components
+and fields on unsupported object types are skipped.
 
 ## Aura JavaScript
 

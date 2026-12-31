@@ -290,7 +290,7 @@ pub fn all() -> Vec<&'static dyn Rule> {
     v.extend(regex::rules());
     v.extend(lwc::rules());
     v.extend(aura::rules());
-    v.push(&metadata::MissingApexClass);
+    v.extend(metadata::rules());
     v.sort_by_key(|r| r.meta().code);
     v
 }

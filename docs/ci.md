@@ -69,9 +69,9 @@ Pass the deployment manifest. Deleted files in `destructiveChanges.xml` have not
 A manifest with no supported members produces no findings. A named member with no matching
 file under the given paths produces a warning.
 
-With [MD001](rules.md#md001) enabled, a manifest containing only a `PermissionSet` or `Profile`
-still resolves classes from all package directories. A class-only manifest does not check
-unchanged permission files. Run a full check after deleting or renaming a class to find stale
+With [metadata rules](rules.md#salesforce-metadata) enabled, a manifest containing only a `PermissionSet` or `Profile`
+still resolves classes, objects and fields from all package directories. A definition-only manifest does not check
+unchanged permission files. Run a full check after deleting or renaming a class, object or field to find stale
 references. Cached scans recheck selected permission files on every run.
 
 ## GitHub code scanning
