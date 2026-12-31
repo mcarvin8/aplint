@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metadata benchmarks | aplint</title>
+<meta name="description" content="Compare Salesforce metadata validation times, memory and reference checks across aplint releases.">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+th.num, td.num {white-space:nowrap}
+th[scope=row] {font-weight:500}
+#status:empty {display:none}
+h2 {margin-top:30px}
+</style>
+</head>
+<body>
+<nav class="top"><a class="home" href="https://mcarvin8.github.io/" title="Matt Carvin's projects">mcarvin8 /</a><a class="brand" href="../">aplint</a><a href="../rules/">Rules</a><a href="../benchmarks/">Benchmarks</a><a href="../node/">Node</a><a href="../lsp/">LSP</a><a href="./" aria-current="page">Metadata</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
+<main>
+<h1>Metadata benchmarks</h1>
+<p>How long does it take to check references across a Salesforce project?
+Each release scans five pinned projects, then renames an Apex class to test whether
+cached scans catch the broken references.</p>
+<p id="status" role="status">Loading releases...</p>
+<div id="picker" hidden>
+  <label>Release <select id="release"></select></label>
+</div>
+<section id="report" hidden>
+<p id="summary"></p>
+<h2>Scan times</h2>
+<p>Median wall time in milliseconds, including CLI startup. Lower is faster.
+The manifest selects one LWC caller while the index still covers the project.
+Peak memory is measured separately for the uncached scan.</p>
+<div class="scroll"><table>
+<thead><tr><th>Project</th><th class="num">Files</th><th class="num">Uncached</th>
+<th class="num">Cached</th><th class="num">Manifest</th><th class="num">After rename</th>
+<th class="num">Peak RSS</th></tr></thead>
+<tbody id="times"></tbody></table></div>
+<h2>Reference checks</h2>
+<p>Cache hits count file entries. Metadata callers are checked again even on a hit,
+so a warm cache can take longer. Each rename must produce a missing Apex import (MD006)
+and the cached findings must match a fresh scan. Restoring the class must restore the original results.</p>
+<div class="scroll"><table>
+<thead><tr><th>Project</th><th class="num">Original findings</th>
+<th class="num">Cache hits (first sample)</th><th class="num">Callers affected</th>
+<th class="num">New missing imports</th></tr></thead>
+<tbody id="checks"></tbody></table></div>
+<h2>Default scans</h2>
+<p>Both versions run with isolated defaults and metadata checks disabled.
+These times include other changes between releases.</p>
+<div class="scroll"><table>
+<thead><tr><th>Project</th><th class="num" id="reference"></th>
+<th class="num" id="current"></th><th class="num">Time change</th></tr></thead>
+<tbody id="defaults"></tbody></table></div>
+<p><a id="raw">Download JSON</a> &middot; <a id="run">GitHub Actions run</a></p>
+</section>
+<h2>Enable metadata checks</h2>
+<p>In <code>aplint.toml</code>, enable only the types your checkout contains in full.
+A partial checkout can make valid references look broken.</p>
+<pre><code>[metadata]
+complete-apex-classes = true
+complete-custom-objects = true
+complete-custom-fields = true
+complete-flows = true</code></pre>
+<p>Run <code>aplint check force-app --select metadata --stats</code>.</p>
+<p><a href="../rules/#metadata">Rule catalog</a> &middot;
+<a href="https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#metadata-validation">Reproduce the benchmarks</a></p>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const picker = byId("release");
+async function read(file) {
+  const response = await fetch(file, {cache: "no-cache"});
+  if (!response.ok) throw new Error(file);
+  return response.json();
+}
+function row(id, project, values) {
+  const tr = byId(id).insertRow();
+  const th = document.createElement("th");
+  th.scope = "row";
+  const link = document.createElement("a");
+  link.href = `https://github.com/${project.repo}/tree/${project.revision}`;
+  link.textContent = project.name;
+  th.append(link);
+  tr.append(th);
+  for (const value of values) {
+    const cell = tr.insertCell();
+    cell.className = "num";
+    cell.textContent = value;
+  }
+}
+async function render() {
+  picker.disabled = true;
+  byId("report").hidden = true;
+  byId("status").textContent = "Loading report...";
+  try {
+    const file = picker.value + ".json";
+    const data = await read(file);
+    byId("summary").textContent = `${data.runs} timed runs per scenario on Linux. All ${data.controls.length} seeded reference errors were detected and cleared after repair.`;
+    byId("reference").textContent = "v" + data.reference;
+    byId("current").textContent = picker.value;
+    for (const id of ["times", "checks", "defaults"]) byId(id).replaceChildren();
+    for (const p of data.projects) {
+      const m = p.modes;
+      const ms = mode => mode.median_ms.toFixed(2) + " ms";
+      row("times", p, [m.uncached.samples[0].files, ms(m.uncached), ms(m.cached),
+        ms(m.manifest), ms(m.rename), (m.uncached.peak_kib / 1024).toFixed(1) + " MiB"]);
+      row("checks", p, [p.findings.length, m.cached.samples[0].cache.hits,
+        p.affected_callers, p.added_by_rule.MD006]);
+      const delta = 100 * (m.current_default.median_ms / m.reference_default.median_ms - 1);
+      row("defaults", p, [ms(m.reference_default), ms(m.current_default),
+        (delta > 0 ? "+" : "") + delta.toFixed(1) + "%"]);
+    }
+    byId("raw").href = file;
+    byId("run").href = "https://github.com/mcarvin8/aplint/actions/runs/" + data.run_id;
+    byId("report").hidden = false;
+    byId("status").textContent = "";
+  } catch {
+    byId("status").textContent = "Could not load the selected report. Try again later.";
+  } finally {
+    picker.disabled = false;
+  }
+}
+read("index.json").then(tags => {
+  if (!tags.length) {
+    byId("status").textContent = "Results will appear after the first stable release with metadata checks.";
+    return;
+  }
+  for (const tag of tags) picker.add(new Option(tag, tag));
+  picker.onchange = render;
+  byId("picker").hidden = false;
+  return render();
+}).catch(() => { byId("status").textContent = "Could not load the release list."; });
+</script>
+</body>
+</html>

@@ -104,7 +104,10 @@ class RuleCountsTest(unittest.TestCase):
         self.assertEqual(rule_counts(rules)['lwc_rules'], 0)
         rules.extend([dict(category='lwc')] * 3)
         self.assertEqual(rule_counts(rules), dict(apex_rules=2, flow_rules=1, regex_rules=1,
-                                                  appexchange_rules=1, lwc_rules=3, aura_rules=0))
+                                                  appexchange_rules=1, lwc_rules=3, aura_rules=0, metadata_rules=0))
+        counts = rule_counts([dict(category="metadata", code="MD001")])
+        self.assertEqual(counts["metadata_rules"], 1)
+        self.assertEqual(counts["apex_rules"], 0)
 
 
 class TypeScriptReportTest(unittest.TestCase):

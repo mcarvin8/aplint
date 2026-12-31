@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="assets/site.css?v=668ea85">
 </head>
 <body>
-<nav class="top"><a class="home" href="https://mcarvin8.github.io/" title="Matt Carvin's projects">mcarvin8 /</a><a class="brand" href="./">aplint</a><a href="rules/">Rules</a><a href="benchmarks/">Benchmarks</a><a href="node/">Node</a><a href="lsp/">LSP</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
+<nav class="top"><a class="home" href="https://mcarvin8.github.io/" title="Matt Carvin's projects">mcarvin8 /</a><a class="brand" href="./">aplint</a><a href="rules/">Rules</a><a href="benchmarks/">Benchmarks</a><a href="node/">Node</a><a href="lsp/">LSP</a><a href="metadata/">Metadata</a><a href="https://github.com/mcarvin8/aplint">GitHub</a></nav>
 <main>
   <section class="hero">
     <img src="assets/aplint-vscode.png" width="128" height="128" alt="">
@@ -145,6 +145,11 @@ npx aplint check force-app</code></pre>
       <p>Code Analyzer's Flow Scanner rules by the same names, including its dataflow rules for user data and
         record updates, followed across subflows. Lightning Flow Scanner rule names select the matching
         rule.</p></div>
+    <div class="feature" id="metadata-feature" hidden><h3>Salesforce metadata</h3>
+      <p>Catch broken references in permission sets, Flows and LWC imports.
+        Enable the <a href="rules/#metadata"><span id="metadata-count"></span> metadata rules</a>
+        for the parts of your project you keep complete.
+        <a href="metadata/">View scan times and memory use</a>.</p></div>
     <div class="feature" id="aura-feature" hidden><h3>Aura JavaScript</h3>
       <p>Check controllers, helpers and renderers for deprecated calls and invalid
         <a href="rules/#aura">Aura APIs</a>. Include optional Lightning Locker checks
@@ -300,6 +305,8 @@ steps:
   document.getElementById("version").textContent = `Latest release: v${r.aplint}`;
   document.getElementById("regex-feature").hidden = !r.regex_rules;
   document.getElementById("lwc-feature").hidden = !r.lwc_rules;
+  document.getElementById("metadata-feature").hidden = !r.metadata_rules;
+  document.getElementById("metadata-count").textContent = r.metadata_rules || "";
   document.getElementById("aura-feature").hidden = !r.aura_rules;
   const cpdLink = document.getElementById("cpd-benchmark");
   if (r.cpd_speedup) {
@@ -337,7 +344,7 @@ steps:
     a.querySelector(".label").textContent = label; a.querySelector(".value").textContent = value;
     const t = document.createElement("div"); t.className = "tile"; t.append(a); box.append(t);
   }
-  const groups = [r.apex_rules, r.flow_rules, r.regex_rules, r.appexchange_rules, r.lwc_rules, r.aura_rules].filter(Boolean);
+  const groups = [r.apex_rules, r.flow_rules, r.regex_rules, r.appexchange_rules, r.lwc_rules, r.aura_rules, r.metadata_rules].filter(Boolean);
   const total = groups.reduce((sum, count) => sum + count, 0);
   document.getElementById("stats-note").textContent =
     `${total} rules across ${groups.length} groups. ` +
