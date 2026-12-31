@@ -108,8 +108,7 @@ permission or changing a Flow target requires a developer decision.
 ## Implementation status
 
 The Rust library exposes [`metadata::Index`](../src/metadata.rs) for explicit project
-lookups. Build it once per project and reuse it across referring files. Normal lint
-runs do not construct it. No metadata diagnostics or CLI settings ship with the index.
+lookups. Build it once per project and reuse it across referring files. Workspace scans build it for [MD001](rules.md#md001) when the project opts in.
 
 ```rust
 use aplint::{config::Config, metadata::{Index, Kind, Resolution}};
@@ -135,6 +134,6 @@ decomposed fields and source-format Flows. Callers still need to validate the re
 syntax and decide whether the source format is supported. Method signatures, XML contents,
 package visibility and editor overlays remain outside this lookup.
 
-The next step is the opt-in permission class check with manifest support and source ranges.
+Next, extend permission validation to custom objects and fields with separate completeness settings.
 
 [Roadmap](roadmap.md)

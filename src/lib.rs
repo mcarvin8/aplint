@@ -82,6 +82,7 @@ pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
     xpath: xpath::Dispatch<'r>,
     custom: Option<&'r config::Config>,
+    access: Option<Box<rules::metadata::Access>>,
     text: rules::regex::Scanner,
     lwc: rules::lwc::Scanner,
     aura: rules::aura::Scanner,
@@ -125,6 +126,7 @@ impl<'r> Linter<'r> {
         Linter {
             xpath: xpath::Dispatch::default(),
             custom: None,
+            access: None,
             text: rules::regex::Scanner::new(&rules),
             lwc: rules::lwc::Scanner::new(&rules),
             aura: rules::aura::Scanner::new(&rules),
@@ -257,12 +259,17 @@ impl<'r> Linter<'r> {
         !self.xpath.is_empty() || self.rules.iter().any(|r| r.meta().is_apex())
     }
 
-    /// Whether a selected Regex rule scans this file.
+    /// Whether a selected text or workspace metadata rule scans this file.
     pub fn has_text_rules_for(&self, path: &std::path::Path) -> bool {
-        self.text.applies(path)
+        self.checks_access(path)
+            || self.text.applies(path)
             || self
                 .custom
                 .is_some_and(|cfg| cfg.matching_regex(path).next().is_some())
+    }
+
+    fn checks_access(&self, path: &std::path::Path) -> bool {
+        self.access.is_some() && rules::metadata::applies(path)
     }
 
     fn checks_javascript(&self, path: &std::path::Path) -> bool {
@@ -296,6 +303,9 @@ impl<'r> Linter<'r> {
     }
 
     fn finish(&self, path: &str, src: &str, mut out: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        if let Some(access) = &self.access {
+            access.scan(path, src, &mut out);
+        }
         self.text.scan(path, src, self.custom, &mut out);
         if !self.options.severity.is_empty() {
             for d in &mut out {

@@ -158,7 +158,14 @@ pub const FILE_NAMES: &[&str] = &["aplint.toml", ".aplint.toml"];
 
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+struct MetadataSettings {
+    complete_apex_classes: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 struct Raw {
+    metadata: MetadataSettings,
     regex: Vec<RegexSpec>,
     xpath: Vec<XPathSpec>,
     select: Vec<String>,
@@ -182,6 +189,8 @@ pub struct Config {
     pub ignore: Vec<String>,
     /// Rule options.
     pub options: Options,
+    /// Assert a complete inventory of local Apex classes for metadata checks.
+    pub complete_apex_classes: bool,
     exclude: Patterns,
     pub(crate) custom: Vec<CustomRule>,
     per_file_ignores: Vec<(Patterns, Vec<Cow<'static, str>>)>,
@@ -197,6 +206,7 @@ impl Config {
             select: vec![],
             ignore: vec![],
             options: Options::default(),
+            complete_apex_classes: false,
             exclude: Patterns::default(),
             custom: vec![],
             per_file_ignores: vec![],
@@ -308,6 +318,7 @@ impl Config {
             select: raw.select,
             ignore: raw.ignore,
             options,
+            complete_apex_classes: raw.metadata.complete_apex_classes,
             exclude: Patterns::new(&raw.exclude)?,
             custom,
             per_file_ignores,
@@ -335,7 +346,11 @@ impl Config {
             .into_iter()
             .filter(|r| {
                 if select.is_empty() {
-                    r.meta().category != rules::Category::Locker
+                    match r.meta().category {
+                        rules::Category::Locker => false,
+                        rules::Category::Metadata => self.complete_apex_classes,
+                        _ => true,
+                    }
                 } else {
                     select.iter().any(|s| rules::matches(r.meta(), s))
                 }

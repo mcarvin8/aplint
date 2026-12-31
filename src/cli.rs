@@ -108,7 +108,7 @@ enum Command {
         /// Save current findings and exit successfully (default aplint-baseline.json).
         #[arg(long, value_name = "PATH", num_args=0..=1, default_missing_value="aplint-baseline.json", conflicts_with="baseline")]
         generate_baseline: Option<PathBuf>,
-        /// Only lint the Apex, Flow, Aura and LWC bundle members in this package.xml
+        /// Limit findings to supported members in this package.xml
         /// (repeat to combine manifests)
         #[arg(long, value_name = "PATH")]
         manifest: Vec<PathBuf>,

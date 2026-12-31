@@ -58,14 +58,21 @@ Rust callers can use `Workspace::generate_baseline` and `Workspace::lint_with_ba
 
 ## Linting only what a pull request changes
 
-`--manifest` limits a run to the `ApexClass`, `ApexTrigger`, `Flow`, `AuraDefinitionBundle` and `LightningComponentBundle` members of a `package.xml` (`*` means all of that type; other metadata types are ignored). Repeat it to combine manifests. With [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta), a pull request's checks can lint just the classes, triggers, flows, Aura bundles and LWC bundles it changes:
+`--manifest` limits a run to the `ApexClass`, `ApexTrigger`, `Flow`, `PermissionSet`, `Profile`, `AuraDefinitionBundle` and `LightningComponentBundle` members of a `package.xml` (`*` means all of that type; other metadata types are ignored). Repeat it to combine manifests. With [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta), a pull request can lint just the members it changes.
 
 ```sh
 sf sgd source delta --from origin/main --to HEAD --output-dir changes
 aplint check force-app --manifest changes/package/package.xml
 ```
 
-Pass the deployment manifest, not `destructiveChanges.xml`: deleted files have nothing to lint. A manifest with no Apex or Flow members lints nothing and exits `0`, so a pull request that changes no Apex passes. A member with no matching file under the given paths prints a warning, not an error.
+Pass the deployment manifest. Deleted files in `destructiveChanges.xml` have nothing to lint.
+A manifest with no supported members produces no findings. A named member with no matching
+file under the given paths produces a warning.
+
+With [MD001](rules.md#md001) enabled, a manifest containing only a `PermissionSet` or `Profile`
+still resolves classes from all package directories. A class-only manifest does not check
+unchanged permission files. Run a full check after deleting or renaming a class to find stale
+references. Cached scans recheck selected permission files on every run.
 
 ## GitHub code scanning
 

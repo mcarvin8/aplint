@@ -30,6 +30,7 @@ mod errorprone;
 pub(crate) mod flow;
 mod javascript;
 pub(crate) mod lwc;
+pub(crate) mod metadata;
 mod performance;
 pub(crate) mod regex;
 mod security;
@@ -59,10 +60,11 @@ pub enum Category {
     Aura,
     Locker,
     AppExchange,
+    Metadata,
 }
 
 impl Category {
-    pub const ALL: [Category; 13] = [
+    pub const ALL: [Category; 14] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
@@ -76,6 +78,7 @@ impl Category {
         Category::Aura,
         Category::Locker,
         Category::AppExchange,
+        Category::Metadata,
     ];
 
     /// The category's name: PMD's (also its ruleset file name), or `flow`.
@@ -94,6 +97,7 @@ impl Category {
             Category::Aura => "aura",
             Category::Locker => "locker",
             Category::AppExchange => "appexchange",
+            Category::Metadata => "metadata",
         }
     }
 }
@@ -125,7 +129,12 @@ impl Meta {
     pub fn is_apex(&self) -> bool {
         !matches!(
             self.category,
-            Category::Flow | Category::Regex | Category::Lwc | Category::Aura | Category::Locker
+            Category::Metadata
+                | Category::Flow
+                | Category::Regex
+                | Category::Lwc
+                | Category::Aura
+                | Category::Locker
         )
     }
 
@@ -161,7 +170,7 @@ impl Meta {
             )
         } else if matches!(
             self.category,
-            Category::Lwc | Category::Aura | Category::Locker
+            Category::Metadata | Category::Lwc | Category::Aura | Category::Locker
         ) {
             format!(
                 "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#{}",
@@ -281,6 +290,7 @@ pub fn all() -> Vec<&'static dyn Rule> {
     v.extend(regex::rules());
     v.extend(lwc::rules());
     v.extend(aura::rules());
+    v.push(&metadata::MissingApexClass);
     v.sort_by_key(|r| r.meta().code);
     v
 }

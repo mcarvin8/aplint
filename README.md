@@ -142,7 +142,8 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | [Lightning Locker (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lightning-locker) | 3 | `locker` |
 | [LWC JavaScript and TypeScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript-and-typescript) | 48 | `lwc` |
 | Regex | 6 | `regex` |
-| **Total** | **158** | `ALL` |
+| [Salesforce metadata (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#md001) | 1 | `metadata` |
+| **Total** | **159** | `ALL` |
 
 Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --format json` for the rules selected in your project.
 
@@ -234,7 +235,7 @@ See [baseline matching and refresh](https://github.com/mcarvin8/aplint/blob/main
 
 ### Linting only what a pull request changes
 
-Use `aplint check force-app --manifest changes/package.xml` to report findings for the classes, triggers and flows in a [deployment manifest](https://github.com/mcarvin8/aplint/blob/main/docs/ci.md#linting-only-what-a-pull-request-changes).
+Use `aplint check force-app --manifest changes/package.xml` to report findings for the supported members of a [deployment manifest](https://github.com/mcarvin8/aplint/blob/main/docs/ci.md#linting-only-what-a-pull-request-changes).
 
 ### GitHub code scanning
 

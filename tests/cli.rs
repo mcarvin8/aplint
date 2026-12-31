@@ -26,6 +26,10 @@ fn codes_are_unique_and_match_category() {
         let m = r.meta();
         let digit = match m.category {
             rules::Category::AppExchange => '0',
+            rules::Category::Metadata => {
+                assert!(m.code.starts_with("MD"));
+                '0'
+            }
             rules::Category::BestPractices => '1',
             rules::Category::CodeStyle => '2',
             rules::Category::Design => '3',

@@ -238,3 +238,36 @@ properties={method='debug',team='Support'}
     fs::write(&config, policy.replace("MethodName", "FullMethodName")).unwrap();
     assert_eq!(compare(root, &[], "misses=1").trim(), "[]");
 }
+
+#[test]
+fn cached_permission_files_follow_class_changes_outside_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['MD001']\n[metadata]\ncomplete-apex-classes=true",
+    )
+    .unwrap();
+    fs::write(
+        root.join("Admin.profile-meta.xml"),
+        "<Profile><classAccesses><apexClass>Service</apexClass></classAccesses></Profile>",
+    )
+    .unwrap();
+    fs::write(
+        root.join("package.xml"),
+        "<Package><types><members>Admin</members><name>Profile</name></types></Package>",
+    )
+    .unwrap();
+    let args = ["--manifest", "package.xml"];
+    assert!(compare(root, &args, "misses=1").contains("MD001"));
+    let class = root.join("Service.cls");
+    fs::write(&class, "class Service {}").unwrap();
+    assert!(!compare(root, &args, "misses=1").contains("MD001"));
+    fs::remove_file(class).unwrap();
+    assert!(compare(root, &args, "misses=1").contains("MD001"));
+}

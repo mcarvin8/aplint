@@ -88,6 +88,10 @@ impl Workspace {
     /// Build a source linter with the selected built-in and custom rules.
     pub fn linter(&self) -> Linter<'_> {
         let mut linter = Linter::with_options(self.rules.clone(), self.config.options.clone());
+        if self.config.complete_apex_classes && self.rules.iter().any(|r| r.meta().code == "MD001")
+        {
+            linter.access = Some(Box::default());
+        }
         if !self.custom_rules().is_empty() {
             linter.custom = Some(&self.config);
             linter.xpath = self
@@ -189,7 +193,7 @@ impl Workspace {
         if let Some(m) = &self.manifest {
             files.retain(|f| m.includes(f));
             if m.is_empty() {
-                warnings.push("the manifest lists no Apex classes, triggers or flows".to_owned());
+                warnings.push("the manifest lists no Apex classes, triggers or flows, Lightning bundles, permission sets or profiles".to_owned());
             }
             for member in m.missing(files) {
                 warnings.push(format!(
@@ -230,6 +234,9 @@ impl Workspace {
             prepare_flows(&mut linter, &files);
         }
         self.scope(&mut files, &mut warnings);
+        if let Some(access) = &mut linter.access {
+            access.prepare(&files, config)?;
+        }
         let read_errors = std::sync::Mutex::new(Vec::new());
         let mut diags: Vec<Diagnostic> = files
             .par_iter()

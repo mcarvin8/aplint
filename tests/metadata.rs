@@ -199,3 +199,176 @@ fn a_project_without_a_namespace_does_not_assume_foreign_ownership() {
     assert_eq!(ix.resolve(ApexClass, "shop.Here"), Unknown);
     assert_eq!(ix.resolve(ApexClass, "Unrelated"), Missing);
 }
+
+const ENABLED: &str = "[metadata]\ncomplete-apex-classes=true";
+const PROFILE: &str = r#"<Profile>
+  <classAccesses><apexClass>Missing</apexClass></classAccesses>
+</Profile>"#;
+
+fn workspace(root: &Path, settings: &str) -> aplint::Workspace {
+    aplint::Workspace::new(Config::parse(settings, root).unwrap()).unwrap()
+}
+
+#[test]
+fn missing_class_requires_an_explicit_complete_inventory_and_selected_rule() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let profile = write(root, "src/Admin.profile-meta.xml", PROFILE);
+    let active = workspace(root, ENABLED);
+    assert!(active.lint(&[&profile]).unwrap().diagnostics.is_empty());
+    project(root, &["src"]);
+    assert!(
+        !workspace(root, "")
+            .rules()
+            .iter()
+            .any(|r| r.meta().code == "MD001")
+    );
+    for settings in [
+        "",
+        "select=['ALL']",
+        "select=['MD001']",
+        "ignore=['metadata']\n[metadata]\ncomplete-apex-classes=true",
+        "select=['metadata']\n[metadata]\ncomplete-apex-classes=false",
+    ] {
+        assert!(
+            workspace(root, settings)
+                .lint(&[&profile])
+                .unwrap()
+                .diagnostics
+                .is_empty(),
+            "{settings}"
+        );
+    }
+    let metadata_only = workspace(root, "select=['MD001']");
+    assert_eq!(metadata_only.lint(&[root]).unwrap().files_checked, 0);
+    let report = active.lint(&[&profile]).unwrap();
+    assert_eq!(report.diagnostics.len(), 1);
+    let d = &report.diagnostics[0];
+    assert_eq!(d.code, "MD001");
+    assert_eq!(d.rule, "MissingApexClass");
+    assert_eq!(d.category, "metadata");
+    assert_eq!(d.severity.as_str(), "warning");
+    assert!(d.message.contains("'Missing'"));
+    let ignored = workspace(
+        root,
+        &format!("{ENABLED}\n[per-file-ignores]\n'*.profile-meta.xml'=['MD001']"),
+    );
+    assert!(ignored.lint(&[&profile]).unwrap().diagnostics.is_empty());
+    let baseline = root.join("baseline.json");
+    active.generate_baseline(&[&profile], &baseline).unwrap();
+    assert!(
+        active
+            .lint_with_baseline(&[&profile], &baseline)
+            .unwrap()
+            .diagnostics
+            .is_empty()
+    );
+    project(root, &["src", "missing"]);
+    assert!(active.lint(&[&profile]).unwrap().diagnostics.is_empty());
+}
+
+#[test]
+fn manifest_restricts_callers_and_keeps_other_packages_visible() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["core", "ui"]);
+    write(root, "core/classes/Present.cls", "class Present {}");
+    write(root, "ui/Admin.profile-meta.xml", PROFILE);
+    write(
+        root,
+        "ui/Other.permissionset-meta.xml",
+        &PROFILE.replace("Profile", "PermissionSet"),
+    );
+    let file = write(
+        root,
+        "ui/Admin.permissionset-meta.xml",
+        r#"<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+<classAccesses><apexClass>shop.PRESENT</apexClass></classAccesses>
+<classAccesses><apexClass>pay.Other</apexClass></classAccesses>
+<classAccesses><apexClass>unknown.Other</apexClass></classAccesses>
+<classAccesses><apexClass>
+    Gone
+</apexClass><enabled>false</enabled></classAccesses>
+</PermissionSet>"#,
+    );
+    let manifest = write(
+        root,
+        "package.xml",
+        "<Package><types><members>admin</members><name>PermissionSet</name></types></Package>",
+    );
+    let settings =
+        format!("select=['MissingApexClass']\n{ENABLED}\n[rules.MD001]\nseverity='error'");
+    let ws = workspace(root, &settings)
+        .with_manifests(&[&manifest])
+        .unwrap();
+    let report = ws.lint(&[root.join("ui")]).unwrap();
+    assert_eq!(report.files_checked, 1);
+    assert!(report.warnings.is_empty());
+    assert_eq!(report.diagnostics.len(), 1);
+    let d = &report.diagnostics[0];
+    assert_eq!(Path::new(&d.path), file);
+    assert_eq!((d.line, d.column), (6, 5));
+    assert_eq!(d.severity.as_str(), "error");
+    assert!(d.message.contains("Gone"));
+    let profiles = write(
+        root,
+        "profiles.xml",
+        "<Package><types><members>*</members><name>Profile</name></types></Package>",
+    );
+    let ws = workspace(root, &settings)
+        .with_manifests(&[manifest, profiles])
+        .unwrap();
+    let report = ws.lint(&[root]).unwrap();
+    assert_eq!(report.files_checked, 2);
+    assert_eq!(report.diagnostics.len(), 2);
+}
+
+#[test]
+fn only_direct_literal_class_access_values_in_salesforce_documents_count() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["src"]);
+    let ws = workspace(root, &format!("select=['metadata']\n{ENABLED}"));
+    for name in [
+        "Bad.profile-meta.xml",
+        "Bad.permissionset-meta.xml",
+        "Unrelated.xml",
+    ] {
+        write(
+            root,
+            &format!("src/{name}"),
+            "<Profile><classAccesses><apexClass>Invalid</apexClass>",
+        );
+    }
+    write(root, "src/Wrong.permissionset-meta.xml", PROFILE);
+    write(
+        root,
+        "src/Foreign.profile-meta.xml",
+        &PROFILE.replace("<Profile>", r#"<Profile xmlns="urn:other">"#),
+    );
+    write(root, "src/NotMetadata.xml", PROFILE);
+    write(
+        root,
+        "src/Real.profile-meta.xml",
+        r#"<Profile xmlns:f="urn:other">
+<apexClass>WrongParent</apexClass>
+<other><apexClass>Nested</apexClass></other>
+<classAccesses>
+  <other>WrongChild</other>
+  <f:apexClass>Foreign</f:apexClass>
+  <apexClass/>
+  <apexClass>  </apexClass>
+  <apexClass>Part<!-- comment -->Two</apexClass>
+  <apexClass><other>Part</other></apexClass>
+  <apexClass>One</apexClass>
+  <apexClass><![CDATA[ Two ]]></apexClass>
+</classAccesses>
+</Profile>"#,
+    );
+    let report = ws.lint(&[root]).unwrap();
+    assert_eq!(report.files_checked, 5);
+    let ds = report.diagnostics;
+    assert_eq!(ds.len(), 2, "{ds:?}");
+    assert_eq!((ds[0].line, ds[0].column), (11, 14));
+    assert_eq!((ds[1].line, ds[1].column), (12, 24));
+}

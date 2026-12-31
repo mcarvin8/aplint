@@ -29,6 +29,34 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 
 Use `aplint rules --select flow --format json` to inspect aliases. See [Flow compatibility](compatibility.md#flow-rules) for subflow analysis and known differences.
 
+## Salesforce metadata
+
+### MD001
+
+**MissingApexClass** warns when a permission set or profile names a local Apex class
+that is absent from the project's package directories. Enable this only in a checkout
+containing every local Apex class. Add the following table to `aplint.toml`.
+
+```toml
+[metadata]
+complete-apex-classes = true
+```
+
+Run `aplint check force-app --select metadata` to check only metadata. The default
+selection includes MD001 once enabled. If your config lists selectors, add `MD001`,
+`MissingApexClass` or `metadata`. Selecting `ALL` alone cannot assert completeness.
+
+The check reads direct `classAccesses/apexClass` values in `.permissionset-meta.xml`
+and `.profile-meta.xml` files, including entries with `enabled` set to false. It points
+to the class name. It does not change access grants. A class in another package directory
+can satisfy the reference even when the [manifest](ci.md#linting-only-what-a-pull-request-changes)
+or input path lists only the caller.
+
+The nearest `sfdx-project.json` defines the lookup scope. Missing packages, excluded
+class files, ambiguous names, external or unknown namespaces and malformed XML do not
+produce missing-class findings. Use per-file ignores, severity overrides or a baseline
+to manage exceptions. This check runs in CLI and Rust workspace scans only.
+
 ## Aura JavaScript
 
 Run `aplint check force-app --select aura` to scan controllers, helpers and renderers
@@ -471,7 +499,7 @@ Use [custom Regex rules](configuration.md#custom-regex-rules) for project conven
 | AL904 | XML, including Flow metadata |
 | AL906 | Apex classes with companion metadata |
 
-With all rules enabled, directory scans include text files such as Markdown and JavaScript. Use `exclude` for generated or vendored files, or `--ignore AL903` to disable the built-in all-text check. The manifest filter still limits findings to the selected classes, triggers and flows.
+With all rules enabled, directory scans include text files such as Markdown and JavaScript. Use `exclude` for generated or vendored files, or `--ignore AL903` to disable the built-in all-text check. The manifest filter still limits findings to the selected members.
 
 AL904 flags API versions at or below the Salesforce release from three years ago, using Code Analyzer's seasonal cutoff. It also checks `.flow-meta.xml`. AL906 looks for a private method in a virtual or abstract class and checks the adjacent `-meta.xml` for an API version below 61.0. Missing metadata skips AL906.
 

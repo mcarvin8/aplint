@@ -69,7 +69,9 @@ fn rule_fixtures() {
         // An Apex fixture's `-meta.xml` (its API version) isn't a fixture.
         .filter(|p| {
             let p = p.to_str().unwrap();
-            aplint::flow::is_flow_path(p) || !p.ends_with("-meta.xml")
+            aplint::flow::is_flow_path(p)
+                || p.ends_with(".permissionset-meta.xml")
+                || !p.ends_with("-meta.xml")
         })
         .collect();
     entries.sort();
@@ -121,11 +123,27 @@ fn rule_fixtures() {
         } else {
             path.clone()
         };
-        let got: Vec<usize> = linter
-            .lint(shown.to_str().unwrap(), &src)
-            .into_iter()
-            .map(|d| d.line)
-            .collect();
+        let findings = if rule.meta().category == rules::Category::Metadata {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            fs::write(
+                root.join("sfdx-project.json"),
+                r#"{"packageDirectories":[{"path":"."}]}"#,
+            )
+            .unwrap();
+            fs::write(root.join(file), &src).unwrap();
+            let mut config = aplint::config::Config::new(root);
+            config.complete_apex_classes = true;
+            config.select = vec![code.to_owned()];
+            aplint::Workspace::new(config)
+                .unwrap()
+                .lint(&[root])
+                .unwrap()
+                .diagnostics
+        } else {
+            linter.lint(shown.to_str().unwrap(), &src)
+        };
+        let got: Vec<usize> = findings.into_iter().map(|d| d.line).collect();
         if got != want {
             failures.push(format!(
                 "{}: expected findings on lines {want:?}, got {got:?}",
