@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.3](https://github.com/mcarvin8/aplint/compare/v0.13.2...v0.13.3) - 2026-12-31
+
+### ⛰️ Features
+
+
+- Scan all six CPD languages in one command ([#137](https://github.com/mcarvin8/aplint/pull/137)) - ([2698c6d](https://github.com/mcarvin8/aplint/commit/2698c6ded61782ccea3eb1824e6d7add3cacda0f))
+- Detect duplicate XML in Salesforce metadata ([#136](https://github.com/mcarvin8/aplint/pull/136)) - ([a4cf913](https://github.com/mcarvin8/aplint/commit/a4cf91366bbc80f90acbf9580b9cf5a286f2bea7))
+- Detect duplicate Visualforce code in pages and components ([#135](https://github.com/mcarvin8/aplint/pull/135)) - ([977f97b](https://github.com/mcarvin8/aplint/commit/977f97b38834ec2b7c07f6121ae9ec7869543b75))
+- Detect duplicate HTML in LWC templates and Aura components ([#134](https://github.com/mcarvin8/aplint/pull/134)) - ([3a4304e](https://github.com/mcarvin8/aplint/commit/3a4304e7990a1490db3932ee5d2a458222c0fa16))
+- Detect duplicate JavaScript and TypeScript with aplint cpd ([#133](https://github.com/mcarvin8/aplint/pull/133)) - ([3681d57](https://github.com/mcarvin8/aplint/commit/3681d57325d8af954fe9feecc214715e9e29a2f7))
+
+### 📚 Documentation
+
+
+- Fix logo link for external sites - ([2b92000](https://github.com/mcarvin8/aplint/commit/2b920004289acdd89ec4b0d34ef26fa8baad0517))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Benchmark all six CPD languages against PMD ([#138](https://github.com/mcarvin8/aplint/pull/138)) - ([e08f827](https://github.com/mcarvin8/aplint/commit/e08f82707906f1e563f0bf494f6ef09d06361ae4))
+- Benchmark Apex CPD performance and parity against PMD ([#131](https://github.com/mcarvin8/aplint/pull/131)) - ([66fddf7](https://github.com/mcarvin8/aplint/commit/66fddf726c9c19d14696e59f46f10eaf9f79422a))
+
+
 ## [0.13.2](https://github.com/mcarvin8/aplint/compare/v0.13.1...v0.13.2) - 2026-12-30
 
 ### ⛰️ Features
