@@ -6,6 +6,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0](https://github.com/mcarvin8/aplint/compare/v0.13.3...v0.14.0) - 2026-12-31
+
+### ⛰️ Features
+
+
+- *(metadata)* Validate LWC schema imports for custom objects and fields ([#146](https://github.com/mcarvin8/aplint/pull/146)) - ([d07c781](https://github.com/mcarvin8/aplint/commit/d07c781e7937a8e2c6057924875ab5ce57a82b13))
+- *(metadata)* Validate LWC Apex imports and method exposure ([#145](https://github.com/mcarvin8/aplint/pull/145)) - ([5ece22f](https://github.com/mcarvin8/aplint/commit/5ece22f51358558c82387679abce7e1d7713f2c0))
+- *(metadata)* Validate Flow Apex action and subflow references ([#144](https://github.com/mcarvin8/aplint/pull/144)) - ([dfe2169](https://github.com/mcarvin8/aplint/commit/dfe21695e04b45c5a2f293fd1cec6ecd158536ce))
+- *(metadata)* Check custom object and field references in permissions ([#143](https://github.com/mcarvin8/aplint/pull/143)) - ([dffac44](https://github.com/mcarvin8/aplint/commit/dffac44241cf6a08c13579a298f26398890c38a0))
+- *(metadata)* Flag missing Apex classes in permission sets and profiles ([#142](https://github.com/mcarvin8/aplint/pull/142)) - ([b3e82d0](https://github.com/mcarvin8/aplint/commit/b3e82d0280206478c776d0606706dbc533958e75))
+- *(metadata)* Index Salesforce declarations across project packages ([#141](https://github.com/mcarvin8/aplint/pull/141)) - ([d270fa0](https://github.com/mcarvin8/aplint/commit/d270fa0dbbec33ef2098fed20ec83259196ac955))
+
+### 🐛 Bug Fixes
+
+
+- *(metadata)* Report only enabled checks and clarify inventory requirements ([#148](https://github.com/mcarvin8/aplint/pull/148)) - ([e0bb26f](https://github.com/mcarvin8/aplint/commit/e0bb26f4b158a4a715d57819a8411a6aa5079b53))
+
+### 📚 Documentation
+
+
+- Audit Salesforce metadata validation across five projects ([#139](https://github.com/mcarvin8/aplint/pull/139)) - ([a0b4bfb](https://github.com/mcarvin8/aplint/commit/a0b4bfb577a22d4d2c82be4f36b8383fda1f48ec))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Publish metadata benchmarks on GitHub Pages ([#149](https://github.com/mcarvin8/aplint/pull/149)) - ([d0c9da5](https://github.com/mcarvin8/aplint/commit/d0c9da5641c56302ea2a3d9f7dd22931c544fb5a))
+- Benchmark metadata validation and verify reference detection ([#147](https://github.com/mcarvin8/aplint/pull/147)) - ([8340a65](https://github.com/mcarvin8/aplint/commit/8340a65343bc2a91319d603848433cccb290a7fc))
+
+
 ## [0.13.3](https://github.com/mcarvin8/aplint/compare/v0.13.2...v0.13.3) - 2026-12-31
 
 ### ⛰️ Features
