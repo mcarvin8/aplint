@@ -400,6 +400,8 @@ fn xml_manifest_uses_sidecar_owners() {
             "Panel",
             "aura/Panel/Panel.cmp-meta.xml",
         ),
+        ("PermissionSet", "Seller", "Seller.permissionset-meta.xml"),
+        ("Profile", "Agent", "Agent.profile-meta.xml"),
         ("ApexPage", "View", "View.page-meta.xml"),
         ("ApexComponent", "Widget", "Widget.component-meta.xml"),
     ];

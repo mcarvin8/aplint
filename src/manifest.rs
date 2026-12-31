@@ -1,7 +1,7 @@
-//! Scoping a run to the Apex, Flow, Aura and LWC bundles in a `package.xml`
+//! Scoping a run to the Apex, Flow, permission files, Aura and LWC bundles in a `package.xml`
 //! manifest, such as one sfdx-git-delta writes for a pull request.
 //!
-//! Match ApexClass, ApexTrigger and Flow by file name and LightningComponentBundle or AuraDefinitionBundle
+//! Match Apex, Flow and permission files by name and LightningComponentBundle or AuraDefinitionBundle
 //! by bundle directory. Matching is case-insensitive and supports a wildcard member.
 
 use anyhow::{Context, Result, bail};
@@ -24,12 +24,14 @@ impl Members {
 }
 
 /// Metadata types the manifest is read for, in `Manifest::members` order.
-const TYPES: [&str; 5] = [
+const TYPES: [&str; 7] = [
     "ApexClass",
     "ApexTrigger",
     "Flow",
     "LightningComponentBundle",
     "AuraDefinitionBundle",
+    "PermissionSet",
+    "Profile",
 ];
 
 /// The index in [`TYPES`] of the file at `path`, and its member name.
@@ -37,6 +39,12 @@ fn member(path: &Path) -> Option<(usize, &str)> {
     let file = path.file_name()?.to_str()?;
     if let Some(name) = crate::flow::flow_name(file) {
         return Some((2, name));
+    }
+    if let Some(name) = file.strip_suffix(".permissionset-meta.xml") {
+        return Some((5, name));
+    }
+    if let Some(name) = file.strip_suffix(".profile-meta.xml") {
+        return Some((6, name));
     }
     let stem = path.file_stem()?.to_str()?;
     match path.extension()?.to_str()? {
@@ -153,6 +161,9 @@ impl Manifest {
     }
 
     pub(crate) fn includes_cpd(&self, path: &Path) -> bool {
+        if crate::rules::metadata::applies(path) {
+            return self.includes(path);
+        }
         // Scope metadata sidecars like their source files, even when the source
         // itself is absent. Keep this mapping local to CPD.
         let source = path
