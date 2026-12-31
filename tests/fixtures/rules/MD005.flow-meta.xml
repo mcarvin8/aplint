@@ -1,0 +1,5 @@
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <subflows>
+        <flowName>Deleted_Flow</flowName> <!-- expect: MD005 -->
+    </subflows>
+</Flow>

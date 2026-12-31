@@ -82,7 +82,7 @@ pub struct Linter<'r> {
     rules: Vec<&'r dyn Rule>,
     xpath: xpath::Dispatch<'r>,
     custom: Option<&'r config::Config>,
-    access: Option<Box<rules::metadata::Access>>,
+    metadata: Option<Box<rules::metadata::Scanner>>,
     text: rules::regex::Scanner,
     lwc: rules::lwc::Scanner,
     aura: rules::aura::Scanner,
@@ -126,7 +126,7 @@ impl<'r> Linter<'r> {
         Linter {
             xpath: xpath::Dispatch::default(),
             custom: None,
-            access: None,
+            metadata: None,
             text: rules::regex::Scanner::new(&rules),
             lwc: rules::lwc::Scanner::new(&rules),
             aura: rules::aura::Scanner::new(&rules),
@@ -261,15 +261,17 @@ impl<'r> Linter<'r> {
 
     /// Whether a selected text or workspace metadata rule scans this file.
     pub fn has_text_rules_for(&self, path: &std::path::Path) -> bool {
-        self.checks_access(path)
+        self.checks_metadata(path)
             || self.text.applies(path)
             || self
                 .custom
                 .is_some_and(|cfg| cfg.matching_regex(path).next().is_some())
     }
 
-    fn checks_access(&self, path: &std::path::Path) -> bool {
-        self.access.is_some() && rules::metadata::applies(path)
+    fn checks_metadata(&self, path: &std::path::Path) -> bool {
+        self.metadata
+            .as_ref()
+            .is_some_and(|scanner| scanner.applies(path))
     }
 
     fn checks_javascript(&self, path: &std::path::Path) -> bool {
@@ -280,6 +282,12 @@ impl<'r> Linter<'r> {
     pub fn lint(&self, path: &str, src: &str) -> Vec<Diagnostic> {
         let out = if flow::is_flow_path(path) {
             self.lint_flow(path, src)
+        } else if let Some(scanner) = self.metadata.as_ref().filter(|s| s.applies(path.as_ref())) {
+            let mut out = Vec::new();
+            if let Ok(doc) = roxmltree::Document::parse(src) {
+                scanner.scan(path, &doc, &mut out);
+            }
+            out
         } else if self.lwc.applies(path.as_ref()) {
             self.lwc.scan(path, src, &self.options)
         } else if self.aura.applies(path.as_ref()) {
@@ -303,9 +311,6 @@ impl<'r> Linter<'r> {
     }
 
     fn finish(&self, path: &str, src: &str, mut out: Vec<Diagnostic>) -> Vec<Diagnostic> {
-        if let Some(access) = &self.access {
-            access.scan(path, src, &mut out);
-        }
         self.text.scan(path, src, self.custom, &mut out);
         if !self.options.severity.is_empty() {
             for d in &mut out {
@@ -406,13 +411,28 @@ impl<'r> Linter<'r> {
 
 impl Linter<'_> {
     fn lint_flow(&self, path: &str, src: &str) -> Vec<Diagnostic> {
-        if !self.has_flow_rules() {
+        let flow_rules = self.has_flow_rules();
+        let scanner = self.metadata.as_ref().filter(|s| s.applies(path.as_ref()));
+        if !flow_rules && scanner.is_none() {
             return Vec::new();
         }
-        let Some(parsed) = flow::Flow::parse(src).filter(|f| f.is_scannable()) else {
+        let Some(parsed) = flow::Flow::parse(src) else {
             return Vec::new();
         };
-        let mut ctx = flow::FlowCtx::new(&parsed, &self.options, self.rules[0].meta());
+        let mut out = if flow_rules && parsed.is_scannable() {
+            self.flow_findings(path, &parsed)
+        } else {
+            Vec::new()
+        };
+        if let Some(scanner) = scanner {
+            scanner.scan(path, &parsed.doc, &mut out);
+        }
+        out.sort_by(|a, b| (a.line, a.column, &a.code).cmp(&(b.line, b.column, &b.code)));
+        out
+    }
+
+    fn flow_findings(&self, path: &str, parsed: &flow::Flow<'_>) -> Vec<Diagnostic> {
+        let mut ctx = flow::FlowCtx::new(parsed, &self.options, self.rules[0].meta());
         if let Some(s) = &self.subflows {
             ctx.cycles = s.cycles(path);
         }
@@ -423,8 +443,7 @@ impl Linter<'_> {
             ctx.rule = rule.meta();
             rule.check_flow(&mut ctx);
         }
-        let mut out: Vec<Diagnostic> = ctx
-            .findings
+        ctx.findings
             .into_iter()
             .map(|f| Diagnostic {
                 path: path.to_string(),
@@ -436,9 +455,7 @@ impl Linter<'_> {
                 severity: f.meta.severity,
                 message: f.message,
             })
-            .collect();
-        out.sort_by(|a, b| (a.line, a.column, &a.code).cmp(&(b.line, b.column, &b.code)));
-        out
+            .collect()
     }
 }
 

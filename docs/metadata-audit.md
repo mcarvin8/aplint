@@ -108,7 +108,7 @@ permission or changing a Flow target requires a developer decision.
 ## Implementation status
 
 The Rust library exposes [`metadata::Index`](../src/metadata.rs) for explicit project
-lookups. Build it once per project and reuse it across referring files. Workspace scans build it for [permission checks](rules.md#salesforce-metadata) when the project opts in.
+lookups. Build it once per project and reuse it across referring files. Workspace scans build it for [permission and Flow reference checks](rules.md#salesforce-metadata) when the project opts in.
 
 ```rust
 use aplint::{config::Config, metadata::{Index, Kind, Resolution}};
@@ -134,6 +134,6 @@ decomposed fields and source-format Flows. Callers still need to validate the re
 syntax and decide whether the source format is supported. Method signatures, XML contents,
 package visibility and editor overlays remain outside this lookup.
 
-Next, check literal Flow Apex action and subflow references.
+Next, check literal LWC Apex imports against class and method declarations.
 
 [Roadmap](roadmap.md)

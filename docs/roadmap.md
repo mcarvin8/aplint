@@ -79,7 +79,9 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] [Index Salesforce metadata](metadata-audit.md#implementation-status) across local package directories
 - [x] [Check Apex class references in permission sets and profiles](rules.md#md001)
 - [x] [Check custom objects and fields in permission sets and profiles](rules.md#md002)
-- [ ] Check Salesforce metadata references across components, including package dependencies and Flow calls to Apex
+- [x] [Check Flow calls to Apex and subflows](rules.md#md004)
+- [ ] Check LWC Apex and schema imports across components
+- [ ] Check package dependency visibility across Salesforce metadata
 - [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively
 
 [Back to the documentation index](../README.md#documentation)

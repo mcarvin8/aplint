@@ -161,7 +161,7 @@ impl Manifest {
     }
 
     pub(crate) fn includes_cpd(&self, path: &Path) -> bool {
-        if crate::rules::metadata::applies(path) {
+        if crate::rules::metadata::permission_tag(path).is_some() {
             return self.includes(path);
         }
         // Scope metadata sidecars like their source files, even when the source

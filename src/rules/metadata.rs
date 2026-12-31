@@ -1,4 +1,4 @@
-//! Workspace-only checks for Salesforce permission metadata.
+//! Workspace-only checks for Salesforce metadata references.
 use super::{Category, Meta, Rule};
 use crate::{
     config::Config,
@@ -12,7 +12,7 @@ use std::{
     sync::Arc,
 };
 
-struct Permission {
+struct Reference {
     meta: &'static Meta,
     kind: Kind,
     group: &'static str,
@@ -20,14 +20,14 @@ struct Permission {
     label: &'static str,
 }
 
-impl Rule for Permission {
+impl Rule for Reference {
     fn meta(&self) -> &'static Meta {
         self.meta
     }
 }
 
-static PERMISSIONS: &[Permission] = &[
-    Permission {
+static REFERENCES: &[Reference] = &[
+    Reference {
         meta: &Meta {
             code: "MD001",
             name: "MissingApexClass",
@@ -41,7 +41,7 @@ static PERMISSIONS: &[Permission] = &[
         element: "apexClass",
         label: "Apex class",
     },
-    Permission {
+    Reference {
         meta: &Meta {
             code: "MD002",
             name: "MissingCustomObject",
@@ -55,7 +55,7 @@ static PERMISSIONS: &[Permission] = &[
         element: "object",
         label: "Custom object",
     },
-    Permission {
+    Reference {
         meta: &Meta {
             code: "MD003",
             name: "MissingCustomField",
@@ -69,15 +69,50 @@ static PERMISSIONS: &[Permission] = &[
         element: "field",
         label: "Custom field",
     },
+    Reference {
+        meta: &Meta {
+            code: "MD004",
+            name: "MissingFlowApexAction",
+            category: Category::Metadata,
+            severity: Severity::Warning,
+            description: "A Flow Apex action references a missing local Apex class.",
+            kinds: &[],
+        },
+        kind: Kind::ApexClass,
+        group: "actionCalls",
+        element: "actionName",
+        label: "Apex class",
+    },
+    Reference {
+        meta: &Meta {
+            code: "MD005",
+            name: "MissingSubflow",
+            category: Category::Metadata,
+            severity: Severity::Warning,
+            description: "A subflow call references a missing local Flow.",
+            kinds: &[],
+        },
+        kind: Kind::Flow,
+        group: "subflows",
+        element: "flowName",
+        label: "Flow",
+    },
 ];
 
+impl Reference {
+    fn is_flow(&self) -> bool {
+        matches!(self.group, "actionCalls" | "subflows")
+    }
+}
+
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
-    PERMISSIONS.iter().map(|p| p as &dyn Rule)
+    REFERENCES.iter().map(|p| p as &dyn Rule)
 }
 
 pub(crate) fn enabled(config: &Config, code: &str) -> bool {
     match code {
-        "MD001" => config.complete_apex_classes,
+        "MD001" | "MD004" => config.complete_apex_classes,
+        "MD005" => config.complete_flows,
         "MD002" => config.complete_custom_objects,
         "MD003" => config.complete_custom_fields,
         _ => false,
@@ -101,7 +136,7 @@ fn checkable_parent(index: &Index, name: &str) -> bool {
     }
 }
 
-fn root_tag(path: &Path) -> Option<&'static str> {
+pub(crate) fn permission_tag(path: &Path) -> Option<&'static str> {
     let file = path.file_name()?.to_str()?;
     if file.ends_with(".permissionset-meta.xml") {
         Some("PermissionSet")
@@ -112,18 +147,27 @@ fn root_tag(path: &Path) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn applies(path: &Path) -> bool {
-    root_tag(path).is_some()
+fn root_tag(path: &Path) -> Option<&'static str> {
+    permission_tag(path)
+        .or_else(|| crate::flow::flow_name(path.file_name()?.to_str()?).map(|_| "Flow"))
 }
 
-pub(crate) struct Access {
-    checks: Vec<&'static Permission>,
+// A fragment of mixed XML content is not a literal reference or action type.
+fn literal<'a, 'input>(value: roxmltree::Node<'a, 'input>) -> Option<roxmltree::Node<'a, 'input>> {
+    value
+        .first_child()
+        .filter(|n| n.is_text())
+        .filter(|n| n.next_sibling().is_none())
+}
+
+pub(crate) struct Scanner {
+    checks: Vec<&'static Reference>,
     by_file: HashMap<PathBuf, Arc<Index>>,
 }
 
-impl Access {
+impl Scanner {
     pub fn new(config: &Config, rules: &[&dyn Rule]) -> Option<Box<Self>> {
-        let checks: Vec<_> = PERMISSIONS
+        let checks: Vec<_> = REFERENCES
             .iter()
             .filter(|p| enabled(config, p.meta.code))
             .filter(|p| rules.iter().any(|r| r.meta().code == p.meta.code))
@@ -137,11 +181,18 @@ impl Access {
         }))
     }
 
+    pub fn applies(&self, path: &Path) -> bool {
+        root_tag(path).is_some_and(|tag| self.checks.iter().any(|c| c.is_flow() == (tag == "Flow")))
+    }
+
     /// Group only the selected callers. Each index still sees its whole project.
     pub fn prepare(&mut self, files: &[PathBuf], config: &Config) -> Result<()> {
         let complete: Vec<_> = self.checks.iter().map(|p| p.kind).collect();
         let mut projects = HashMap::new();
-        for file in files.iter().filter(|p| applies(p)) {
+        for file in files {
+            if !self.applies(file) {
+                continue;
+            }
             let absolute = std::path::absolute(file)?;
             let Some(root) = absolute.parent().and_then(project_root) else {
                 continue;
@@ -161,14 +212,12 @@ impl Access {
         Ok(())
     }
 
-    pub fn scan(&self, path: &str, src: &str, out: &mut Vec<Diagnostic>) {
+    pub fn scan(&self, path: &str, doc: &roxmltree::Document<'_>, out: &mut Vec<Diagnostic>) {
         let file = Path::new(path);
         let Some(index) = self.by_file.get(file) else {
             return;
         };
-        let Ok(doc) = roxmltree::Document::parse(src) else {
-            return;
-        };
+        let src = doc.input_text();
         let root = doc.root_element();
         if Some(root.tag_name().name()) != root_tag(file) {
             return;
@@ -180,21 +229,32 @@ impl Access {
         let tag = |n: &roxmltree::Node<'_, '_>, name: &str| {
             n.tag_name().name() == name && n.tag_name().namespace() == ns
         };
+        let flow = root.tag_name().name() == "Flow";
         for access in root.children().filter(|n| n.is_element()) {
-            let Some(check) = self.checks.iter().find(|p| tag(&access, p.group)) else {
+            let Some(check) = self
+                .checks
+                .iter()
+                .find(|p| p.is_flow() == flow && tag(&access, p.group))
+            else {
                 continue;
             };
-            let meta = check.meta;
-            for value in access.children().filter(|n| tag(n, check.element)) {
-                // Never interpret a fragment of mixed XML content as a class name.
-                let mut children = value.children();
-                let Some(text) = children.next().filter(|n| n.is_text()) else {
+            if check.group == "actionCalls" {
+                let mut types = access.children().filter(|n| tag(n, "actionType"));
+                let Some(action) = types.next().and_then(literal) else {
                     continue;
                 };
-                if children.next().is_some() {
+                if types.next().is_some() || action.text().map(str::trim) != Some("apex") {
                     continue;
                 }
+            }
+            let meta = check.meta;
+            for value in access.children().filter(|n| tag(n, check.element)) {
+                let Some(text) = literal(value) else { continue };
                 let name = text.text().unwrap().trim();
+                // Managed action names can use a package prefix instead of a dotted class name.
+                if check.group == "actionCalls" && name.contains("__") {
+                    continue;
+                }
                 if index.resolve(check.kind, name) != Resolution::Missing {
                     continue;
                 }

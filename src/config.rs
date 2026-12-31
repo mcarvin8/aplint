@@ -162,6 +162,7 @@ struct MetadataSettings {
     complete_apex_classes: bool,
     complete_custom_objects: bool,
     complete_custom_fields: bool,
+    complete_flows: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -197,6 +198,8 @@ pub struct Config {
     pub complete_custom_objects: bool,
     /// Assert a complete inventory of decomposed custom fields.
     pub complete_custom_fields: bool,
+    /// Assert a complete inventory of local subflow targets.
+    pub complete_flows: bool,
     exclude: Patterns,
     pub(crate) custom: Vec<CustomRule>,
     per_file_ignores: Vec<(Patterns, Vec<Cow<'static, str>>)>,
@@ -215,6 +218,7 @@ impl Config {
             complete_apex_classes: false,
             complete_custom_objects: false,
             complete_custom_fields: false,
+            complete_flows: false,
             exclude: Patterns::default(),
             custom: vec![],
             per_file_ignores: vec![],
@@ -329,6 +333,7 @@ impl Config {
             complete_apex_classes: raw.metadata.complete_apex_classes,
             complete_custom_objects: raw.metadata.complete_custom_objects,
             complete_custom_fields: raw.metadata.complete_custom_fields,
+            complete_flows: raw.metadata.complete_flows,
             exclude: Patterns::new(&raw.exclude)?,
             custom,
             per_file_ignores,

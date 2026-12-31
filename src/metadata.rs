@@ -82,8 +82,14 @@ fn declaration(path: &Path) -> Option<(Kind, String)> {
     if let Some(name) = object_name(path) {
         return Some((Kind::Object, name.into()));
     }
-    if let Some(name) = file.strip_suffix(".flow-meta.xml") {
-        return Some((Kind::Flow, name.into()));
+    if let Some(name) = crate::flow::flow_name(file) {
+        // Older exports can contain several numbered versions of the same Flow.
+        // Duplicate API names remain ambiguous rather than being reported missing.
+        let api_name = name
+            .rsplit_once('-')
+            .filter(|(_, version)| version.parse::<u32>().is_ok())
+            .map_or(name, |(api, _)| api);
+        return Some((Kind::Flow, api_name.into()));
     }
     let field = file.strip_suffix(".field-meta.xml")?;
     let fields = path.parent()?;
