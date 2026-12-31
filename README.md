@@ -142,8 +142,8 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | [Lightning Locker (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lightning-locker) | 3 | `locker` |
 | [LWC JavaScript and TypeScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript-and-typescript) | 48 | `lwc` |
 | Regex | 6 | `regex` |
-| [Salesforce metadata (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#salesforce-metadata) | 8 | `metadata` |
-| **Total** | **166** | `ALL` |
+| [Salesforce metadata (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#salesforce-metadata) | 10 | `metadata` |
+| **Total** | **168** | `ALL` |
 
 Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --format json` for the rules selected in your project.
 

@@ -81,7 +81,8 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] [Check custom objects and fields in permission sets and profiles](rules.md#md002)
 - [x] [Check Flow calls to Apex and subflows](rules.md#md004)
 - [x] [Check LWC Apex imports for missing classes, missing methods and exposure](rules.md#lwc-apex-imports)
-- [ ] Check LWC schema imports across components
+- [x] [Check LWC schema imports for custom objects and direct fields](rules.md#lwc-schema-imports)
+- [ ] Resolve relationship paths in LWC schema imports
 - [ ] Check package dependency visibility across Salesforce metadata
 - [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively
 

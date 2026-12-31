@@ -118,8 +118,8 @@ pub(crate) fn enabled(config: &Config, code: &str) -> bool {
     match code {
         "MD001" | "MD004" | "MD006" | "MD007" | "MD008" => config.complete_apex_classes,
         "MD005" => config.complete_flows,
-        "MD002" => config.complete_custom_objects,
-        "MD003" => config.complete_custom_fields,
+        "MD002" | "MD009" => config.complete_custom_objects,
+        "MD003" | "MD010" => config.complete_custom_fields,
         _ => false,
     }
 }
@@ -213,8 +213,8 @@ impl Scanner {
     /// Group only the selected callers. Each index still sees its whole project.
     pub fn prepare(&mut self, files: &[PathBuf], config: &Config) -> Result<()> {
         let mut complete: Vec<_> = self.checks.iter().map(|p| p.kind).collect();
-        if self.imports.is_some() {
-            complete.push(Kind::ApexClass);
+        if let Some(imports) = &self.imports {
+            complete.extend_from_slice(&imports.kinds);
         }
         let mut projects = HashMap::new();
         for file in files {

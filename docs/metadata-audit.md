@@ -135,6 +135,7 @@ syntax and decide whether the source format is supported. Method signatures, XML
 package visibility and editor overlays remain outside this lookup.
 
 The [LWC Apex checks](rules.md#lwc-apex-imports) parse referenced local classes on demand.
-They share a per-scan method summary across importers. Next, check direct LWC schema imports.
+They share a per-scan method summary across importers. The [LWC schema checks](rules.md#lwc-schema-imports)
+resolve objects and direct fields. Relationship traversal and package visibility remain open.
 
 [Roadmap](roadmap.md)
