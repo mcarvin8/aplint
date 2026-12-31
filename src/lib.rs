@@ -282,14 +282,20 @@ impl<'r> Linter<'r> {
     pub fn lint(&self, path: &str, src: &str) -> Vec<Diagnostic> {
         let out = if flow::is_flow_path(path) {
             self.lint_flow(path, src)
+        } else if self.lwc.applies(path.as_ref())
+            || self
+                .metadata
+                .as_ref()
+                .is_some_and(|s| s.checks_lwc(path.as_ref()))
+        {
+            self.lwc
+                .scan(path, src, &self.options, self.metadata.as_deref())
         } else if let Some(scanner) = self.metadata.as_ref().filter(|s| s.applies(path.as_ref())) {
             let mut out = Vec::new();
             if let Ok(doc) = roxmltree::Document::parse(src) {
                 scanner.scan(path, &doc, &mut out);
             }
             out
-        } else if self.lwc.applies(path.as_ref()) {
-            self.lwc.scan(path, src, &self.options)
         } else if self.aura.applies(path.as_ref()) {
             self.aura.scan(path, src)
         } else if is_apex_path(path.as_ref()) && self.has_apex_rules() {

@@ -12,6 +12,8 @@ use std::{
     sync::Arc,
 };
 
+mod lwc;
+
 struct Reference {
     meta: &'static Meta,
     kind: Kind,
@@ -106,12 +108,15 @@ impl Reference {
 }
 
 pub(super) fn rules() -> impl Iterator<Item = &'static dyn Rule> {
-    REFERENCES.iter().map(|p| p as &dyn Rule)
+    REFERENCES
+        .iter()
+        .map(|p| p as &dyn Rule)
+        .chain(lwc::rules())
 }
 
 pub(crate) fn enabled(config: &Config, code: &str) -> bool {
     match code {
-        "MD001" | "MD004" => config.complete_apex_classes,
+        "MD001" | "MD004" | "MD006" | "MD007" | "MD008" => config.complete_apex_classes,
         "MD005" => config.complete_flows,
         "MD002" => config.complete_custom_objects,
         "MD003" => config.complete_custom_fields,
@@ -161,6 +166,7 @@ fn literal<'a, 'input>(value: roxmltree::Node<'a, 'input>) -> Option<roxmltree::
 }
 
 pub(crate) struct Scanner {
+    imports: Option<lwc::Checks>,
     checks: Vec<&'static Reference>,
     by_file: HashMap<PathBuf, Arc<Index>>,
 }
@@ -172,22 +178,44 @@ impl Scanner {
             .filter(|p| enabled(config, p.meta.code))
             .filter(|p| rules.iter().any(|r| r.meta().code == p.meta.code))
             .collect();
-        if checks.is_empty() {
+        let imports = lwc::Checks::new(config, rules);
+        if checks.is_empty() && imports.is_none() {
             return None;
         }
         Some(Box::new(Self {
             checks,
+            imports,
             by_file: HashMap::new(),
         }))
     }
 
     pub fn applies(&self, path: &Path) -> bool {
-        root_tag(path).is_some_and(|tag| self.checks.iter().any(|c| c.is_flow() == (tag == "Flow")))
+        self.checks_lwc(path)
+            || root_tag(path)
+                .is_some_and(|tag| self.checks.iter().any(|c| c.is_flow() == (tag == "Flow")))
+    }
+
+    pub(crate) fn checks_lwc(&self, path: &Path) -> bool {
+        self.imports.is_some() && super::lwc::bundle(path).is_some()
+    }
+
+    pub(crate) fn check_import(
+        &self,
+        path: &str,
+        import: &oxc_ast::ast::ImportDeclaration<'_>,
+        options: &super::options::Options,
+    ) -> Option<(&'static Meta, String)> {
+        self.imports
+            .as_ref()?
+            .check(self.by_file.get(Path::new(path))?, import, options)
     }
 
     /// Group only the selected callers. Each index still sees its whole project.
     pub fn prepare(&mut self, files: &[PathBuf], config: &Config) -> Result<()> {
-        let complete: Vec<_> = self.checks.iter().map(|p| p.kind).collect();
+        let mut complete: Vec<_> = self.checks.iter().map(|p| p.kind).collect();
+        if self.imports.is_some() {
+            complete.push(Kind::ApexClass);
+        }
         let mut projects = HashMap::new();
         for file in files {
             if !self.applies(file) {

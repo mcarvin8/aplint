@@ -1,0 +1,185 @@
+//! Local Apex references in static Lightning Web Component imports.
+use super::{Category, Config, Index, Kind, Meta, Resolution, Rule, Severity};
+use crate::{
+    metadata::Definition,
+    rules::{
+        Ctx,
+        helpers::{annotation, has_modifier, name_of},
+        options::Options,
+    },
+};
+use oxc_ast::ast::{ImportDeclaration, ImportDeclarationSpecifier, ImportOrExportKind};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, OnceLock},
+};
+
+struct ImportRule(&'static Meta);
+impl Rule for ImportRule {
+    fn meta(&self) -> &'static Meta {
+        self.0
+    }
+}
+
+static CLASS: ImportRule = ImportRule(&Meta {
+    code: "MD006",
+    name: "MissingLwcApexClass",
+    category: Category::Metadata,
+    severity: Severity::Warning,
+    kinds: &[],
+    description: "An LWC imports a missing local Apex class.",
+});
+static METHOD: ImportRule = ImportRule(&Meta {
+    code: "MD007",
+    name: "MissingLwcApexMethod",
+    category: Category::Metadata,
+    severity: Severity::Warning,
+    kinds: &[],
+    description: "An LWC imports a missing method on a local Apex class.",
+});
+static EXPOSURE: ImportRule = ImportRule(&Meta {
+    code: "MD008",
+    name: "UnexposedLwcApexMethod",
+    category: Category::Metadata,
+    severity: Severity::Warning,
+    kinds: &[],
+    description: "An LWC imports an Apex method that is not exposed to Lightning.",
+});
+
+pub(super) fn rules() -> [&'static dyn Rule; 3] {
+    [&CLASS, &METHOD, &EXPOSURE]
+}
+
+// An overloaded method has no unique exposure decision.
+type Methods = HashMap<String, Option<bool>>;
+type Summary = OnceLock<Option<Methods>>;
+
+pub(super) struct Checks {
+    class: bool,
+    method: bool,
+    exposure: bool,
+    summaries: Mutex<HashMap<PathBuf, Arc<Summary>>>,
+}
+
+impl Checks {
+    pub(super) fn new(config: &Config, rules: &[&dyn Rule]) -> Option<Self> {
+        if !config.complete_apex_classes {
+            return None;
+        }
+        let selected = |rule: &ImportRule| rules.iter().any(|r| r.meta().code == rule.0.code);
+        let class = selected(&CLASS);
+        let method = selected(&METHOD);
+        let exposure = selected(&EXPOSURE);
+        (class || method || exposure).then(|| Self {
+            class,
+            method,
+            exposure,
+            summaries: Mutex::default(),
+        })
+    }
+
+    pub(super) fn check(
+        &self,
+        index: &Index,
+        import: &ImportDeclaration<'_>,
+        options: &Options,
+    ) -> Option<(&'static Meta, String)> {
+        let source = import.source.value.as_str();
+        let target = source
+            .strip_prefix("@salesforce/apex/")
+            .or_else(|| source.strip_prefix("@salesforce/apexContinuation/"))?;
+        if import.import_kind == ImportOrExportKind::Type {
+            return None;
+        }
+        if !matches!(
+            import.specifiers.as_ref()?.first()?,
+            ImportDeclarationSpecifier::ImportDefaultSpecifier(_)
+        ) {
+            return None;
+        }
+        let (class, method) = target.rsplit_once('.')?;
+        if !crate::metadata::identifier(method) || class.contains("__") {
+            return None;
+        }
+        let def = match (
+            index.resolve(Kind::ApexClass, class),
+            self.method,
+            self.exposure,
+        ) {
+            (Resolution::Missing, _, _) if self.class => {
+                return Some((
+                    CLASS.0,
+                    format!(
+                        "Apex class '{class}' was not found in the project's package directories."
+                    ),
+                ));
+            }
+            (Resolution::Resolved(def), true, _) | (Resolution::Resolved(def), _, true) => def,
+            _ => return None,
+        };
+        // Release the map lock before parsing so unrelated classes can be read in parallel.
+        let cell = self
+            .summaries
+            .lock()
+            .unwrap()
+            .entry(def.path.clone())
+            .or_default()
+            .clone();
+        let methods = cell.get_or_init(|| methods(def, options)).as_ref()?;
+        match methods.get(&method.to_ascii_lowercase()) {
+            None if self.method => {
+                Some((METHOD.0, format!("Apex method '{target}' was not found.")))
+            }
+            Some(Some(false)) if self.exposure => Some((
+                EXPOSURE.0,
+                format!(
+                    "Apex method '{target}' must be @AuraEnabled, static and public or global."
+                ),
+            )),
+            _ => None,
+        }
+    }
+}
+
+fn methods(def: &Definition, options: &Options) -> Option<Methods> {
+    let src = std::fs::read_to_string(&def.path).ok()?;
+    let tree = crate::parse(&src)?;
+    let root = tree.root_node();
+    if root.has_error() {
+        return None;
+    }
+    let ctx = Ctx::new(&src, "", options);
+    let mut cursor = root.walk();
+    let mut classes = root
+        .named_children(&mut cursor)
+        .filter(|n| n.kind() == "class_declaration");
+    let class = classes.next()?;
+    if classes.next().is_some() || !name_of(class, &ctx)?.eq_ignore_ascii_case(&def.name) {
+        return None;
+    }
+    let mut cursor = class.walk();
+    if class
+        .named_children(&mut cursor)
+        .any(|n| n.kind() == "superclass")
+    {
+        return None;
+    }
+    let body = class.child_by_field_name("body")?;
+    let mut cursor = body.walk();
+    let mut methods = Methods::new();
+    for node in body
+        .named_children(&mut cursor)
+        .filter(|n| n.kind() == "method_declaration")
+    {
+        let key = name_of(node, &ctx)?.to_ascii_lowercase();
+        let exposed = annotation(node, "AuraEnabled", &ctx).is_some()
+            && has_modifier(node, "static", &ctx)
+            && (has_modifier(node, "public", &ctx) || has_modifier(node, "global", &ctx));
+        methods
+            .entry(key)
+            .and_modify(|v| *v = None)
+            .or_insert(Some(exposed));
+    }
+    Some(methods)
+}

@@ -303,6 +303,7 @@ impl Scanner {
         path: &str,
         src: &str,
         options: &super::options::Options,
+        metadata: Option<&super::metadata::Scanner>,
     ) -> Vec<Diagnostic> {
         let source_type = if path.ends_with(".ts") {
             SourceType::ts()
@@ -388,6 +389,17 @@ impl Scanner {
                 }
             }
         }
+        if let Some(scanner) = metadata
+            && parsed.errors.is_empty()
+        {
+            for statement in &parsed.program.body {
+                if let Statement::ImportDeclaration(import) = statement
+                    && let Some((meta, message)) = scanner.check_import(path, import, options)
+                {
+                    hits.push((import.source.span.start + 1, meta, message));
+                }
+            }
+        }
         if self.expressions.enabled() {
             self.expressions.scan(&parsed.program, &mut hits);
         }
@@ -409,7 +421,7 @@ mod tests {
             let src = std::fs::read_to_string(format!("tests/fixtures/rules/{code}.js")).unwrap();
             let findings = |path: &str| {
                 scanner
-                    .scan(path, &src, &options)
+                    .scan(path, &src, &options, None)
                     .into_iter()
                     .map(|d| (d.code, d.line, d.column))
                     .collect::<Vec<_>>()
@@ -442,7 +454,7 @@ export default class Card extends LightningElement {
         let arena = Allocator::default();
         let parsed = Parser::new(&arena, src, SourceType::ts()).parse();
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let hits = scanner.scan("lwc/card/card.ts", src, &Default::default());
+        let hits = scanner.scan("lwc/card/card.ts", src, &Default::default(), None);
         let mut codes = hits
             .iter()
             .map(|d| (d.code.as_ref(), d.line))

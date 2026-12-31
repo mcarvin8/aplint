@@ -258,7 +258,7 @@ impl Index {
     }
 }
 
-fn identifier(s: &str) -> bool {
+pub(crate) fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic())
         && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }

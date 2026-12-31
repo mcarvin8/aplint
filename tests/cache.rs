@@ -370,3 +370,43 @@ fn metadata_checks_reuse_unrelated_cached_file_types() {
     compare(root, &permission_only, "hits=1, partial=0, misses=1");
     compare(root, &["--select", "MD005"], "misses=1");
 }
+
+#[test]
+fn cached_lwc_imports_follow_apex_method_edits_outside_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['MD006','MD007','MD008']\n[metadata]\ncomplete-apex-classes=true",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("lwc/card")).unwrap();
+    fs::write(
+        root.join("lwc/card/card.js"),
+        "import alias from '@salesforce/apex/Service.load';",
+    )
+    .unwrap();
+    fs::write(root.join("package.xml"),"<Package><types><members>card</members><name>LightningComponentBundle</name></types></Package>").unwrap();
+    let check_refs = || compare(root, &["--manifest", "package.xml"], "misses=1");
+    assert!(check_refs().contains("MD006"));
+    let target = root.join("Service.cls");
+    fs::write(&target, "public class Service {}").unwrap();
+    assert!(check_refs().contains("MD007"));
+    fs::write(
+        &target,
+        "public class Service {public static void load() {}}",
+    )
+    .unwrap();
+    assert!(check_refs().contains("MD008"));
+    fs::write(
+        &target,
+        "public class Service {@AuraEnabled public static void load() {}}",
+    )
+    .unwrap();
+    assert_eq!(check_refs().trim(), "[]");
+}

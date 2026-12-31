@@ -31,13 +31,13 @@ Use `aplint rules --select flow --format json` to inspect aliases. See [Flow com
 
 ## Salesforce metadata
 
-Permission set, profile and Flow reference checks require an explicit inventory declaration for each type.
+Permission set, profile, Flow and LWC reference checks require an explicit inventory declaration for each type.
 Enable only the types whose local definitions are complete in your checkout. These settings
 apply to every project in the scan, even when a manifest limits the reported files.
 
 ```toml
 [metadata]
-complete-apex-classes = true  # MD001 and MD004
+complete-apex-classes = true  # MD001, MD004, MD006, MD007 and MD008
 complete-custom-objects = true  # MD002
 complete-custom-fields = true  # MD003
 complete-flows = true  # MD005
@@ -47,9 +47,9 @@ Run `aplint check force-app --select metadata` to check only metadata references
 selection includes each enabled rule. If your config lists selectors, add `metadata` or
 the individual rule names or codes. Selecting `ALL` alone cannot assert completeness.
 
-All five rules run in CLI and Rust workspace scans. The nearest `sfdx-project.json`
+All eight rules run in CLI and Rust workspace scans. The nearest `sfdx-project.json`
 defines the lookup scope. The [manifest](ci.md#linting-only-what-a-pull-request-changes)
-can select a single `PermissionSet`, `Profile` or `Flow` while definitions in other package
+can select a single `PermissionSet`, `Profile`, `Flow` or `LightningComponentBundle` while definitions in other package
 directories remain visible. Missing packages or excluded definitions weaken the corresponding
 inventory. Ambiguous names, external or unknown namespaces and malformed XML stay silent.
 Use per-file ignores, severity overrides or a baseline to manage exceptions.
@@ -88,9 +88,9 @@ missing Apex class. It checks only literal actions with `actionType` set to `ape
 Built-in actions, dynamic values and managed-package actions are skipped. Finding the
 class does not verify its invocable method, parameters or permissions.
 
-If you already set `complete-apex-classes = true`, the default selection now checks
-both Flow actions and permission entries. Use `--ignore MD004` to keep just the
-permission check for Apex classes.
+With `complete-apex-classes = true`, the default selection checks Flow actions,
+permission entries and LWC Apex imports. Select `MD001` for just the permission
+check for Apex classes.
 
 ### MD005
 
@@ -104,6 +104,45 @@ Run `aplint check force-app --select MD004,MD005` to check only Flow references.
 These metadata checks read direct references in well-formed Flow XML, including
 drafts and unreachable elements. The separate `flow` selector retains its existing
 Flow Scanner behavior, including cycle detection with `AL701`.
+
+### LWC Apex imports
+
+Enable `complete-apex-classes = true` in `[metadata]` only when the checkout contains
+all local Apex classes. This setting also enables the following three checks in the
+default selection. To run just these checks, use
+`aplint check force-app --select MD006,MD007,MD008`.
+
+APLint reads static default imports from `@salesforce/apex/` and
+`@salesforce/apexContinuation/` in LWC JavaScript and TypeScript. The imported path
+determines the target, so a local alias works.
+
+```js
+import load from '@salesforce/apex/ContactController.getContactList';
+```
+
+The checks skip type-only and dynamic imports, tests, mocks and declaration files.
+An LWC-only manifest still uses Apex definitions from other package directories.
+These checks do not verify package visibility, argument types or wire cacheability.
+
+### MD006
+
+**MissingLwcApexClass** warns if the imported class is missing. In the example above,
+a missing `ContactController` produces only MD006. Managed and unknown namespaces stay
+silent.
+
+### MD007
+
+**MissingLwcApexMethod** warns when the local class exists but does not declare
+the imported method. A method inside a nested class does not satisfy the import.
+Method checks skip unreadable or malformed Apex, mismatched class names and classes
+with a superclass where inherited methods could affect resolution.
+
+### MD008
+
+**UnexposedLwcApexMethod** warns when a uniquely identified method lacks one of the
+[Salesforce exposure requirements](https://developer.salesforce.com/docs/platform/lwc/guide/apex-expose-method.html).
+The method needs `@AuraEnabled`, `static` and either `public` or `global` visibility.
+Overloaded names are skipped because the import does not identify a unique declaration.
 
 ## Aura JavaScript
 
