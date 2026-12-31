@@ -1,4 +1,4 @@
-//! Local Apex references in static Lightning Web Component imports.
+//! Local Apex and schema references in static Lightning Web Component imports.
 use super::{Category, Config, Index, Kind, Meta, Resolution, Rule, Severity};
 use crate::{
     metadata::Definition,
@@ -47,8 +47,25 @@ static EXPOSURE: ImportRule = ImportRule(&Meta {
     description: "An LWC imports an Apex method that is not exposed to Lightning.",
 });
 
-pub(super) fn rules() -> [&'static dyn Rule; 3] {
-    [&CLASS, &METHOD, &EXPOSURE]
+static OBJECT: ImportRule = ImportRule(&Meta {
+    code: "MD009",
+    name: "MissingLwcCustomObject",
+    category: Category::Metadata,
+    severity: Severity::Warning,
+    kinds: &[],
+    description: "An LWC schema import references a missing local custom object.",
+});
+static FIELD: ImportRule = ImportRule(&Meta {
+    code: "MD010",
+    name: "MissingLwcCustomField",
+    category: Category::Metadata,
+    severity: Severity::Warning,
+    kinds: &[],
+    description: "An LWC schema import references a missing local custom field.",
+});
+
+pub(super) fn rules() -> [&'static dyn Rule; 5] {
+    [&CLASS, &METHOD, &EXPOSURE, &OBJECT, &FIELD]
 }
 
 // An overloaded method has no unique exposure decision.
@@ -56,6 +73,7 @@ type Methods = HashMap<String, Option<bool>>;
 type Summary = OnceLock<Option<Methods>>;
 
 pub(super) struct Checks {
+    pub(super) kinds: Vec<Kind>,
     class: bool,
     method: bool,
     exposure: bool,
@@ -64,14 +82,28 @@ pub(super) struct Checks {
 
 impl Checks {
     pub(super) fn new(config: &Config, rules: &[&dyn Rule]) -> Option<Self> {
-        if !config.complete_apex_classes {
-            return None;
-        }
-        let selected = |rule: &ImportRule| rules.iter().any(|r| r.meta().code == rule.0.code);
+        let selected = |rule: &ImportRule| {
+            super::enabled(config, rule.0.code)
+                && rules.iter().any(|r| r.meta().code == rule.0.code)
+        };
         let class = selected(&CLASS);
         let method = selected(&METHOD);
         let exposure = selected(&EXPOSURE);
-        (class || method || exposure).then(|| Self {
+        let mut kinds = Vec::new();
+        if class || method || exposure {
+            kinds.push(Kind::ApexClass);
+        }
+        if selected(&OBJECT) {
+            kinds.push(Kind::Object);
+        }
+        if selected(&FIELD) {
+            kinds.push(Kind::Field);
+        }
+        if kinds.is_empty() {
+            return None;
+        }
+        Some(Self {
+            kinds,
             class,
             method,
             exposure,
@@ -86,9 +118,6 @@ impl Checks {
         options: &Options,
     ) -> Option<(&'static Meta, String)> {
         let source = import.source.value.as_str();
-        let target = source
-            .strip_prefix("@salesforce/apex/")
-            .or_else(|| source.strip_prefix("@salesforce/apexContinuation/"))?;
         if import.import_kind == ImportOrExportKind::Type {
             return None;
         }
@@ -98,6 +127,12 @@ impl Checks {
         ) {
             return None;
         }
+        if let Some(target) = source.strip_prefix("@salesforce/schema/") {
+            return self.schema(index, target);
+        }
+        let target = source
+            .strip_prefix("@salesforce/apex/")
+            .or_else(|| source.strip_prefix("@salesforce/apexContinuation/"))?;
         let (class, method) = target.rsplit_once('.')?;
         if !crate::metadata::identifier(method) || class.contains("__") {
             return None;
@@ -139,6 +174,38 @@ impl Checks {
             )),
             _ => None,
         }
+    }
+
+    fn schema(&self, index: &Index, target: &str) -> Option<(&'static Meta, String)> {
+        // Resolve only an object or a direct field. A relationship hop requires
+        // the target type of the relationship, which the filename index lacks.
+        let object = match target.split_once('.') {
+            Some((object, field)) if crate::metadata::identifier(field) => object,
+            Some(_) => return None,
+            None => target,
+        };
+        if self.kinds.contains(&Kind::Object)
+            && index.resolve(Kind::Object, object) == Resolution::Missing
+        {
+            return Some((
+                OBJECT.0,
+                format!(
+                    "Custom object '{object}' was not found in the project's package directories."
+                ),
+            ));
+        }
+        if self.kinds.contains(&Kind::Field)
+            && index.resolve(Kind::Field, target) == Resolution::Missing
+            && super::checkable_parent(index, target)
+        {
+            return Some((
+                FIELD.0,
+                format!(
+                    "Custom field '{target}' was not found in the project's package directories."
+                ),
+            ));
+        }
+        None
     }
 }
 

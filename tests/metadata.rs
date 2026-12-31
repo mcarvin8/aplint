@@ -859,3 +859,135 @@ export default class Card extends LightningElement {
     assert!(ds.iter().any(|d| d.code == "MD006"));
     assert!(ds.iter().any(|d| d.category == "lwc"), "{ds:?}");
 }
+
+#[test]
+fn lwc_schema_checks_are_independent_and_report_only_one_problem_per_import() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["ui"]);
+    let file = write(
+        root,
+        "ui/lwc/card/card.ts",
+        r#"import missing from '@salesforce/schema/Deleted__c';
+import parent from '@salesforce/schema/Other__c.Color__c';
+import alias from '@salesforce/schema/Account.Color__c';
+import run from '@salesforce/apex/Service.run';
+const label: string = 'card';"#,
+    );
+    for (settings, expected) in [
+        ("select=['ALL']", vec![]),
+        ("select=['metadata']", vec![]),
+        (
+            "select=['MD009','MD010']\n[metadata]\ncomplete-apex-classes=true",
+            vec![],
+        ),
+        (
+            "select=['metadata']\n[metadata]\ncomplete-custom-objects=true",
+            vec!["MD009", "MD009"],
+        ),
+        ("[metadata]\ncomplete-custom-fields=true", vec!["MD010"]),
+        (
+            &format!("select=['MissingLwcCustomObject']\n{SCHEMA}"),
+            vec!["MD009", "MD009"],
+        ),
+        (
+            &format!("select=['MissingLwcCustomField']\n{SCHEMA}"),
+            vec!["MD010"],
+        ),
+        (&format!("select=['MD002','MD003']\n{SCHEMA}"), vec![]),
+        (
+            &format!("select=['metadata']\n{SCHEMA}\ncomplete-apex-classes=true"),
+            vec!["MD009", "MD009", "MD010", "MD006"],
+        ),
+    ] {
+        let ds = workspace(root, settings)
+            .lint(&[&file])
+            .unwrap()
+            .diagnostics;
+        assert_eq!(
+            ds.iter()
+                .filter(|d| d.category == "metadata")
+                .map(|d| d.code.as_ref())
+                .collect::<Vec<_>>(),
+            expected,
+            "{settings}"
+        );
+    }
+    let ws = workspace(root, &format!("{SCHEMA}\n[rules.MD010]\nseverity='error'"));
+    let ds = ws.lint(&[&file]).unwrap().diagnostics;
+    assert_eq!(ds.len(), 3);
+    assert_eq!(ds[0].rule, "MissingLwcCustomObject");
+    assert!(ds[1].message.contains("Custom object 'Other__c'"));
+    assert_eq!(ds[2].rule, "MissingLwcCustomField");
+    assert!(ds[2].message.contains("Custom field 'Account.Color__c'"));
+    assert_eq!((ds[2].line, ds[2].column), (3, 20));
+    assert_eq!(ds[2].severity.as_str(), "error");
+    project(root, &["ui", "omitted"]);
+    assert!(ws.lint(&[&file]).unwrap().diagnostics.is_empty());
+}
+
+#[test]
+fn lwc_schema_manifest_resolves_local_references_and_skips_unsupported_imports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["ui", "core"]);
+    write(root, "core/objects/Item__c/Item__c.object-meta.xml", "");
+    write(
+        root,
+        "core/objects/Item__c/fields/Color__c.field-meta.xml",
+        "",
+    );
+    write(
+        root,
+        "core/objects/Account/fields/External_Id__c.field-meta.xml",
+        "",
+    );
+    write(root, "core/objects/Legacy__c.object", "");
+    write(
+        root,
+        "ui/lwc/other/other.js",
+        "import missing from '@salesforce/schema/Other__c';",
+    );
+    write(
+        root,
+        "ui/lwc/card/card.ts",
+        r#"import standard from '@salesforce/schema/Account';
+import local from '@salesforce/schema/shop__ITEM__c';
+import present from '@salesforce/schema/Item__c.Shop__COLOR__c';
+import externalId from '@salesforce/schema/Account.External_Id__c';
+import generated from '@salesforce/schema/Item__c.Name';
+import person from '@salesforce/schema/Account.Test__pc';
+import compound from '@salesforce/schema/Item__c.Location__Latitude__s';
+import settings from '@salesforce/schema/Flag__mdt.Test__c';
+import legacy from '@salesforce/schema/Legacy__c.Test__c';
+import related from '@salesforce/schema/Deleted__c.Parent__r.Test__c';
+import managed from '@salesforce/schema/pay__Item__c';
+import unknown from '@salesforce/schema/pkg__Item__c.Field__c';
+import extension from '@salesforce/schema/Item__c.pay__Value__c';
+import type Shape from '@salesforce/schema/Missing__c';
+import { named } from '@salesforce/schema/Missing__c';
+const text = "import fake from '@salesforce/schema/Missing__c';";
+const dynamic = import('@salesforce/schema/Missing__c');
+// aplint-disable-next-line MD009
+import ignored from '@salesforce/schema/Ignored__c';
+import gone from '@salesforce/schema/Shop__Item__c.Removed__c';"#,
+    );
+    let manifest = write(
+        root,
+        "package.xml",
+        "<Package><types><members>card</members><name>LightningComponentBundle</name></types></Package>",
+    );
+    let ws = workspace(root, &format!("select=['metadata']\n{SCHEMA}"))
+        .with_manifests(&[manifest])
+        .unwrap();
+    let report = ws.lint(&[root.join("ui")]).unwrap();
+    assert_eq!(report.files_checked, 1);
+    assert!(report.warnings.is_empty());
+    assert_eq!(report.diagnostics.len(), 1, "{:?}", report.diagnostics);
+    assert_eq!(report.diagnostics[0].code, "MD010");
+    assert!(
+        report.diagnostics[0]
+            .message
+            .contains("Shop__Item__c.Removed__c")
+    );
+}

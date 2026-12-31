@@ -410,3 +410,33 @@ fn cached_lwc_imports_follow_apex_method_edits_outside_manifest() {
     .unwrap();
     assert_eq!(check_refs().trim(), "[]");
 }
+
+#[test]
+fn cached_lwc_schema_imports_track_definitions_outside_the_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."}]}"#,
+    )
+    .unwrap();
+    fs::write(root.join("aplint.toml"),"select=['MD009','MD010']\n[metadata]\ncomplete-custom-objects=true\ncomplete-custom-fields=true").unwrap();
+    fs::create_dir_all(root.join("lwc/card")).unwrap();
+    fs::write(
+        root.join("lwc/card/card.js"),
+        "import field from '@salesforce/schema/Item__c.Color__c';",
+    )
+    .unwrap();
+    fs::write(root.join("package.xml"),"<Package><types><members>card</members><name>LightningComponentBundle</name></types></Package>").unwrap();
+    let check_refs = || compare(root, &["--manifest", "package.xml"], "misses=1");
+    assert!(check_refs().contains("MD009"));
+    let dir = root.join("objects/Item__c");
+    fs::create_dir_all(dir.join("fields")).unwrap();
+    fs::write(dir.join("Item__c.object-meta.xml"), "<CustomObject/>").unwrap();
+    assert!(check_refs().contains("MD010"));
+    let field = dir.join("fields/Color__c.field-meta.xml");
+    fs::write(&field, "<CustomField/>").unwrap();
+    assert_eq!(check_refs().trim(), "[]");
+    fs::remove_file(field).unwrap();
+    assert!(check_refs().contains("MD010"));
+}

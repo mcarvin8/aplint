@@ -73,7 +73,7 @@ With [metadata rules](rules.md#salesforce-metadata) enabled, a manifest containi
 still resolves classes, objects, fields and subflows from all package directories.
 A manifest listing a changed target skips callers outside the manifest. Run a full check
 after deleting or renaming a target to find stale references. Cached scans recheck
-selected metadata callers on every run, including LWC imports whose Apex targets may have changed.
+selected metadata callers on every run, including LWC imports whose Apex or schema targets may have changed.
 
 ## GitHub code scanning
 

@@ -38,8 +38,8 @@ apply to every project in the scan, even when a manifest limits the reported fil
 ```toml
 [metadata]
 complete-apex-classes = true  # MD001, MD004, MD006, MD007 and MD008
-complete-custom-objects = true  # MD002
-complete-custom-fields = true  # MD003
+complete-custom-objects = true  # MD002 and MD009
+complete-custom-fields = true  # MD003 and MD010
 complete-flows = true  # MD005
 ```
 
@@ -47,7 +47,7 @@ Run `aplint check force-app --select metadata` to check only metadata references
 selection includes each enabled rule. If your config lists selectors, add `metadata` or
 the individual rule names or codes. Selecting `ALL` alone cannot assert completeness.
 
-All eight rules run in CLI and Rust workspace scans. The nearest `sfdx-project.json`
+All ten rules run in CLI and Rust workspace scans. The nearest `sfdx-project.json`
 defines the lookup scope. The [manifest](ci.md#linting-only-what-a-pull-request-changes)
 can select a single `PermissionSet`, `Profile`, `Flow` or `LightningComponentBundle` while definitions in other package
 directories remain visible. Missing packages or excluded definitions weaken the corresponding
@@ -143,6 +143,38 @@ with a superclass where inherited methods could affect resolution.
 [Salesforce exposure requirements](https://developer.salesforce.com/docs/platform/lwc/guide/apex-expose-method.html).
 The method needs `@AuraEnabled`, `static` and either `public` or `global` visibility.
 Overloaded names are skipped because the import does not identify a unique declaration.
+
+### LWC schema imports
+
+APLint checks static default imports from `@salesforce/schema/` in LWC JavaScript and
+TypeScript. The same inventory settings used for permissions enable the corresponding
+LWC checks. Run `aplint check force-app --select MD009,MD010` to check only schema
+imports, or `--ignore MD009,MD010` to keep the permission checks without these rules.
+
+```js
+import PROPERTY from '@salesforce/schema/Property__c';
+import PRICE from '@salesforce/schema/Property__c.Price__c';
+import REGION from '@salesforce/schema/Account.Region__c';
+```
+
+### MD009
+
+**MissingLwcCustomObject** warns when a local `__c` object in an object or direct field
+import is missing. Enable `complete-custom-objects = true` in `[metadata]` only when all
+local custom objects are present. In the example, a missing `Property__c` produces an
+object warning at each affected import. APLint skips the field warning for that parent.
+
+### MD010
+
+**MissingLwcCustomField** warns when a direct import references a missing local `__c`
+field. Enable `complete-custom-fields = true` for a complete set of decomposed fields.
+This setting works independently of MD009. APLint checks `Account.Region__c` without
+requiring a local Account file. For `Property__c.Price__c`, it requires a unique local
+`Property__c.object-meta.xml` before reporting a missing field.
+
+Both checks skip relationship paths such as `Property__c.Broker__r.Email__c`, dynamic
+imports and type-only imports. Standard fields, generated field components and external
+package definitions do not need matching local field files.
 
 ## Aura JavaScript
 
