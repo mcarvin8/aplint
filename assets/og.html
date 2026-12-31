@@ -8,18 +8,22 @@
 <style>
   html, body { margin: 0; width: 1200px; height: 627px; overflow: hidden; }
   body { background: #191919; color: #efefef; font-family: system-ui, "Segoe UI", Roboto, sans-serif;
-         display: flex; flex-direction: column; justify-content: center; padding: 0 88px; box-sizing: border-box;
+         display: flex; align-items: center; justify-content: center; gap: 48px; padding: 0 88px; box-sizing: border-box;
          position: relative; }
   body::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 14px;
                  background: linear-gradient(#338ced, #e76624); }
+  img { border-radius: 32px; }
   .name { font-size: 112px; font-weight: 800; letter-spacing: -3px; line-height: 1; }
-  .tag { font-size: 35px; color: #c8c8c8; margin-top: 22px; line-height: 1.25; }
+  .tag { font-size: 43px; color: #c8c8c8; margin-top: 22px; line-height: 1.25; }
   .url { position: absolute; right: 88px; bottom: 44px; font-size: 26px; color: #9c9c9c; }
 </style>
 </head>
 <body>
-  <div class="name">aplint</div>
-  <div class="tag">An extremely fast Salesforce linter, written in Rust.</div>
+  <img src="aplint-vscode.png" width="200" height="200" alt="">
+  <div>
+    <div class="name">APLint</div>
+    <div class="tag">An extremely fast Salesforce linter,<br>written in Rust.</div>
+  </div>
   <div class="url">mcarvin8.github.io/aplint</div>
 </body>
 </html>
