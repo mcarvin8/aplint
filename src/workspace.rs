@@ -1,5 +1,6 @@
 //! Filesystem linting shared by the CLI and library callers.
 
+use crate::metadata::{Project, object_name, project_root};
 mod cache;
 mod editor;
 use crate::baseline::Baseline;
@@ -433,12 +434,6 @@ struct ApexSources {
     package_paths: Vec<PathBuf>,
 }
 
-fn object_name(p: &Path) -> Option<&str> {
-    let file = p.file_name()?.to_str()?;
-    file.strip_suffix(".object-meta.xml")
-        .or_else(|| file.strip_suffix(".object"))
-}
-
 // Keep diagnostic paths separate from the Salesforce package index.
 fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
     let apex: BTreeSet<_> = files
@@ -447,14 +442,7 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
         .filter_map(|p| std::path::absolute(p).ok())
         .collect();
     let dirs: BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
-    let roots: BTreeSet<_> = dirs
-        .iter()
-        .filter_map(|p| {
-            p.ancestors()
-                .find(|d| d.join("sfdx-project.json").is_file())
-                .map(Path::to_owned)
-        })
-        .collect();
+    let roots: BTreeSet<_> = dirs.iter().filter_map(|p| project_root(p)).collect();
     packages(apex, roots, config)
 }
 
@@ -467,30 +455,9 @@ fn packages(
     let mut dependencies = HashSet::new();
     let mut package_paths = Vec::new();
     for root in roots {
-        let json: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(root.join("sfdx-project.json"))?)?;
-        if let Some(deps) = json["plugins"]["dependencies"].as_array() {
-            for ns in deps.iter().filter_map(|dep| dep["namespace"].as_str()) {
-                dependencies.insert(ns.trim().to_ascii_lowercase());
-            }
-        }
-        let Some(packages) = json["packageDirectories"].as_array() else {
-            continue;
-        };
-        let paths: Vec<_> = packages
-            .iter()
-            .filter_map(|p| p["path"].as_str())
-            .filter(|dir| {
-                Path::new(dir).components().all(|c| {
-                    matches!(
-                        c,
-                        std::path::Component::Normal(_) | std::path::Component::CurDir
-                    )
-                })
-            })
-            .map(|dir| root.join(dir))
-            .filter(|path| path.is_dir())
-            .collect();
+        let project = Project::read(&root)?;
+        dependencies.extend(project.dependencies);
+        let paths = project.paths;
         if paths.is_empty() {
             continue;
         }
@@ -506,8 +473,8 @@ fn packages(
             })? {
                 if let Some(name) = object_name(&p) {
                     let name = name.to_ascii_lowercase();
-                    if let Some(ns) = json["namespace"].as_str().filter(|s| !s.is_empty()) {
-                        objects.insert(format!("{}__{}", ns.to_ascii_lowercase(), name));
+                    if let Some(ns) = project.namespace.as_deref() {
+                        objects.insert(format!("{}__{}", ns, name));
                     }
                     objects.insert(name);
                 } else {
