@@ -261,6 +261,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 | [Language server](https://github.com/mcarvin8/aplint/blob/main/docs/lsp.md) | Editor configuration, diagnostics and code actions |
 | [Safe autofixes](https://github.com/mcarvin8/aplint/blob/main/docs/autofix.md) | Preview, apply and verify edits |
 | [LWC and Aura audit](https://github.com/mcarvin8/aplint/blob/main/docs/lwc-audit.md) | Proposed Lightning rules and Code Analyzer coverage |
+| [Metadata benchmarks](https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#metadata-validation) | Full, cached, manifest and rename scans on five projects |
 | [Metadata validation audit](https://github.com/mcarvin8/aplint/blob/main/docs/metadata-audit.md) | Cross-component references, partial projects and proposed checks |
 | [Autofix audit](https://github.com/mcarvin8/aplint/blob/main/docs/fixability.md) | Proposed edits and safety constraints |
 

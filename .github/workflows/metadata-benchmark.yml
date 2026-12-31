@@ -1,0 +1,62 @@
+name: Metadata benchmarks
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - scripts/benchmark_metadata.py
+      - scripts/test_benchmark_metadata.py
+      - src/metadata.rs
+      - src/rules/metadata.rs
+      - src/rules/metadata/**
+      - tests/metadata.rs
+      - tests/fixtures/rules/MD*
+      - .github/workflows/metadata-benchmark.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metadata-benchmark-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+      - run: python3 -m unittest discover -s scripts -p test_benchmark_metadata.py
+      - run: cargo build --locked --release
+      - name: Get the last release before metadata checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=aplint-v0.13.3-x86_64-unknown-linux-gnu.tar.gz
+          gh release download v0.13.3 --repo mcarvin8/aplint --pattern "$archive"
+          echo "c91f42808f17dd118ac563b17f70e30fe9a29d89ba62c1b534e64ac1d8c8f8ce  $archive" | sha256sum -c -
+          tar -xzf "$archive" aplint
+          test -x /usr/bin/time
+      - name: Measure scans and verify references
+        run: |
+          python3 scripts/benchmark_metadata.py target/release/aplint \
+            --reference "$RUNNER_TEMP/aplint" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('target/metadata-results.json') != ''
+        with:
+          name: metadata-benchmarks
+          path: target/metadata-results.json
+          if-no-files-found: error
