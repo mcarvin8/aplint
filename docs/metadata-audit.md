@@ -140,6 +140,7 @@ package visibility and editor overlays remain outside this lookup.
 
 The [LWC Apex checks](rules.md#lwc-apex-imports) parse referenced local classes on demand.
 They share a per-scan method summary across importers. The [LWC schema checks](rules.md#lwc-schema-imports)
-resolve objects and direct fields. Relationship traversal and package visibility remain open.
+resolve objects, direct fields and up to three parent relationships through local field XML.
+Package visibility remains open.
 
 [Roadmap](roadmap.md)

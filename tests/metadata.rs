@@ -960,7 +960,7 @@ import person from '@salesforce/schema/Account.Test__pc';
 import compound from '@salesforce/schema/Item__c.Location__Latitude__s';
 import settings from '@salesforce/schema/Flag__mdt.Test__c';
 import legacy from '@salesforce/schema/Legacy__c.Test__c';
-import related from '@salesforce/schema/Deleted__c.Parent__r.Test__c';
+import related from '@salesforce/schema/Item__c.Owner.Test__c';
 import managed from '@salesforce/schema/pay__Item__c';
 import unknown from '@salesforce/schema/pkg__Item__c.Field__c';
 import extension from '@salesforce/schema/Item__c.pay__Value__c';
@@ -1121,4 +1121,88 @@ fn cli_catalog_lists_all_metadata_but_sarif_and_stats_only_include_active_rules(
     assert_eq!(empty, serde_json::json!([]));
     assert!(stats.contains("no metadata checks enabled"), "{stats}");
     assert!(stats.contains("with 0 rules"), "{stats}");
+}
+
+#[test]
+fn lwc_relationships_follow_only_unambiguous_parent_fields() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, &["ui", "core"]);
+    write(root, "core/objects/Item__c/Item__c.object-meta.xml", "");
+    for (field, xml) in [
+        (
+            "Owner__c",
+            r#"<CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><referenceTo> Account </referenceTo></CustomField>"#,
+        ),
+        (
+            "Other__c",
+            "<CustomField><referenceTo>Lost__c</referenceTo></CustomField>",
+        ),
+        (
+            "Any__c",
+            "<CustomField><referenceTo>Account</referenceTo><referenceTo>Contact</referenceTo></CustomField>",
+        ),
+        ("Broken__c", "<CustomField>"),
+        (
+            "Wrong__c",
+            "<Test><referenceTo>Account</referenceTo></Test>",
+        ),
+        (
+            "Foreign__c",
+            "<CustomField xmlns='foreign'><referenceTo>Account</referenceTo></CustomField>",
+        ),
+        (
+            "Invalid__c",
+            "<CustomField><referenceTo>A.B</referenceTo></CustomField>",
+        ),
+    ] {
+        write(
+            root,
+            &format!("core/objects/Item__c/fields/{field}.field-meta.xml"),
+            xml,
+        );
+    }
+    write(
+        root,
+        "core/objects/Account/fields/ParentId.field-meta.xml",
+        "<CustomField><referenceTo>Account</referenceTo></CustomField>",
+    );
+    write(
+        root,
+        "core/objects/Account/fields/Present__c.field-meta.xml",
+        "",
+    );
+    let file = write(
+        root,
+        "ui/lwc/card/card.ts",
+        r#"import a from '@salesforce/schema/Item__c.Owner__r.Parent.Parent.Lost__c';
+import b from '@salesforce/schema/Item__c.Missing__r.Name';
+import c from '@salesforce/schema/Item__c.Other__r.Name';
+import d from '@salesforce/schema/Deleted__c.Parent__r.Name';
+import e from '@salesforce/schema/Item__c.Owner__R.Present__c';
+import f from '@salesforce/schema/Item__c.Owner__r.Parent.Parent.Parent.Lost__c';
+import g from '@salesforce/schema/Item__c.Any__r.Lost__c';
+import h from '@salesforce/schema/Item__c.Broken__r.Lost__c';
+import i from '@salesforce/schema/Item__c.Wrong__r.Lost__c';
+import j from '@salesforce/schema/Item__c.Foreign__r.Lost__c';
+import k from '@salesforce/schema/Item__c.Invalid__r.Lost__c';
+import l from '@salesforce/schema/Item__c..Lost__c';
+import m from '@salesforce/schema/Item__c.Owner__r.Unknown.Lost__c';"#,
+    );
+    for (select, lines) in [
+        ("MD009,MD010", vec![1, 2, 3, 4]),
+        ("MD009", vec![3, 4]),
+        ("MD010", vec![1, 2]),
+    ] {
+        let selected = select.split(',').map(str::to_owned).collect::<Vec<_>>();
+        let ws =
+            aplint::Workspace::with_selectors(Config::parse(SCHEMA, root).unwrap(), &selected, &[])
+                .unwrap();
+        let ds = ws.lint(&[&file]).unwrap().diagnostics;
+        assert_eq!(
+            ds.iter().map(|d| d.line).collect::<Vec<_>>(),
+            lines,
+            "{ds:?}"
+        );
+    }
 }

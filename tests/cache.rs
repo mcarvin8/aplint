@@ -484,3 +484,46 @@ fn metadata_cache_retains_dependencies_across_partial_refreshes() {
     fs::remove_file(project).unwrap();
     scan("misses=2");
 }
+
+#[test]
+fn relationship_cache_follows_retargeted_lookup_xml() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['MD010']\n[metadata]\ncomplete-custom-fields=true",
+    )
+    .unwrap();
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."}]}"#,
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("lwc/card")).unwrap();
+    fs::write(
+        root.join("lwc/card/card.js"),
+        "import region from '@salesforce/schema/Contact.Parent__r.Region__c';",
+    )
+    .unwrap();
+    for object in ["Account", "Contact"] {
+        fs::create_dir_all(root.join(format!("objects/{object}/fields"))).unwrap();
+    }
+    fs::write(
+        root.join("objects/Account/fields/Region__c.field-meta.xml"),
+        "",
+    )
+    .unwrap();
+    let target = root.join("objects/Contact/fields/Parent__c.field-meta.xml");
+    let change = |name| {
+        fs::write(
+            &target,
+            format!("<CustomField><referenceTo>{name}</referenceTo></CustomField>"),
+        )
+        .unwrap()
+    };
+    change("Account");
+    assert_eq!(compare(root, &[], "misses=1").trim(), "[]");
+    compare(root, &[], "hits=1");
+    change("Contact");
+    assert!(compare(root, &[], "misses=1").contains("Contact.Region__c"));
+}

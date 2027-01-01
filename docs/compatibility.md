@@ -17,7 +17,7 @@ remain outside the scope of these checks.
 
 The index uses source filenames for existence. It checks Apex declarations for LWC method
 imports, but does not validate Flow invocable signatures, active Flow versions, effective
-user permissions or schema relationship paths. Findings support severity overrides,
+user permissions or relationships without a unique local `referenceTo`. Findings support severity overrides,
 per-file ignores, baselines and SARIF. There are no automatic edits.
 
 With `--cache`, aplint rebuilds the filename index and checks each caller's previous lookups.

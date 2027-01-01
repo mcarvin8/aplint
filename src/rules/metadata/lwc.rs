@@ -174,13 +174,40 @@ impl Checks {
     }
 
     fn schema(&self, index: &Caller, target: &str) -> Option<(&'static Meta, String)> {
-        // Resolve only an object or a direct field. A relationship hop requires
-        // the target type of the relationship, which the filename index lacks.
-        let object = match target.split_once('.') {
-            Some((object, field)) if crate::metadata::identifier(field) => object,
-            Some(_) => return None,
-            None => target,
-        };
+        let parts: Vec<_> = target.split('.').collect();
+        // Salesforce allows up to three parent relationships before the terminal field.
+        if parts.len() > 5 || !parts.iter().all(|part| crate::metadata::identifier(part)) {
+            return None;
+        }
+        let mut object = parts[0].to_owned();
+        if let Some(warning) = self.missing_object(index, &object) {
+            return Some(warning);
+        }
+        let (field, hops) = parts[1..].split_last()?;
+        for hop in hops {
+            let relationship = hop.to_ascii_lowercase();
+            let (column, custom) = match relationship.strip_suffix("__r") {
+                Some(base) => (format!("{object}.{base}__c"), true),
+                None => (format!("{object}.{hop}Id"), false),
+            };
+            let def = match index.lookup(Kind::Field, &column, true) {
+                Resolution::Resolved(def) => def,
+                Resolution::Missing if custom => return self.missing_field(index, &column),
+                _ => return None,
+            };
+            object = reference_to(&index.sources.read(&def.path)?)?;
+            if let Some(warning) = self.missing_object(index, &object) {
+                return Some(warning);
+            }
+        }
+        let column = format!("{object}.{field}");
+        if index.resolve(Kind::Field, &column) == Resolution::Missing {
+            return self.missing_field(index, &column);
+        }
+        None
+    }
+
+    fn missing_object(&self, index: &Caller, object: &str) -> Option<(&'static Meta, String)> {
         if self.kinds.contains(&Kind::Object)
             && index.resolve(Kind::Object, object) == Resolution::Missing
         {
@@ -191,19 +218,41 @@ impl Checks {
                 ),
             ));
         }
-        if self.kinds.contains(&Kind::Field)
-            && index.resolve(Kind::Field, target) == Resolution::Missing
-            && super::checkable_parent(index, target)
-        {
+        None
+    }
+
+    fn missing_field(&self, index: &Caller, column: &str) -> Option<(&'static Meta, String)> {
+        if self.kinds.contains(&Kind::Field) && super::checkable_parent(index, column) {
             return Some((
                 FIELD.0,
                 format!(
-                    "Custom field '{target}' was not found in the project's package directories."
+                    "Custom field '{column}' was not found in the project's package directories."
                 ),
             ));
         }
         None
     }
+}
+
+// Only follow an unambiguous local lookup. Standard relationships without a
+// field declaration and polymorphic references need org schema information.
+fn reference_to(source: &str) -> Option<String> {
+    let doc = roxmltree::Document::parse(source).ok()?;
+    let root = doc.root_element();
+    let ns = root.tag_name().namespace();
+    if root.tag_name().name() != "CustomField"
+        || !matches!(ns, None | Some("http://soap.sforce.com/2006/04/metadata"))
+    {
+        return None;
+    }
+    let mut targets = root.children().filter(|node| {
+        node.tag_name().name() == "referenceTo" && node.tag_name().namespace() == ns
+    });
+    let name = super::literal(targets.next()?)?.text()?.trim();
+    if targets.next().is_some() || !crate::metadata::identifier(name) {
+        return None;
+    }
+    Some(name.to_owned())
 }
 
 fn methods(index: &Caller, def: &Definition, options: &Options) -> Option<Methods> {
