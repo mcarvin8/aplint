@@ -86,6 +86,7 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] Narrow metadata cache invalidation to callers of changed targets
 - [x] Resolve relationship paths in LWC schema imports
 - [x] Check package dependency visibility across Salesforce metadata
+- [x] Refresh [metadata diagnostics in LSP project mode](lsp.md#analysis-scope) across open documents
 - [x] [Audit native Salesforce Graph Engine feasibility](graph-engine-audit.md)
 - [ ] Prototype Apex type hierarchy and cross-method performance checks
 - [ ] Compare Graph Engine controls and pinned projects before expanding into nullability or security

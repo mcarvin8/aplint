@@ -104,9 +104,10 @@ cache behavior, pinned inputs and the separate correctness checks.
 - Extend the [workspace cache](../src/workspace/cache.rs) with reverse lookups for both
   resolved and unresolved keys. Adding a previously missing class must clear the warning.
   Invalidate the affected project on package, namespace or completeness changes.
-- Before enabling editor diagnostics, test unsaved overlays, deletion, rename, close and
-  recovery from malformed XML. Compare each incremental result with a fresh workspace scan.
-  Measure project startup and edit latency with the existing LSP benchmark harness.
+- [Project-mode editor diagnostics](lsp.md#analysis-scope) overlay unsaved sources and
+  restore the current disk state on close. The LSP benchmark measures initialization
+  and edits to an Apex method through the LWC importer. It checks the importer's
+  diagnostic codes against fresh workspace scans of both method variants.
 
 ## Implementation status
 

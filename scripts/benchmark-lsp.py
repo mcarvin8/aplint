@@ -202,6 +202,38 @@ def apex_edits(client, directory, project, count, timings, name):
           f"{name} reference", first=version, peer=(service, 1) if project else None, check_peer=check)
 
 
+def metadata_edits(binary, root, count, timings):
+    """Measure project initialization and changes to an imported Apex method."""
+    (root / "aplint.toml").write_text("select=['metadata']\n[metadata]\ncomplete-apex-classes=true\n")
+    (root / "sfdx-project.json").write_text('{"packageDirectories":[{"path":"src"}]}')
+    caller = root / "src/lwc/card/card.js"
+    caller.parent.mkdir(parents=True)
+    caller.write_text("import load from '@salesforce/apex/Service.load';")
+    target = root / "src/Service.cls"
+    variants = ("public class Service {}",
+                "public class Service { @AuraEnabled public static void load() {} }")
+    expected = []
+    for source in variants:
+        target.write_text(source)
+        report = subprocess.check_output([binary, "check", "src", "--format", "json", "--exit-zero"], cwd=root)
+        expected.append([d["code"] for d in json.loads(report)])
+    if expected != [["MD007"], []]:
+        raise ValueError(f"Unexpected metadata control results: {expected}")
+
+    def check(findings, side):
+        if [d["code"] for d in findings] != expected[side]:
+            raise ValueError(f"Editor and fresh metadata scans disagree: {findings}")
+
+    for _ in range(count - 1):
+        with server(binary, root, True) as client:
+            timings["Metadata initialize"].append(client.startup)
+    with server(binary, root, True) as client:
+        timings["Metadata initialize"].append(client.startup)
+        check(client.update(caller.as_uri(), caller.read_text()), 1)
+        edits(client, target.as_uri(), variants, count, timings, "Metadata Apex method",
+              first=1, peer=(caller.as_uri(), 1), check_peer=check)
+
+
 def flow_edits(binary, root, project, count, timings):
     fixtures = Path(__file__).resolve().parents[1] / "tests/fixtures/rules"
     caller = "AL701.flow-meta.xml"
@@ -274,6 +306,8 @@ def measure(binary, corpus, count, project):
             (root / "aplint.toml").write_text("select=['AL310']")
             with server(binary, root, project) as client:
                 apex_edits(client, root, project, count, timings, "Apex")
+        if project:
+            metadata_edits(binary, root, count, timings)
     data = {}
     for root, files in corpus:
         data[root.name] = benchmark_project(binary, root, files, count, timings, project)

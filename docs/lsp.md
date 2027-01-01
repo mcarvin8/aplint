@@ -17,7 +17,10 @@ The server analyzes the current editor buffer, including unsaved changes.
 | Workspace | One Salesforce project per server |
 | Files | `*.cls`, `*.trigger`, `*.flow-meta.xml`, Aura scripts, `**/lwc/*/*.js`, `**/lwc/*/*.ts` and files targeted by your Regex rules |
 
-For LWC TypeScript, configure your client to send `**/lwc/*/*.ts` documents.
+For metadata checks, configure your client to send permission sets and profiles
+(`*.permissionset-meta.xml` and `*.profile-meta.xml`), Flow XML and LWC JavaScript
+and TypeScript documents. Send class, object and field files for unsaved target changes.
+Client support for individual file types varies.
 The server uses the file path to select the parser, including for unsaved edits.
 
 For a development build, run `cargo build` and point the client at `target/debug/aplint`
@@ -61,13 +64,17 @@ projects take longer to start and require more memory.
   (AL310) and AvoidInterfaceAsMapKey (AL417). Without valid package directories,
   the server reads classes and triggers under the workspace root.
 - **Flow** uses the workspace subflow graph for AL701 and AL708 through AL710.
+- **Metadata** requires a root `sfdx-project.json` and enabled
+  [inventory settings](configuration.md#salesforce-metadata). Changing an Apex class
+  can refresh an open permission set, Flow and LWC import in the same session.
+  The `server --project` flag alone does not assert completeness.
 - **Unsaved edits** replace the corresponding disk content. When references change,
-  the server rechecks open documents of the same language and publishes changed
+  the server rechecks open dependents across languages and publishes changed
   diagnostics at each buffer's current version. Closing a file restores the saved
   content or drops the unsaved file. Fix previews use a temporary index.
-- **External changes** to closed Apex and Flow files are picked up when a client
+- **External changes** to closed Apex, Flow, object and field files are picked up when a client
   sends `workspace/didChangeWatchedFiles`. Otherwise restart to refresh the disk
-  snapshot. Restart after changing package settings, metadata or controllers.
+  snapshot. Restart after changing package settings, ignore rules or Visualforce controllers.
 
 The initial scan respects directory ignore files and configured exclusions.
 Explicitly opened files use the configured rule selection, severity, exclusions,

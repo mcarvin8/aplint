@@ -4,6 +4,7 @@ use super::*;
 use crate::project::Project;
 
 pub(super) struct EditorIndex {
+    metadata: Option<crate::rules::metadata::Editor>,
     root: PathBuf,
     schema: ApexSources,
     controllers: Vec<String>,
@@ -70,7 +71,13 @@ impl Workspace {
         let linter = self.linter();
         let needs_apex = linter.needs_all_apex();
         let needs_flows = linter.needs_all_flows();
-        if !needs_apex && !needs_flows {
+        let metadata = linter
+            .metadata
+            .as_ref()
+            .map(|scanner| crate::rules::metadata::Editor::new(&root, scanner, &self.config))
+            .transpose()?
+            .flatten();
+        if !needs_apex && !needs_flows && metadata.is_none() {
             return Ok(());
         }
         // Only use packages declared by this workspace, never an ancestor's project.
@@ -106,6 +113,7 @@ impl Workspace {
             .collect();
 
         self.editor = Some(Box::new(EditorIndex {
+            metadata,
             root,
             schema,
             controllers,
@@ -127,8 +135,18 @@ impl Workspace {
 
     /// None restores the saved version on close, or removes an unsaved source.
     pub(crate) fn update_index(&mut self, path: &Path, text: Option<&str>) -> bool {
-        if !self.indexed(path) {
+        let Some(editor) = self.editor.as_mut() else {
             return false;
+        };
+        if path.ancestors().any(|p| self.config.is_excluded(p)) {
+            return false;
+        }
+        let metadata_changed = editor
+            .metadata
+            .as_mut()
+            .is_some_and(|metadata| metadata.update(path, text));
+        if !editor.includes(path) {
+            return metadata_changed;
         }
         let source = text
             .map(str::to_owned)
@@ -137,14 +155,14 @@ impl Workspace {
             let updated = source.and_then(|s| facts(&self.linter(), s));
             let index = self.editor.as_mut().unwrap();
             if index.apex.get(path) == updated.as_ref() {
-                return false;
+                return metadata_changed;
             }
             index.resolved.take();
             replace(&mut index.apex, path, updated);
         } else {
             let flows = &mut self.editor.as_mut().unwrap().flows;
             if flows.get(path) == source.as_ref() {
-                return false;
+                return metadata_changed;
             }
             replace(flows, path, source);
         }
@@ -154,6 +172,14 @@ impl Workspace {
     /// Resolve one language at a time. Preview edits never modify the live snapshot.
     pub(crate) fn editor_linter(&self, path: &Path, preview: Option<&str>) -> Linter<'_> {
         let mut linter = self.linter();
+        if let Some(metadata) = self
+            .editor
+            .as_ref()
+            .and_then(|index| index.metadata.as_ref())
+            && let Some(scanner) = &mut linter.metadata
+        {
+            metadata.attach(scanner, path);
+        }
         if !self.indexed(path) {
             return linter;
         }
@@ -269,5 +295,144 @@ mod tests {
         flow.index_editor(root).unwrap();
         assert!(!flow.indexed(&service));
         assert!(flow.editor.as_ref().unwrap().apex.is_empty());
+    }
+
+    #[test]
+    fn metadata_boundaries_and_unsaved_field_targets() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let project = r#"{"packageDirectories":[{"path":"src"}]}"#;
+        fs::create_dir_all(root.join("src/nested/src")).unwrap();
+        fs::write(root.join("sfdx-project.json"), project).unwrap();
+        fs::write(root.join("src/nested/sfdx-project.json"), project).unwrap();
+        let settings = "select=['metadata']\n[metadata]\ncomplete-custom-fields=true";
+        let mut ws = Workspace::new(Config::parse(settings, root).unwrap()).unwrap();
+        let caller = root.join("src/lwc/card/card.ts");
+        let nested = root.join("src/nested/src/lwc/card/card.js");
+        let src = "import region from '@salesforce/schema/Account.Region__c';";
+        let count = |ws: &Workspace, path: &Path| {
+            ws.lint_buffer(&ws.editor_linter(path, None), path, src)
+                .len()
+        };
+        assert_eq!(count(&ws, &caller), 0);
+        ws.index_editor(root).unwrap();
+        assert_eq!(count(&ws, &caller), 1);
+        assert_eq!(count(&ws, &nested), 0);
+        assert!(!ws.update_index(&nested, Some(src)));
+        assert!(!ws.update_index(&caller, Some(src)));
+        let field = "objects/Account/fields/Region__c.field-meta.xml";
+        assert!(!ws.update_index(&root.join("src/nested/src").join(field), Some("")));
+        assert!(!ws.update_index(&root.join(field), Some("")));
+        assert_eq!(count(&ws, &caller), 1);
+        let target = root.join("src").join(field);
+        assert!(ws.update_index(&target, Some("<CustomField/>")));
+        assert_eq!(count(&ws, &caller), 0);
+        assert!(ws.update_index(&target, None));
+        assert_eq!(count(&ws, &caller), 1);
+    }
+
+    #[test]
+    fn metadata_recovers_after_bad_relationship_xml_and_respects_exclusions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(
+            root.join("sfdx-project.json"),
+            r#"{"packageDirectories":[{"path":"src"}]}"#,
+        )
+        .unwrap();
+        let mut ws=Workspace::new(Config::parse("select=['MD010']\nexclude=['src/ignored/**']\n[metadata]\ncomplete-custom-fields=true",root).unwrap()).unwrap();
+        ws.index_editor(root).unwrap();
+        let caller = root.join("src/lwc/card/card.js");
+        let source = "import region from '@salesforce/schema/Contact.Customer__r.Region__c';";
+        let count = |ws: &Workspace| {
+            ws.lint_buffer(&ws.editor_linter(&caller, None), &caller, source)
+                .len()
+        };
+        let lookup = root.join("src/objects/Contact/fields/Customer__c.field-meta.xml");
+        let valid = "<CustomField><referenceTo>Account</referenceTo></CustomField>";
+        ws.update_index(&lookup, Some(valid));
+        assert_eq!(count(&ws), 1);
+        ws.update_index(&lookup, Some("<CustomField>"));
+        assert_eq!(count(&ws), 0);
+        ws.update_index(&lookup, Some(valid));
+        assert!(!ws.update_index(
+            &root.join("src/ignored/Account/fields/Region__c.field-meta.xml"),
+            Some("")
+        ));
+        assert_eq!(count(&ws), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn metadata_watcher_does_not_follow_a_replaced_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("src")).unwrap();
+        fs::write(
+            root.join("sfdx-project.json"),
+            r#"{"packageDirectories":[{"path":"src"}]}"#,
+        )
+        .unwrap();
+        let mut ws = Workspace::new(
+            Config::parse(
+                "select=['MD007']\n[metadata]\ncomplete-apex-classes=true",
+                root,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let service = root.join("src/Service.cls");
+        fs::write(&service, "class Service {}").unwrap();
+        ws.index_editor(root).unwrap();
+        fs::rename(&service, root.join("External.cls")).unwrap();
+        std::os::unix::fs::symlink(root.join("External.cls"), &service).unwrap();
+        ws.update_index(&service, None);
+        let caller = root.join("src/lwc/card/card.js");
+        assert!(
+            ws.lint_buffer(
+                &ws.editor_linter(&caller, None),
+                &caller,
+                "import f from '@salesforce/apex/Service.run';"
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn editor_removes_only_the_closed_duplicate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(
+            root.join("sfdx-project.json"),
+            r#"{"packageDirectories":[{"path":"src"}]}"#,
+        )
+        .unwrap();
+        fs::write(root.join("src/A.cls"), "class A {}").unwrap();
+        let mut ws = Workspace::new(
+            Config::parse(
+                "select=['MD007']\n[metadata]\ncomplete-apex-classes=true",
+                root,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        ws.index_editor(root).unwrap();
+        let caller = root.join("src/lwc/card/card.js");
+        let count = |ws: &Workspace| {
+            ws.lint_buffer(
+                &ws.editor_linter(&caller, None),
+                &caller,
+                "import f from '@salesforce/apex/A.run';",
+            )
+            .len()
+        };
+        let duplicate = root.join("src/extra/A.cls");
+        assert_eq!(count(&ws), 1);
+        ws.update_index(&duplicate, Some("class A {}"));
+        assert_eq!(count(&ws), 0);
+        ws.update_index(&duplicate, None);
+        assert_eq!(count(&ws), 1);
     }
 }
