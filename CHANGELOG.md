@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1](https://github.com/mcarvin8/aplint/compare/v0.14.0...v0.14.1) - 2027-01-01
+
+### ⛰️ Features
+
+
+- Refresh metadata diagnostics in LSP project mode ([#156](https://github.com/mcarvin8/aplint/pull/156)) - ([df5b101](https://github.com/mcarvin8/aplint/commit/df5b1010056c278a72e0ab32230380bcf90db194))
+- Check declared dependencies between local metadata packages ([#153](https://github.com/mcarvin8/aplint/pull/153)) - ([b4b4eec](https://github.com/mcarvin8/aplint/commit/b4b4eec160f783f2cc854e9db3315a12fc70ca84))
+- Resolve parent relationships in LWC schema imports ([#151](https://github.com/mcarvin8/aplint/pull/151)) - ([1785f89](https://github.com/mcarvin8/aplint/commit/1785f8959a3a0d772789cde719995f0c797bab90))
+
+### 📚 Documentation
+
+
+- Audit native Salesforce Graph Engine feasibility ([#155](https://github.com/mcarvin8/aplint/pull/155)) - ([bbe6531](https://github.com/mcarvin8/aplint/commit/bbe6531bdc9acf083faac1da03fc9fe3daf9465b))
+
+### ⚡ Performance
+
+
+- Reuse cached metadata diagnostics for unchanged references ([#150](https://github.com/mcarvin8/aplint/pull/150)) - ([7f9746c](https://github.com/mcarvin8/aplint/commit/7f9746ca5e2429a1a512bd3e561535b2d9947e0c))
+
+
 ## [0.14.0](https://github.com/mcarvin8/aplint/compare/v0.13.3...v0.14.0) - 2026-12-31
 
 ### ⛰️ Features
