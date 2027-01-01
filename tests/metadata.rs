@@ -1132,7 +1132,7 @@ fn lwc_relationships_follow_only_unambiguous_parent_fields() {
     for (field, xml) in [
         (
             "Owner__c",
-            r#"<CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><referenceTo> Account </referenceTo></CustomField>"#,
+            r#"<CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><type>Lookup</type><referenceTo> Account </referenceTo></CustomField>"#,
         ),
         (
             "Other__c",
