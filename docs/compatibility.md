@@ -7,7 +7,8 @@ See [rule selection](rules.md) for the supported engines and [benchmarks](benchm
 The [metadata checks](rules.md#salesforce-metadata) run offline in CLI and Rust
 `Workspace` scans. They require a discoverable `sfdx-project.json` and usable local
 `packageDirectories`. A file without a project index produces no metadata findings.
-Single-source linting and editor buffers do not run these checks.
+[LSP project mode](lsp.md#analysis-scope) also supports metadata references.
+Single-source linting and the default single-file server do not run these checks.
 
 The nearest project supplies local definitions across package directories. The project
 namespace can qualify a local name. A declared external namespace does not supply an

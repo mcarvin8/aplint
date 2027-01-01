@@ -136,7 +136,7 @@ type Key = (Kind, String);
 /// One Salesforce project. Build once and reuse for all callers in its package directories.
 pub struct Index {
     project: Project,
-    entries: HashMap<Key, Option<Definition>>,
+    entries: HashMap<Key, Vec<Definition>>,
     complete: HashSet<Kind>,
 }
 
@@ -202,13 +202,11 @@ impl Index {
                 }
                 entries
                     .entry((kind, name.to_ascii_lowercase()))
-                    .and_modify(|slot| *slot = None)
-                    .or_insert_with(|| {
-                        Some(Definition {
-                            name,
-                            path: path.to_owned(),
-                            package: package.clone(),
-                        })
+                    .or_insert_with(Vec::new)
+                    .push(Definition {
+                        name,
+                        path: path.to_owned(),
+                        package: package.clone(),
                     });
             }
             if !complete.is_empty() {
@@ -220,6 +218,34 @@ impl Index {
             entries,
             complete,
         }))
+    }
+
+    // Editor events may introduce a second declaration or remove just one of
+    // several duplicates. Preserve all candidates so close/delete is reversible.
+    pub(crate) fn update(&mut self, path: &Path, open: bool) -> bool {
+        let Some((kind, name)) = declaration(path) else {
+            return false;
+        };
+        let Some(package) = self.project.paths.iter().find(|p| path.starts_with(p)) else {
+            return false;
+        };
+        let key = (kind, name.to_ascii_lowercase());
+        if open || path.is_file() {
+            let definitions = self.entries.entry(key).or_default();
+            if !definitions.iter().any(|d| d.path == path) {
+                definitions.push(Definition {
+                    name,
+                    path: path.to_owned(),
+                    package: package.clone(),
+                });
+            }
+        } else if let Some(definitions) = self.entries.get_mut(&key) {
+            definitions.retain(|d| d.path != path);
+            if definitions.is_empty() {
+                self.entries.remove(&key);
+            }
+        }
+        true
     }
 
     pub(crate) fn hidden_package(&self, file: &Path, def: &Definition) -> Option<&str> {
@@ -271,9 +297,9 @@ impl Index {
             return Resolution::External;
         }
         let custom = local.ends_with("__c");
-        match self.entries.get(&(kind, local)) {
-            Some(Some(def)) => Resolution::Resolved(def),
-            Some(None) => Resolution::Unknown,
+        match self.entries.get(&(kind, local)).map(Vec::as_slice) {
+            Some([def]) => Resolution::Resolved(def),
+            Some(_) => Resolution::Unknown,
             None if !self.complete.contains(&kind) => Resolution::Unknown,
             None if matches!(kind, Kind::Field | Kind::Object) && !custom => Resolution::Unknown,
             None => Resolution::Missing,

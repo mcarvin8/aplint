@@ -20,7 +20,8 @@ def validate(report, tag):
         metrics = ["initialize", "first diagnostics", "restart to diagnostics",
                    "quickfix", "source.fixAll.aplint", "Flow cycle"]
         if project:
-            metrics.append("Flow cycle through dependent")
+            metrics.extend(["Flow cycle through dependent", "Metadata initialize",
+                            "Metadata Apex method", "Metadata Apex method through dependent"])
         for name, row in mode["projects"].items():
             single = report["projects"][name]
             if (row["revision"] != single["revision"] or row["classes"] != single["classes"]

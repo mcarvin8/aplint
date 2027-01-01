@@ -241,14 +241,24 @@ fn refresh(
     let linter = workspace.editor_linter(path, None);
     for (uri, doc) in documents {
         let direct = Some(uri) == changed;
-        if !(direct
-            || invalidate
-                && workspace.indexed(&doc.path)
-                && crate::is_apex_path(path) == crate::is_apex_path(&doc.path))
-        {
+        let caller;
+        let checker = if direct {
+            &linter
+        } else if !invalidate {
             continue;
-        }
-        doc.findings = workspace.lint_buffer(&linter, &doc.path, &doc.text);
+        } else if linter.checks_metadata(&doc.path) {
+            // A metadata target can change in a different language. Resolve the
+            // caller with its own Flow context and its own package identity.
+            caller = workspace.editor_linter(&doc.path, None);
+            &caller
+        } else if workspace.indexed(&doc.path)
+            && crate::is_apex_path(path) == crate::is_apex_path(&doc.path)
+        {
+            &linter
+        } else {
+            continue;
+        };
+        doc.findings = workspace.lint_buffer(checker, &doc.path, &doc.text);
         let lines: Vec<_> = doc.text.split('\n').collect();
         let diagnostics: Vec<_> = doc.findings.iter().map(|d| diagnostic(d, &lines)).collect();
         if direct || diagnostics != doc.diagnostics {
@@ -374,6 +384,105 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_snapshot_follows_unsaved_classes_close_and_watched_renames() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src/lwc/card")).unwrap();
+        std::fs::write(
+            root.join("sfdx-project.json"),
+            r#"{"packageDirectories":[{"path":"src"}]}"#,
+        )
+        .unwrap();
+        let cfg = crate::config::Config::parse(
+            "select=['metadata']\n[metadata]\ncomplete-apex-classes=true\ncomplete-flows=true",
+            root,
+        )
+        .unwrap();
+        let mut workspace = Workspace::new(cfg).unwrap();
+        workspace.index_editor(root).unwrap();
+        let mut server = Server {
+            workspace: Some(workspace),
+            ..Default::default()
+        };
+        let url = |name: &str| Url::from_file_path(root.join(name)).unwrap();
+        let card = url("src/lwc/card/card.js");
+        let service = url("src/Service.cls");
+        let profile = url("src/Access.profile-meta.xml");
+        let flow = url("src/Caller.flow-meta.xml");
+        let child = url("src/Child.flow-meta.xml");
+        let open = |uri: &Url, text: &str| {
+            Notification::new(
+                "textDocument/didOpen".into(),
+                json!({"textDocument":{"uri":uri,"version":7,"languageId":"test","text":text}}),
+            )
+        };
+        let close = |uri: &Url| {
+            Notification::new(
+                "textDocument/didClose".into(),
+                json!({"textDocument":{"uri":uri}}),
+            )
+        };
+        let event = |uri: &Url, kind: i32| {
+            Notification::new(
+                "workspace/didChangeWatchedFiles".into(),
+                json!({"changes":[{"uri":uri,"type":kind}]}),
+            )
+        };
+        let check = |messages: &[Notification], uri: &Url, codes: &[&str]| {
+            let reply = messages
+                .iter()
+                .find(|m| m.params["uri"] == uri.as_str())
+                .unwrap();
+            assert_eq!(reply.params["version"], 7);
+            assert_eq!(
+                reply.params["diagnostics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|d| d["code"].as_str().unwrap())
+                    .collect::<Vec<_>>(),
+                codes
+            );
+        };
+        let import = "import load from '@salesforce/apex/Service.load';";
+        check(
+            &server.notify(open(&card, import)).unwrap(),
+            &card,
+            &["MD006"],
+        );
+        check(&server.notify(open(&profile,"<Profile><classAccesses><apexClass>Service</apexClass></classAccesses></Profile>")).unwrap(),&profile,&["MD001"]);
+        check(&server.notify(open(&flow,"<Flow><actionCalls><actionType>apex</actionType><actionName>Service</actionName></actionCalls><subflows><flowName>Child</flowName></subflows></Flow>")).unwrap(),&flow,&["MD004","MD005"]);
+        let added = server.notify(open(&service, "class Service {}")).unwrap();
+        check(&added, &card, &["MD007"]);
+        check(&added, &profile, &[]);
+        check(&added, &flow, &["MD005"]);
+        let valid = "public class Service { @AuraEnabled public static void load() {} }";
+        let edit = Notification::new(
+            "textDocument/didChange".into(),
+            json!({"textDocument":{"uri":service,"version":8},"contentChanges":[{"text":valid}]}),
+        );
+        check(&server.notify(edit).unwrap(), &card, &[]);
+        assert!(server.notify(event(&service, 3)).unwrap().is_empty());
+        check(&server.notify(close(&service)).unwrap(), &card, &["MD006"]);
+        std::fs::write(root.join("src/Service.cls"), valid).unwrap();
+        check(&server.notify(event(&service, 1)).unwrap(), &card, &[]);
+        check(&server.notify(open(&child, "<Flow/>")).unwrap(), &flow, &[]);
+        check(&server.notify(close(&child)).unwrap(), &flow, &["MD005"]);
+        check(
+            &server.notify(open(&service, "class Service {}")).unwrap(),
+            &card,
+            &["MD007"],
+        );
+        check(&server.notify(close(&service)).unwrap(), &card, &[]);
+        std::fs::rename(root.join("src/Service.cls"), root.join("src/New.cls")).unwrap();
+        let rename = Notification::new(
+            "workspace/didChangeWatchedFiles".into(),
+            json!({"changes":[{"uri":service,"type":3},{"uri":url("src/New.cls"),"type":1}]}),
+        );
+        check(&server.notify(rename).unwrap(), &card, &["MD006"]);
+    }
 
     #[test]
     fn watched_files_refresh_closed_sources_but_never_replace_open_text() {

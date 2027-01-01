@@ -323,13 +323,18 @@ impl Scanner {
         }
     }
 
-    /// Group only the selected callers. Each index still sees its whole project.
-    pub fn prepare(&mut self, files: &[PathBuf], config: &Config, cached: bool) -> Result<()> {
-        let sources = Arc::new(Sources::default());
+    fn inventories(&self) -> Vec<Kind> {
         let mut complete: Vec<_> = self.checks.iter().map(|p| p.kind).collect();
         if let Some(imports) = &self.imports {
             complete.extend_from_slice(&imports.kinds);
         }
+        complete
+    }
+
+    /// Group only the selected callers. Each index still sees its whole project.
+    pub fn prepare(&mut self, files: &[PathBuf], config: &Config, cached: bool) -> Result<()> {
+        let sources = Arc::new(Sources::default());
+        let complete = self.inventories();
         let mut projects = HashMap::new();
         for file in files {
             if !self.applies(file) {
@@ -440,6 +445,64 @@ impl Scanner {
                     message,
                 });
             }
+        }
+    }
+}
+
+/// One project-mode snapshot. Only editor linters borrowing the workspace
+/// share the index. No linter can outlive a mutable update.
+pub(crate) struct Editor {
+    root: PathBuf,
+    index: Arc<Index>,
+    sources: Arc<Sources>,
+}
+
+impl Editor {
+    pub(crate) fn new(root: &Path, scanner: &Scanner, config: &Config) -> Result<Option<Self>> {
+        if !root.join("sfdx-project.json").is_file() {
+            return Ok(None);
+        }
+        Ok(
+            Index::discover(root, config, &scanner.inventories())?.map(|index| Self {
+                root: root.to_owned(),
+                index: Arc::new(index),
+                sources: Arc::default(),
+            }),
+        )
+    }
+
+    fn owns(&self, path: &Path) -> bool {
+        path.parent().and_then(project_root).as_ref() == Some(&self.root)
+    }
+
+    pub(crate) fn update(&mut self, path: &Path, text: Option<&str>) -> bool {
+        if !self.owns(path) {
+            return false;
+        }
+        let index = Arc::get_mut(&mut self.index).expect("no active editor scan");
+        if !index.update(path, text.is_some()) {
+            return false;
+        }
+        let mut sources = self.sources.0.lock().unwrap();
+        if let Some(text) = text {
+            sources.insert(path.to_owned(), Some(Arc::from(text)));
+        } else {
+            sources.remove(path);
+        }
+        true
+    }
+
+    pub(crate) fn attach(&self, scanner: &mut Scanner, path: &Path) {
+        if scanner.applies(path) && self.owns(path) {
+            scanner.by_file.insert(
+                path.to_owned(),
+                Caller {
+                    file: path.to_owned(),
+                    index: self.index.clone(),
+                    sources: self.sources.clone(),
+                    dependencies: None,
+                },
+            );
         }
     }
 }
