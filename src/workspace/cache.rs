@@ -24,6 +24,7 @@ struct Snapshot {
 
 #[derive(Serialize, Deserialize)]
 struct Entry {
+    dependencies: Option<Vec<crate::rules::metadata::Dependency>>,
     content: String,
     context: String,
     findings: Vec<(usize, usize, String, Severity, String)>,
@@ -213,8 +214,16 @@ impl Input<'_> {
         Ok(findings)
     }
 
-    fn entry(&self, findings: &[Diagnostic]) -> Entry {
+    fn entry(&self, findings: &[Diagnostic], linter: &Linter) -> Entry {
         Entry {
+            dependencies: if self.hit() {
+                self.previous.unwrap().dependencies.clone()
+            } else {
+                linter
+                    .metadata
+                    .as_ref()
+                    .and_then(|s| s.dependencies(self.path))
+            },
             content: self.source.digest.clone(),
             context: self.context.to_owned(),
             findings: findings
@@ -325,7 +334,7 @@ impl Workspace {
         let mut warnings = Vec::new();
         self.scope(&mut files, &mut warnings);
         if let Some(scanner) = &mut linter.metadata {
-            scanner.prepare(&files, &self.config)?;
+            scanner.prepare(&files, &self.config, true)?;
         }
         let mut paths: BTreeSet<_> = files
             .iter()
@@ -353,8 +362,13 @@ impl Workspace {
                 .as_ref()
                 .and_then(|s| s.files.get(shown))
                 // Targets can appear or disappear outside the scan and manifest.
-                .filter(|_| !linter.checks_metadata(path))
-                .filter(|e| e.content == source.digest);
+                .filter(|e| e.content == source.digest)
+                .filter(|e| {
+                    linter
+                        .metadata
+                        .as_ref()
+                        .is_none_or(|s| s.reusable(path, e.dependencies.as_deref()))
+                });
             inputs.push(Input {
                 path,
                 shown,
@@ -419,7 +433,7 @@ impl Workspace {
             let files = inputs
                 .iter()
                 .zip(&results)
-                .map(|(i, findings)| (i.shown.to_owned(), i.entry(findings)))
+                .map(|(i, findings)| (i.shown.to_owned(), i.entry(findings, &linter)))
                 .collect();
             if let Err(error) = (Snapshot { key, files }).save() {
                 warnings.push(format!("could not write {FILE}: {error}"));
@@ -467,6 +481,7 @@ mod tests {
             binary: false,
         };
         let entry = Entry {
+            dependencies: None,
             content: String::new(),
             context: String::new(),
             findings: vec![],

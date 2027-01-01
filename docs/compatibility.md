@@ -20,8 +20,9 @@ imports, but does not validate Flow invocable signatures, active Flow versions, 
 user permissions or schema relationship paths. Findings support severity overrides,
 per-file ignores, baselines and SARIF. There are no automatic edits.
 
-Metadata callers are rechecked with `--cache`. A warm scan can take longer than an
-uncached scan because the index is rebuilt and cached results are read and written.
+With `--cache`, aplint rebuilds the filename index and checks each caller's previous lookups.
+Adding, deleting or moving a target can invalidate a caller, as can editing a class whose
+methods it imports. Unrelated callers can reuse their diagnostics.
 See the [metadata benchmarks](benchmarks.md#metadata-validation) for measurements.
 
 ## Project-wide Apex rules

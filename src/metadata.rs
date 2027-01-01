@@ -66,7 +66,7 @@ pub(crate) fn object_name(p: &Path) -> Option<&str> {
 }
 
 /// Salesforce declarations supported by the source index.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     ApexClass,
     Object,

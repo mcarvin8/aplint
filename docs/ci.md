@@ -72,8 +72,8 @@ file under the given paths produces a warning.
 With [metadata rules](rules.md#salesforce-metadata) enabled, a manifest containing only a `PermissionSet`, `Profile`, `Flow` or `LightningComponentBundle`
 still resolves classes, objects, fields and subflows from all package directories.
 A manifest listing a changed target skips callers outside the manifest. Run a full check
-after deleting or renaming a target to find stale references. Cached scans recheck
-selected metadata callers on every run, including LWC imports whose Apex or schema targets may have changed.
+after deleting or renaming a target to find stale references. Cached scans validate each caller's
+recorded lookups against the current inventory, including targets outside the manifest.
 
 ## GitHub code scanning
 

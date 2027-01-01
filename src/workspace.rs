@@ -237,7 +237,7 @@ impl Workspace {
         }
         self.scope(&mut files, &mut warnings);
         if let Some(scanner) = &mut linter.metadata {
-            scanner.prepare(&files, config)?;
+            scanner.prepare(&files, config, false)?;
         }
         let read_errors = std::sync::Mutex::new(Vec::new());
         let mut diags: Vec<Diagnostic> = files
