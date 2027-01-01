@@ -1206,3 +1206,115 @@ import m from '@salesforce/schema/Item__c.Owner__r.Unknown.Lost__c';"#,
         );
     }
 }
+
+#[test]
+fn package_visibility_distinguishes_missing_edges_from_missing_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let config =
+        format!("select=['metadata']\n{SCHEMA}\ncomplete-flows=true\ncomplete-apex-classes=true");
+    let caller = root.join("ui");
+    write(
+        root,
+        "core/Service.cls",
+        "public class Service { @AuraEnabled public static void load() {} }",
+    );
+    write(root, "core/Child.flow-meta.xml", "<Flow/>");
+    write(root, "core/objects/Thing__c/Thing__c.object-meta.xml", "");
+    write(
+        root,
+        "core/objects/Account/fields/Color__c.field-meta.xml",
+        "",
+    );
+    write(
+        root,
+        "core/objects/Account/fields/Lookup__c.field-meta.xml",
+        "<CustomField><referenceTo>Account</referenceTo></CustomField>",
+    );
+    write(root, "ui/Local.cls", "class Local {}");
+    write(
+        root,
+        "ui/Admin.permissionset-meta.xml",
+        r#"<PermissionSet>
+<classAccesses><apexClass>Service</apexClass></classAccesses>
+<objectPermissions><object>Thing__c</object></objectPermissions>
+<fieldPermissions><field>Account.Color__c</field></fieldPermissions>
+<classAccesses><apexClass>Local</apexClass></classAccesses></PermissionSet>"#,
+    );
+    write(
+        root,
+        "ui/Caller.flow-meta.xml",
+        r#"<Flow>
+<actionCalls><actionType>apex</actionType><actionName>Service</actionName></actionCalls>
+<subflows><flowName>Child</flowName></subflows></Flow>"#,
+    );
+    write(
+        root,
+        "ui/lwc/card/card.js",
+        r#"import a from '@salesforce/apex/Service.load';
+import b from '@salesforce/schema/Thing__c';
+import c from '@salesforce/schema/Account.Color__c';
+import d from '@salesforce/schema/Account.Lookup__r.Name';"#,
+    );
+    write(root, "middle/Other.cls", "class Other {}");
+    let set = |ui: &str| {
+        write(
+            root,
+            "sfdx-project.json",
+            &format!(
+                r#"{{
+            "packageDirectories":[
+                {{"path":"ui","package":"UI",{ui}}},
+                {{"path":"core","package":"Core"}},
+                {{"path":"middle","package":"Middle","dependencies":[{{"package":"Core"}}]}}
+            ],"packageAliases":{{"Core@1":"04tCore","Middle":"0HoMiddle","X":"04tAmbiguous","Y":"04tAmbiguous"}}
+        }}"#
+            ),
+        );
+    };
+    set(r#""dependencies":[]"#);
+    assert!(
+        workspace(root, &config)
+            .lint(&[&caller])
+            .unwrap()
+            .diagnostics
+            .is_empty()
+    );
+    let ws = workspace(root, &format!("{config}\ncheck-package-dependencies=true"));
+    let scan = || ws.lint(&[&caller]).unwrap().diagnostics;
+    let ds = scan();
+    assert!(
+        ds.iter().all(|d| d.message.contains("package 'Core'")),
+        "{ds:?}"
+    );
+    let mut codes = ds.iter().map(|d| d.code.as_ref()).collect::<Vec<_>>();
+    codes.sort();
+    assert_eq!(
+        codes,
+        [
+            "MD001", "MD002", "MD003", "MD004", "MD005", "MD006", "MD009", "MD010", "MD010"
+        ]
+    );
+    for ui in [
+        r#""dependencies":[{"package":"Core","versionNumber":"1.0.0.LATEST"}]"#,
+        r#""dependencies":[{"package":"Core@1"}]"#,
+        r#""dependencies":[{"package":"Middle"}]"#,
+        r#""dependencies":[{"package":"0HoMiddle"}]"#,
+        r#""dependencies":[{"subscriberPackageVersionId":"04tCore"}]"#,
+        r#""orgDependent":true"#,
+        r#""dependencies":[{"package":"External"}]"#,
+        r#""dependencies":[{"package":"04tAmbiguous"}]"#,
+    ] {
+        set(ui);
+        assert!(scan().is_empty(), "{ui}");
+    }
+    for ui in [
+        r#""dependencies":[{"package":"UI"}]"#,
+        r#""orgDependent":false"#,
+    ] {
+        set(ui);
+        assert_eq!(scan().len(), 9, "{ui}");
+    }
+    project(root, &["ui", "core"]);
+    assert!(scan().is_empty());
+}

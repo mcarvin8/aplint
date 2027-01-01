@@ -163,6 +163,7 @@ struct MetadataSettings {
     complete_custom_objects: bool,
     complete_custom_fields: bool,
     complete_flows: bool,
+    check_package_dependencies: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -200,6 +201,8 @@ pub struct Config {
     pub complete_custom_fields: bool,
     /// Assert a complete inventory of local subflow targets.
     pub complete_flows: bool,
+    /// Check visibility of references between named local packages.
+    pub check_package_dependencies: bool,
     exclude: Patterns,
     pub(crate) custom: Vec<CustomRule>,
     per_file_ignores: Vec<(Patterns, Vec<Cow<'static, str>>)>,
@@ -219,6 +222,7 @@ impl Config {
             complete_custom_objects: false,
             complete_custom_fields: false,
             complete_flows: false,
+            check_package_dependencies: false,
             exclude: Patterns::default(),
             custom: vec![],
             per_file_ignores: vec![],
@@ -334,6 +338,7 @@ impl Config {
             complete_custom_objects: raw.metadata.complete_custom_objects,
             complete_custom_fields: raw.metadata.complete_custom_fields,
             complete_flows: raw.metadata.complete_flows,
+            check_package_dependencies: raw.metadata.check_package_dependencies,
             exclude: Patterns::new(&raw.exclude)?,
             custom,
             per_file_ignores,

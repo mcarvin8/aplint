@@ -176,7 +176,7 @@ pub(crate) struct Dependency {
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Target {
-    Resolved(PathBuf, Option<String>),
+    Resolved(PathBuf, Option<String>, Option<String>),
     Missing,
     Unknown,
     External,
@@ -197,6 +197,7 @@ impl Sources {
 }
 
 struct Caller {
+    file: PathBuf,
     index: Arc<Index>,
     sources: Arc<Sources>,
     dependencies: Option<Mutex<Vec<Dependency>>>,
@@ -219,11 +220,23 @@ impl Caller {
         result
     }
 
+    fn package_issue(&self, resolution: &Resolution<'_>) -> Option<String> {
+        let Resolution::Resolved(def) = resolution else {
+            return None;
+        };
+        let package = self.index.hidden_package(&self.file, def)?;
+        Some(format!(
+            "'{}' belongs to package '{package}', which is not a declared dependency of the calling package.",
+            def.name
+        ))
+    }
+
     fn target(&self, result: &Resolution<'_>, body: bool) -> Target {
         use sha2::{Digest, Sha256};
         match result {
             Resolution::Resolved(def) => Target::Resolved(
                 def.path.clone(),
+                self.package_issue(result),
                 body.then(|| {
                     self.sources.read(&def.path).map_or_else(String::new, |s| {
                         format!("{:x}", Sha256::digest(s.as_bytes()))
@@ -238,7 +251,7 @@ impl Caller {
 
     fn matches(&self, dep: &Dependency) -> bool {
         let result = self.index.resolve(dep.kind, &dep.name);
-        let body = matches!(dep.target, Target::Resolved(_, Some(_)));
+        let body = matches!(dep.target, Target::Resolved(_, _, Some(_)));
         self.target(&result, body) == dep.target
     }
 }
@@ -338,6 +351,7 @@ impl Scanner {
                 self.by_file.insert(
                     file.clone(),
                     Caller {
+                        file: absolute,
                         index: Arc::clone(index),
                         sources: Arc::clone(&sources),
                         dependencies: cached.then(Mutex::default),
@@ -391,12 +405,21 @@ impl Scanner {
                 if check.group == "actionCalls" && name.contains("__") {
                     continue;
                 }
-                if index.resolve(check.kind, name) != Resolution::Missing {
-                    continue;
-                }
-                if check.kind == Kind::Field && !checkable_parent(index, name) {
-                    continue;
-                }
+                let result = index.resolve(check.kind, name);
+                let message = if let Some(issue) = index.package_issue(&result) {
+                    issue
+                } else {
+                    if result != Resolution::Missing {
+                        continue;
+                    }
+                    if check.kind == Kind::Field && !checkable_parent(index, name) {
+                        continue;
+                    }
+                    format!(
+                        "{} '{name}' was not found in the project's package directories.",
+                        check.label
+                    )
+                };
                 let range = text.range();
                 let raw = &src[range.clone()];
                 let offset = range.end
@@ -414,10 +437,7 @@ impl Scanner {
                     rule: meta.name.into(),
                     category: meta.category.as_str(),
                     severity: meta.severity,
-                    message: format!(
-                        "{} '{name}' was not found in the project's package directories.",
-                        check.label
-                    ),
+                    message,
                 });
             }
         }
