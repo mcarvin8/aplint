@@ -330,6 +330,25 @@ fn expect_codes(reply: &Value, uri: &Url, version: i32, expected: &[&str]) {
 }
 
 #[test]
+fn flow_edit_preserves_apex_project_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("aplint.toml"), "select=['AL310','AL701']").unwrap();
+    fs::write(
+        root.join("Caller.cls"),
+        "class Caller { void useIt() { Service.run(); } }",
+    )
+    .unwrap();
+    let service = Url::from_file_path(root.join("Service.cls")).unwrap();
+    let flow = Url::from_file_path(root.join("Edit.flow-meta.xml")).unwrap();
+    let source = "class Service {\n public static void run() {}\n public static void stale() {}\n}";
+    let out = project(root, vec![open(&service, source), open(&flow, "<Flow/>")]);
+    assert_eq!(out.len(), 2, "{out:?}");
+    expect_codes(&out[0], &service, 1, &["AL310"]);
+    expect_codes(&out[1], &flow, 1, &[]);
+}
+
+#[test]
 fn project_callers_use_open_text_and_restore_disk_on_close() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

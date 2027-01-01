@@ -229,8 +229,14 @@ impl Index {
         let Some(package) = self.project.paths.iter().find(|p| path.starts_with(p)) else {
             return false;
         };
+        // A watcher can replace an indexed file or directory with a symlink.
+        // Drop the old entry without following it outside the package.
+        let linked = path
+            .ancestors()
+            .take_while(|p| p.starts_with(package))
+            .any(Path::is_symlink);
         let key = (kind, name.to_ascii_lowercase());
-        if open || path.is_file() {
+        if !linked && (open || path.is_file()) {
             let definitions = self.entries.entry(key).or_default();
             if !definitions.iter().any(|d| d.path == path) {
                 definitions.push(Definition {

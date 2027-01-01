@@ -363,6 +363,42 @@ mod tests {
         assert_eq!(count(&ws), 1);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn metadata_watcher_does_not_follow_a_replaced_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("src")).unwrap();
+        fs::write(
+            root.join("sfdx-project.json"),
+            r#"{"packageDirectories":[{"path":"src"}]}"#,
+        )
+        .unwrap();
+        let mut ws = Workspace::new(
+            Config::parse(
+                "select=['MD007']\n[metadata]\ncomplete-apex-classes=true",
+                root,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let service = root.join("src/Service.cls");
+        fs::write(&service, "class Service {}").unwrap();
+        ws.index_editor(root).unwrap();
+        fs::rename(&service, root.join("External.cls")).unwrap();
+        std::os::unix::fs::symlink(root.join("External.cls"), &service).unwrap();
+        ws.update_index(&service, None);
+        let caller = root.join("src/lwc/card/card.js");
+        assert!(
+            ws.lint_buffer(
+                &ws.editor_linter(&caller, None),
+                &caller,
+                "import f from '@salesforce/apex/Service.run';"
+            )
+            .is_empty()
+        );
+    }
+
     #[test]
     fn editor_removes_only_the_closed_duplicate() {
         let tmp = tempfile::tempdir().unwrap();
