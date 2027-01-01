@@ -279,6 +279,7 @@ Use `Workspace` to scan a project or `Linter` to check source text. Start with t
 | [LWC and Aura audit](https://github.com/mcarvin8/aplint/blob/main/docs/lwc-audit.md) | Proposed Lightning rules and Code Analyzer coverage |
 | [Metadata benchmarks](https://github.com/mcarvin8/aplint/blob/main/docs/benchmarks.md#metadata-validation) | Full, cached, manifest and rename scans on five projects |
 | [Metadata validation audit](https://github.com/mcarvin8/aplint/blob/main/docs/metadata-audit.md) | Cross-component references, partial projects and resolution limits |
+| [Graph Engine audit](https://github.com/mcarvin8/aplint/blob/main/docs/graph-engine-audit.md) | Native Apex analysis feasibility and proposed validation |
 | [Autofix audit](https://github.com/mcarvin8/aplint/blob/main/docs/fixability.md) | Proposed edits and safety constraints |
 
 ## Roadmap
