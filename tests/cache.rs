@@ -367,7 +367,7 @@ fn metadata_checks_reuse_unrelated_cached_file_types() {
     fs::write(root.join("Admin.profile-meta.xml"), "<Profile/>").unwrap();
     let permission_only = ["--select", "MD001"];
     compare(root, &permission_only, "misses=2");
-    compare(root, &permission_only, "hits=1, partial=0, misses=1");
+    compare(root, &permission_only, "hits=2, partial=0, misses=0");
     compare(root, &["--select", "MD005"], "misses=1");
 }
 
@@ -439,4 +439,48 @@ fn cached_lwc_schema_imports_track_definitions_outside_the_manifest() {
     assert_eq!(check_refs().trim(), "[]");
     fs::remove_file(field).unwrap();
     assert!(check_refs().contains("MD010"));
+}
+
+#[test]
+fn metadata_cache_retains_dependencies_across_partial_refreshes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("aplint.toml"),
+        "select=['MD007']\n[metadata]\ncomplete-apex-classes=true",
+    )
+    .unwrap();
+    for name in ["First", "Second"] {
+        let dir = root.join("lwc").join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(format!("{name}.js")),
+            format!("import action from '@salesforce/apex/{name}.load';"),
+        )
+        .unwrap();
+        fs::write(
+            root.join(format!("{name}.cls")),
+            format!("public class {name} {{}}"),
+        )
+        .unwrap();
+    }
+    fs::write(root.join("package.xml"),"<Package><types><members>*</members><name>LightningComponentBundle</name></types></Package>").unwrap();
+    let scan = |stats| compare(root, &["--manifest", "package.xml"], stats);
+    scan("misses=2");
+    let project = root.join("sfdx-project.json");
+    fs::write(&project, r#"{"packageDirectories":[{"path":"."}]}"#).unwrap();
+    assert_eq!(scan("misses=2").matches("MD007").count(), 2);
+    fs::write(root.join("Other.cls"), "class Other {}").unwrap();
+    scan("hits=2");
+    for name in ["First", "Second"] {
+        fs::write(
+            root.join(format!("{name}.cls")),
+            format!("public class {name} {{public static void load() {{}}}}"),
+        )
+        .unwrap();
+        assert!(!scan("hits=1, partial=0, misses=1").contains(&format!("{name}.load")));
+    }
+    scan("hits=2");
+    fs::remove_file(project).unwrap();
+    scan("misses=2");
 }

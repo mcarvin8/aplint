@@ -62,8 +62,8 @@ The script does not flush the operating system's filesystem cache.
 | Rename | First cached full scan after renaming an imported Apex class outside the bundle |
 
 The CLI reports files checked, which can include inputs requiring no parse. These counts
-do not measure parser invocations. Metadata callers are rechecked on cached scans, so
-cache hits on other inputs do not guarantee a speedup. Linux peak RSS comes from a separate
+do not measure parser invocations. Cache hits still require indexing and validating
+recorded references. Linux peak RSS comes from a separate
 GNU time run. The summary shows the uncached peak. The `metadata-benchmarks` artifact
 (`target/metadata-results.json` locally) includes individual samples, cache counts,
 per-scenario peaks, revisions, changed caller counts and diagnostics for review.

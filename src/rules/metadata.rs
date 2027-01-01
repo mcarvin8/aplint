@@ -9,7 +9,7 @@ use anyhow::Result;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 mod lwc;
@@ -126,7 +126,7 @@ pub(crate) fn enabled(config: &Config, code: &str) -> bool {
 
 // A standard object need not have a file. For a custom parent require a unique
 // source-format declaration before reporting a missing decomposed field.
-fn checkable_parent(index: &Index, name: &str) -> bool {
+fn checkable_parent(index: &Caller, name: &str) -> bool {
     let Some((parent, _)) = name.split_once('.') else {
         return false;
     };
@@ -165,10 +165,88 @@ fn literal<'a, 'input>(value: roxmltree::Node<'a, 'input>) -> Option<roxmltree::
         .filter(|n| n.next_sibling().is_none())
 }
 
+// Cache only the lookups a caller actually performed, including negative lookups.
+// Replaying these against a fresh index detects creations, ambiguity and lost coverage.
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Dependency {
+    kind: Kind,
+    name: String,
+    target: Target,
+}
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+enum Target {
+    Resolved(PathBuf, Option<String>),
+    Missing,
+    Unknown,
+    External,
+}
+
+#[derive(Default)]
+struct Sources(Mutex<HashMap<PathBuf, Option<Arc<str>>>>);
+
+impl Sources {
+    fn read(&self, path: &Path) -> Option<Arc<str>> {
+        self.0
+            .lock()
+            .unwrap()
+            .entry(path.to_owned())
+            .or_insert_with(|| std::fs::read_to_string(path).ok().map(Arc::from))
+            .clone()
+    }
+}
+
+struct Caller {
+    index: Arc<Index>,
+    sources: Arc<Sources>,
+    dependencies: Option<Mutex<Vec<Dependency>>>,
+}
+
+impl Caller {
+    fn resolve(&self, kind: Kind, name: &str) -> Resolution<'_> {
+        self.lookup(kind, name, false)
+    }
+
+    fn lookup(&self, kind: Kind, name: &str, body: bool) -> Resolution<'_> {
+        let result = self.index.resolve(kind, name);
+        if let Some(log) = &self.dependencies {
+            log.lock().unwrap().push(Dependency {
+                kind,
+                name: name.into(),
+                target: self.target(&result, body),
+            });
+        }
+        result
+    }
+
+    fn target(&self, result: &Resolution<'_>, body: bool) -> Target {
+        use sha2::{Digest, Sha256};
+        match result {
+            Resolution::Resolved(def) => Target::Resolved(
+                def.path.clone(),
+                body.then(|| {
+                    self.sources.read(&def.path).map_or_else(String::new, |s| {
+                        format!("{:x}", Sha256::digest(s.as_bytes()))
+                    })
+                }),
+            ),
+            Resolution::Missing => Target::Missing,
+            Resolution::Unknown => Target::Unknown,
+            Resolution::External => Target::External,
+        }
+    }
+
+    fn matches(&self, dep: &Dependency) -> bool {
+        let result = self.index.resolve(dep.kind, &dep.name);
+        let body = matches!(dep.target, Target::Resolved(_, Some(_)));
+        self.target(&result, body) == dep.target
+    }
+}
+
 pub(crate) struct Scanner {
     imports: Option<lwc::Checks>,
     checks: Vec<&'static Reference>,
-    by_file: HashMap<PathBuf, Arc<Index>>,
+    by_file: HashMap<PathBuf, Caller>,
 }
 
 impl Scanner {
@@ -212,8 +290,29 @@ impl Scanner {
             .check(self.by_file.get(Path::new(path))?, import, options)
     }
 
+    pub(crate) fn dependencies(&self, path: &Path) -> Option<Vec<Dependency>> {
+        Some(
+            self.by_file
+                .get(path)?
+                .dependencies
+                .as_ref()?
+                .lock()
+                .unwrap()
+                .clone(),
+        )
+    }
+
+    pub(crate) fn reusable(&self, path: &Path, previous: Option<&[Dependency]>) -> bool {
+        match (self.by_file.get(path), previous) {
+            (Some(caller), Some(deps)) => deps.iter().all(|dep| caller.matches(dep)),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
     /// Group only the selected callers. Each index still sees its whole project.
-    pub fn prepare(&mut self, files: &[PathBuf], config: &Config) -> Result<()> {
+    pub fn prepare(&mut self, files: &[PathBuf], config: &Config, cached: bool) -> Result<()> {
+        let sources = Arc::new(Sources::default());
         let mut complete: Vec<_> = self.checks.iter().map(|p| p.kind).collect();
         if let Some(imports) = &self.imports {
             complete.extend_from_slice(&imports.kinds);
@@ -236,7 +335,14 @@ impl Scanner {
                 }
             };
             if let Some(index) = index {
-                self.by_file.insert(file.clone(), Arc::clone(index));
+                self.by_file.insert(
+                    file.clone(),
+                    Caller {
+                        index: Arc::clone(index),
+                        sources: Arc::clone(&sources),
+                        dependencies: cached.then(Mutex::default),
+                    },
+                );
             }
         }
         Ok(())

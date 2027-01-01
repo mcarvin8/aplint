@@ -1,5 +1,5 @@
 //! Local Apex and schema references in static Lightning Web Component imports.
-use super::{Category, Index, Kind, Meta, Resolution, Rule, Severity};
+use super::{Caller, Category, Kind, Meta, Resolution, Rule, Severity};
 use crate::{
     metadata::Definition,
     rules::{
@@ -110,7 +110,7 @@ impl Checks {
 
     pub(super) fn check(
         &self,
-        index: &Index,
+        index: &Caller,
         import: &ImportDeclaration<'_>,
         options: &Options,
     ) -> Option<(&'static Meta, String)> {
@@ -135,7 +135,7 @@ impl Checks {
             return None;
         }
         let def = match (
-            index.resolve(Kind::ApexClass, class),
+            index.lookup(Kind::ApexClass, class, self.method || self.exposure),
             self.method,
             self.exposure,
         ) {
@@ -158,7 +158,7 @@ impl Checks {
             .entry(def.path.clone())
             .or_default()
             .clone();
-        let methods = cell.get_or_init(|| methods(def, options)).as_ref()?;
+        let methods = cell.get_or_init(|| methods(index, def, options)).as_ref()?;
         match methods.get(&method.to_ascii_lowercase()) {
             None if self.method => {
                 Some((METHOD.0, format!("Apex method '{target}' was not found.")))
@@ -173,7 +173,7 @@ impl Checks {
         }
     }
 
-    fn schema(&self, index: &Index, target: &str) -> Option<(&'static Meta, String)> {
+    fn schema(&self, index: &Caller, target: &str) -> Option<(&'static Meta, String)> {
         // Resolve only an object or a direct field. A relationship hop requires
         // the target type of the relationship, which the filename index lacks.
         let object = match target.split_once('.') {
@@ -206,8 +206,8 @@ impl Checks {
     }
 }
 
-fn methods(def: &Definition, options: &Options) -> Option<Methods> {
-    let src = std::fs::read_to_string(&def.path).ok()?;
+fn methods(index: &Caller, def: &Definition, options: &Options) -> Option<Methods> {
+    let src = index.sources.read(&def.path)?;
     let tree = crate::parse(&src)?;
     let root = tree.root_node();
     if root.has_error() {
