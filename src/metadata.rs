@@ -11,7 +11,11 @@ pub(crate) fn project_root(dir: &Path) -> Option<PathBuf> {
         .map(Path::to_owned)
 }
 
+mod packages;
+use packages::Packages;
+
 pub(crate) struct Project {
+    packages: Packages,
     pub paths: Vec<PathBuf>,
     pub namespace: Option<String>,
     pub dependencies: HashSet<String>,
@@ -20,6 +24,10 @@ pub(crate) struct Project {
 
 impl Project {
     pub fn read(root: &Path) -> Result<Self> {
+        Self::load(root, false)
+    }
+
+    fn load(root: &Path, visibility: bool) -> Result<Self> {
         let json: serde_json::Value =
             serde_json::from_slice(&std::fs::read(root.join("sfdx-project.json"))?)?;
         let dependencies = json["plugins"]["dependencies"]
@@ -50,7 +58,13 @@ impl Project {
             .filter(|path| path.is_dir())
             .collect();
         let incomplete = paths.len() != packages.len();
+        let packages = if visibility && !incomplete {
+            Packages::build(&paths, packages, &json["packageAliases"])
+        } else {
+            Packages::default()
+        };
         Ok(Self {
+            packages,
             paths,
             namespace,
             dependencies,
@@ -140,7 +154,7 @@ impl Index {
         let Some(root) = project_root(start) else {
             return Ok(None);
         };
-        let mut project = Project::read(&root)?;
+        let mut project = Project::load(&root, config.check_package_dependencies)?;
         if project.paths.is_empty() {
             return Ok(None);
         }
@@ -206,6 +220,15 @@ impl Index {
             entries,
             complete,
         }))
+    }
+
+    pub(crate) fn hidden_package(&self, file: &Path, def: &Definition) -> Option<&str> {
+        let owner = self
+            .project
+            .paths
+            .iter()
+            .find(|path| file.starts_with(path))?;
+        self.project.packages.hidden(owner, &def.package)
     }
 
     /// Resolve a class, Flow, object or `Object.Field` API name in this project.

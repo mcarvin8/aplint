@@ -38,6 +38,19 @@ or below it. The working directory controls config discovery even if the input i
 - For pull requests, use a full checkout and a [manifest](ci.md#linting-only-what-a-pull-request-changes)
   to restrict callers. A changed target can break an unchanged caller outside the manifest.
 
+### Package dependencies
+
+Add `check-package-dependencies = true` under `[metadata]` to also report references to
+unreachable named packages for the enabled inventory checks. A warning identifies the
+target package at the caller using the same rule code as a missing target. This option
+does not enable any inventory by itself.
+
+For example, a profile in a package named `UI` can reference a class in `Core` when
+`UI` lists `{"package": "Core", "versionNumber": "1.0.0.LATEST"}` in its
+`packageDirectories` entry's `dependencies` array. The check follows local transitive
+dependencies and recognizes package and version aliases, including IDs mapped by
+`packageAliases`. It does not check version constraints or access modifiers.
+
 See [resolution limits](compatibility.md#metadata-reference-resolution) before enabling
 these checks in CI.
 

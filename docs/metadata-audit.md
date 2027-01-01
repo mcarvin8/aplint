@@ -68,8 +68,7 @@ original spelling and source ranges for diagnostics. Never merge unrelated proje
 Read `packageDirectories`, the project namespace and `plugins.dependencies[].namespace`.
 Keep package aliases and version IDs distinct from namespaces. Match local qualified names
 before treating a dependency as external. Never strip arbitrary prefixes from `ns__Thing__c`
-or bind a foreign `ns.Controller` to a local `Controller`. Defer package visibility errors
-until the dependency graph can distinguish an undeclared dependency from missing source.
+or bind a foreign `ns.Controller` to a local `Controller`. Report package visibility separately in the message when the local graph is conclusive.
 
 Completeness must be an explicit project choice per target kind. A project file, a wildcard
 in a manifest or a successful parse of the supplied files alone proves nothing about omitted
@@ -141,6 +140,6 @@ package visibility and editor overlays remain outside this lookup.
 The [LWC Apex checks](rules.md#lwc-apex-imports) parse referenced local classes on demand.
 They share a per-scan method summary across importers. The [LWC schema checks](rules.md#lwc-schema-imports)
 resolve objects, direct fields and up to three parent relationships through local field XML.
-Package visibility remains open.
+The optional [package graph](configuration.md#package-dependencies) checks visibility at each caller.
 
 [Roadmap](roadmap.md)
