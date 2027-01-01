@@ -12,8 +12,10 @@ Single-source linting and editor buffers do not run these checks.
 The nearest project supplies local definitions across package directories. The project
 namespace can qualify a local name. A declared external namespace does not supply an
 inventory of installed components. Unknown namespaces and ambiguous definitions do not
-produce missing-target warnings. Package visibility and target-org deployment validation
-remain outside the scope of these checks.
+produce missing-target warnings. Optional [package dependency checks](configuration.md#package-dependencies)
+use the most specific owning package. Unnamed packages, duplicate identities, incomplete
+projects, org-dependent callers and unresolved dependency chains cannot establish a
+visibility violation. The check does not validate target-org deployment.
 
 The index uses source filenames for existence. It checks Apex declarations for LWC method
 imports, but does not validate Flow invocable signatures, active Flow versions, effective

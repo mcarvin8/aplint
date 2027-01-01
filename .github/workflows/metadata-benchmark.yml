@@ -11,6 +11,7 @@ on:
       - scripts/import_metadata.py
       - scripts/test_import_metadata.py
       - src/metadata.rs
+      - src/metadata/**
       - src/rules/metadata.rs
       - src/rules/metadata/**
       - tests/metadata.rs

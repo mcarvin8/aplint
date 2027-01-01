@@ -134,11 +134,11 @@ impl Checks {
         if !crate::metadata::identifier(method) || class.contains("__") {
             return None;
         }
-        let def = match (
-            index.lookup(Kind::ApexClass, class, self.method || self.exposure),
-            self.method,
-            self.exposure,
-        ) {
+        let resolution = index.lookup(Kind::ApexClass, class, self.method || self.exposure);
+        if let Some(issue) = index.package_issue(&resolution) {
+            return self.class.then_some((CLASS.0, issue));
+        }
+        let def = match (resolution, self.method, self.exposure) {
             (Resolution::Missing, _, _) if self.class => {
                 return Some((
                     CLASS.0,
@@ -190,7 +190,11 @@ impl Checks {
                 Some(base) => (format!("{object}.{base}__c"), true),
                 None => (format!("{object}.{hop}Id"), false),
             };
-            let def = match index.lookup(Kind::Field, &column, true) {
+            let resolution = index.lookup(Kind::Field, &column, true);
+            if let Some(issue) = self.field_issue(index, &resolution) {
+                return Some(issue);
+            }
+            let def = match resolution {
                 Resolution::Resolved(def) => def,
                 Resolution::Missing if custom => return self.missing_field(index, &column),
                 _ => return None,
@@ -201,16 +205,33 @@ impl Checks {
             }
         }
         let column = format!("{object}.{field}");
-        if index.resolve(Kind::Field, &column) == Resolution::Missing {
+        let resolution = index.resolve(Kind::Field, &column);
+        if resolution == Resolution::Missing {
             return self.missing_field(index, &column);
+        }
+        self.field_issue(index, &resolution)
+    }
+
+    fn field_issue(
+        &self,
+        index: &Caller,
+        result: &Resolution<'_>,
+    ) -> Option<(&'static Meta, String)> {
+        if self.kinds.contains(&Kind::Field) {
+            return index.package_issue(result).map(|issue| (FIELD.0, issue));
         }
         None
     }
 
     fn missing_object(&self, index: &Caller, object: &str) -> Option<(&'static Meta, String)> {
-        if self.kinds.contains(&Kind::Object)
-            && index.resolve(Kind::Object, object) == Resolution::Missing
-        {
+        if !self.kinds.contains(&Kind::Object) {
+            return None;
+        }
+        let result = index.resolve(Kind::Object, object);
+        if let Some(issue) = index.package_issue(&result) {
+            return Some((OBJECT.0, issue));
+        }
+        if result == Resolution::Missing {
             return Some((
                 OBJECT.0,
                 format!(
