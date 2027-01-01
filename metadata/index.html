@@ -36,12 +36,15 @@ Peak memory is measured separately for the uncached scan.</p>
 <th class="num">Peak RSS</th></tr></thead>
 <tbody id="times"></tbody></table></div>
 <h2>Reference checks</h2>
-<p>Cache hits count file entries. Metadata callers are checked again even on a hit,
-so a warm cache can take longer. Each rename must produce a missing Apex import (MD006)
+<p>Both hit counts use the first timed sample. Compare the rename column with the full
+file count above to see how many files needed a new scan.</p>
+<p>Cache hits count reused file entries. Version 0.14.0 rechecks every metadata caller.
+Later releases validate recorded lookups and reuse findings when their targets are unchanged.
+The project inventory is rebuilt even on a warm run. Each rename must produce a missing Apex import (MD006)
 and the cached findings must match a fresh scan. Restoring the class must restore the original results.</p>
 <div class="scroll"><table>
 <thead><tr><th>Project</th><th class="num">Original findings</th>
-<th class="num">Cache hits (first sample)</th><th class="num">Callers affected</th>
+<th class="num">Warm hits</th><th class="num">Hits after rename</th><th class="num">Callers affected</th>
 <th class="num">New missing imports</th></tr></thead>
 <tbody id="checks"></tbody></table></div>
 <h2>Default scans</h2>
@@ -105,7 +108,7 @@ async function render() {
       row("times", p, [m.uncached.samples[0].files, ms(m.uncached), ms(m.cached),
         ms(m.manifest), ms(m.rename), (m.uncached.peak_kib / 1024).toFixed(1) + " MiB"]);
       row("checks", p, [p.findings.length, m.cached.samples[0].cache.hits,
-        p.affected_callers, p.added_by_rule.MD006]);
+        m.rename.samples[0].cache.hits, p.affected_callers, p.added_by_rule.MD006]);
       const delta = 100 * (m.current_default.median_ms / m.reference_default.median_ms - 1);
       row("defaults", p, [ms(m.reference_default), ms(m.current_default),
         (delta > 0 ? "+" : "") + delta.toFixed(1) + "%"]);
