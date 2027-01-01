@@ -137,6 +137,13 @@ function render() {
     ["source.fixAll.aplint", "Fix all"], ["Flow cycle", "Subflow edit"],
     ["Flow cycle through dependent", "Subflow edit through caller refresh"]
   ]) row(probes, label, times(key), "ms");
+  if (project.metrics["Metadata initialize"]) {
+    for (const [key, label] of [
+      ["Metadata initialize", "Metadata project startup"],
+      ["Metadata Apex method", "Imported Apex method edit"],
+      ["Metadata Apex method through dependent", "Method edit through LWC import refresh"]
+    ]) row(probes, label, times(key), "ms");
+  }
 
   const memory = table("memory", ["Project", "Files", "Single idle", "Single open", "Project idle", "Project open"]);
   for (const key of names) {
