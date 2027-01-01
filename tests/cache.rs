@@ -547,10 +547,12 @@ fn package_visibility_cache_replays_dependency_edges() {
     .unwrap();
     fs::write(root.join("core/Service.cls"), "class Service {}").unwrap();
     let change = |dep: &str| {
-        fs::write(root.join("sfdx-project.json"),format!(r#"{{"packageDirectories":[{{"package":"UI","path":"ui","dependencies":[{{"package":"{dep}"}}]}},{{"package":"Core","path":"core"}},{{"package":"Other","path":"other"}}],"packageAliases":{{"Other":"0HoOther","Other@1":"04tOther"}}}}"#)).unwrap()
+        fs::write(root.join("sfdx-project.json"),format!(r#"{{"packageDirectories":[{{"package":"UI","path":"ui","dependencies":[{{"package":"{dep}"}}]}},{{"package":"Core","path":"core"}},{{"package":"Other","path":"other"}}],"packageAliases":{{"Core":"0HoCore","Other":"0HoOther","Other@1":"04tOther"}}}}"#)).unwrap()
     };
     change("Core");
     assert_eq!(compare(root, &[], "misses=2").trim(), "[]");
+    change("0HoCore");
+    assert_eq!(compare(root, &[], "hits=2").trim(), "[]");
     change("0HoOther");
     assert!(compare(root, &[], "misses=1").contains("package 'Core'"));
     change("04tOther");
