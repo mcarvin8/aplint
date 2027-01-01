@@ -159,21 +159,25 @@ import REGION from '@salesforce/schema/Account.Region__c';
 
 ### MD009
 
-**MissingLwcCustomObject** warns when a local `__c` object in an object or direct field
+**MissingLwcCustomObject** warns when a local `__c` object in an schema
 import is missing. Enable `complete-custom-objects = true` in `[metadata]` only when all
 local custom objects are present. In the example, a missing `Property__c` produces an
 object warning at each affected import. APLint skips the field warning for that parent.
 
 ### MD010
 
-**MissingLwcCustomField** warns when a direct import references a missing local `__c`
+**MissingLwcCustomField** warns when an import references a missing local `__c`
 field. Enable `complete-custom-fields = true` for a complete set of decomposed fields.
 This setting works independently of MD009. APLint checks `Account.Region__c` without
 requiring a local Account file. For `Property__c.Price__c`, it requires a unique local
 `Property__c.object-meta.xml` before reporting a missing field.
 
-Both checks skip relationship paths such as `Property__c.Broker__r.Email__c`, dynamic
-imports and type-only imports. Standard fields, generated field components and external
+APLint follows up to three parent relationships in a static import such as
+`Property__c.Broker__r.Email__c`. It reads `Broker__c.field-meta.xml` and checks
+`Email__c` on the single `referenceTo` object. A missing custom lookup produces
+MD010. A missing target object produces MD009. For standard relationships such as
+`Parent`, traversal requires local `ParentId` field metadata. Ambiguous targets,
+dynamic imports and type-only imports are skipped. Standard fields, generated field components and external
 package definitions do not need matching local field files.
 
 ## Aura JavaScript

@@ -84,7 +84,7 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] [Check LWC schema imports for custom objects and direct fields](rules.md#lwc-schema-imports)
 - [x] [Benchmark metadata scans and verify broken references](benchmarks.md#metadata-validation)
 - [x] Narrow metadata cache invalidation to callers of changed targets
-- [ ] Resolve relationship paths in LWC schema imports
+- [x] Resolve relationship paths in LWC schema imports
 - [ ] Check package dependency visibility across Salesforce metadata
 - [ ] Investigate which Salesforce Graph Engine dataflow checks can run natively
 
