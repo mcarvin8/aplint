@@ -42,13 +42,50 @@ enum Step {
     Exit,
 }
 
-fn invocation(n: Node, owner: &str, ctx: &Ctx) -> Option<Target> {
+// Resolve only declarations visible at this call. Locals in a sibling
+// block must not shadow a class or bind a different receiver.
+struct Scope<'a> {
+    owner: &'a str,
+    bindings: Vec<(&'a str, &'a str)>,
+}
+
+impl<'a> Scope<'a> {
+    fn bind(&mut self, decl: Node, ctx: &Ctx<'a, '_>) {
+        let Some(ty) = decl.child_by_field_name("type") else {
+            return;
+        };
+        let mut add = |n| {
+            if let Some(name) = name_of(n, ctx) {
+                self.bindings.push((name, ctx.text(ty)));
+            }
+        };
+        if decl.kind() == "local_variable_declaration" {
+            let mut c = decl.walk();
+            for var in decl.children_by_field_name("declarator", &mut c) {
+                add(var);
+            }
+        } else {
+            add(decl);
+        }
+    }
+}
+
+fn invocation(n: Node, scope: &Scope, ctx: &Ctx) -> Option<Target> {
     let method = name_of(n, ctx)?.to_ascii_lowercase();
     let receiver = n
         .child_by_field_name("object")
         .map(|obj| ctx.text(obj).to_ascii_lowercase());
+    if let Some(name) = receiver.as_deref()
+        && let Some((_, ty)) = scope.bindings.iter().rev().find(|(k, _)| eq_ci(k, name))
+    {
+        return Some(Target::Call(Key(
+            ty.to_ascii_lowercase(),
+            method,
+            args(n).len(),
+        )));
+    }
     let class = match receiver.as_deref() {
-        None | Some("this") => owner,
+        None | Some("this") => scope.owner,
         Some("database" | "system.database")
             if DATABASE_DML.contains(&method.as_str())
                 || matches!(
@@ -73,22 +110,35 @@ fn invocation(n: Node, owner: &str, ctx: &Ctx) -> Option<Target> {
     Some(Target::Call(Key(class.to_owned(), method, args(n).len())))
 }
 
-fn steps(n: Node, owner: &str, ctx: &Ctx, out: &mut Vec<Step>) {
+fn steps<'a>(n: Node, scope: &mut Scope<'a>, ctx: &Ctx<'a, '_>, out: &mut Vec<Step>) {
     let mut c = n.walk();
-    let block = |field| {
+    let mut block = |field| {
         let mut result = Vec::new();
         if let Some(child) = n.child_by_field_name(field) {
-            steps(child, owner, ctx, &mut result);
+            steps(child, scope, ctx, &mut result);
         }
         result
     };
     match n.kind() {
+        "block" => {
+            let before = scope.bindings.len();
+            for child in n.named_children(&mut c) {
+                steps(child, scope, ctx, out);
+                if matches!(out.last(), Some(Step::Exit)) {
+                    break;
+                }
+            }
+            scope.bindings.truncate(before);
+            return;
+        }
+        "local_variable_declaration" => scope.bind(n, ctx),
         "if_statement" | "ternary_expression" => {
             out.extend(block("condition"));
             out.push(Step::Choice(block("consequence"), block("alternative")));
             return;
         }
         kind if LOOPS.contains(&kind) => {
+            let before = scope.bindings.len();
             let mut repeated = Vec::new();
             for (i, child) in n.children(&mut c).enumerate() {
                 let field = n.field_name_for_child(i as u32);
@@ -97,15 +147,16 @@ fn steps(n: Node, owner: &str, ctx: &Ctx, out: &mut Vec<Step>) {
                 } else {
                     field == Some("init")
                 };
-                steps(child, owner, ctx, if once { out } else { &mut repeated });
+                steps(child, scope, ctx, if once { out } else { &mut repeated });
             }
+            scope.bindings.truncate(before);
             out.push(Step::Loop(repeated));
             return;
         }
         _ => {}
     }
     for child in n.named_children(&mut c) {
-        steps(child, owner, ctx, out);
+        steps(child, scope, ctx, out);
         if matches!(out.last(), Some(Step::Exit)) {
             return;
         }
@@ -114,7 +165,7 @@ fn steps(n: Node, owner: &str, ctx: &Ctx, out: &mut Vec<Step>) {
         "query_expression" => Target::Direct(Effect::Database, "query"),
         "dml_expression" => Target::Direct(Effect::Database, "DML"),
         "method_invocation" => {
-            let Some(t) = invocation(n, owner, ctx) else {
+            let Some(t) = invocation(n, scope, ctx) else {
                 return;
             };
             t
@@ -172,7 +223,17 @@ impl Calls {
                 (key(owner, method, ctx), method.child_by_field_name("body"))
             {
                 let mut result = Vec::new();
-                steps(b, owner, ctx, &mut result);
+                let mut scope = Scope {
+                    owner,
+                    bindings: Vec::new(),
+                };
+                if let Some(params) = method.child_by_field_name("parameters") {
+                    let mut cursor = params.walk();
+                    for param in params.named_children(&mut cursor) {
+                        scope.bind(param, ctx);
+                    }
+                }
+                steps(b, &mut scope, ctx, &mut result);
                 self.insert(k, Some(result));
             }
         }

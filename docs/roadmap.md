@@ -89,6 +89,7 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] Refresh [metadata diagnostics in LSP project mode](lsp.md#analysis-scope) across open documents
 - [x] [Audit native Salesforce Graph Engine feasibility](graph-engine-audit.md)
 - [x] Prototype [Apex type hierarchy and cross-method performance checks](rules.md#apex-graph-preview)
-- [ ] Compare Graph Engine controls and pinned projects before expanding into nullability or security
+- [x] Compare [Graph Engine controls and pinned project samples](graph-validation.md)
+- [ ] Model entry points and cached operations before expanding into nullability or security
 
 [Back to the documentation index](../README.md#documentation)

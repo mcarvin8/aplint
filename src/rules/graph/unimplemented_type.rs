@@ -19,7 +19,6 @@ impl Rule for UnimplementedType {
             return;
         };
         if node.has_error()
-            || ancestors(node).any(|p| TYPE_DECLS.contains(&p.kind()))
             || has_modifier(node, "global", ctx)
             || is_test_class(node, ctx)
             || (node.kind() == "class_declaration" && !has_modifier(node, "abstract", ctx))
@@ -29,8 +28,10 @@ impl Rule for UnimplementedType {
         let Some(id) = node.child_by_field_name("name") else {
             return;
         };
+        let Some(key) = qualified(node, ctx) else {
+            return;
+        };
         let name = ctx.text(id);
-        let key = name.to_ascii_lowercase();
         if graph.declarations.get(&key) == Some(&true) && !graph.extended.contains(&key) {
             ctx.report(id,format!("No implementation or extension of '{name}' was found in the indexed Apex sources."));
         }

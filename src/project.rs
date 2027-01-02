@@ -791,7 +791,7 @@ impl Project {
     // Follow implements and extends edges only after all packages are indexed.
     pub fn finish(&mut self) {
         if let Some(graph) = &mut self.graph {
-            graph.finish(&self.parents);
+            graph.finish();
         }
         let mut pending: Vec<_> = self.risky.drain().collect();
         let mut seen = HashSet::new();

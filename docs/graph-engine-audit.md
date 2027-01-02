@@ -3,8 +3,7 @@
 **Implementation update**
 
 The [native preview](rules.md#apex-graph-preview) implements GE001 through GE003.
-The source audit below predates the prototype. Runtime comparisons and the remaining
-rules are still open.
+The source audit below predates the prototype. See the [runtime validation](graph-validation.md) for initial comparisons and gaps.
 
 **Recommendation**
 

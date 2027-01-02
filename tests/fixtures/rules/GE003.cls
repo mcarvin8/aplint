@@ -13,6 +13,7 @@ class Describes {
         Schema.getGlobalDescribe();
         this.lookup(); // expect: GE003
     }
+    void cheap(){Schema.getGlobalDescribe();Schema.describeDataCategoryGroups(null);}
     void unrelated(){Schema.sObjectType.Account.getDescribe();lookup();}
     void early(Boolean flag){
         if(flag){lookup();throw new IllegalArgumentException();}else{return;}
