@@ -26,6 +26,10 @@ fn codes_are_unique_and_match_category() {
         let m = r.meta();
         let digit = match m.category {
             rules::Category::AppExchange => '0',
+            rules::Category::Graph => {
+                assert!(m.code.starts_with("GE"));
+                '0'
+            }
             rules::Category::Metadata => {
                 assert!(m.code.starts_with("MD"));
                 '0'
@@ -58,7 +62,10 @@ fn codes_are_unique_and_match_category() {
             "{} is in the wrong range",
             m.code
         );
-        if m.category == rules::Category::AppExchange {
+        if matches!(
+            m.category,
+            rules::Category::AppExchange | rules::Category::Graph
+        ) {
             assert!(m.is_apex() && !m.kinds.is_empty());
             assert_eq!(m.pmd_ref(), None);
         } else if !m.is_apex() {

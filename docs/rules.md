@@ -29,6 +29,58 @@ Flow rules check `.flow-meta.xml` files (and `.flow` files in Metadata API forma
 
 Use `aplint rules --select flow --format json` to inspect aliases. See [Flow compatibility](compatibility.md#flow-rules) for subflow analysis and known differences.
 
+## Apex graph preview
+
+```sh
+aplint check . --select graph
+aplint check . --select GE002,GE003 --manifest package.xml
+```
+
+These experimental checks run in Rust. Default scans skip them. Select `graph`, a rule
+name or code, or explicitly select `ALL`. PMD ruleset export excludes these checks.
+For the Rust API, call `Linter::set_apex` with all sources before linting, or use `Workspace`.
+A manifest limits reports while the index includes other declared package directories.
+Outside a Salesforce project, provide all relevant files together.
+
+### GE001
+
+**UnimplementedType** (info) reports a non-global top-level interface or abstract class
+when the index contains no implementation or extension. A subclass counts even when
+abstract. Duplicate type names are skipped. Missing declared package directories cause
+an error with GE001 enabled. Exclusions and external packages can hide implementations.
+
+### GE002
+
+**AvoidDatabaseOperationInLoop** (error) reports DML, inline queries and common
+`Database` query and write methods reached inside loops, including through helpers.
+The iterable in `for (Account a : [SELECT Id FROM Account])` runs once. For example,
+if a loop calls `Helper.save(a)` which performs an update, the finding points at
+`Helper.save(a)` and includes a trace such as `service.run:4 -> helper.save:8 -> DML`.
+Collect records and update the collection once after the loop.
+
+### GE003
+
+**AvoidMultipleMassSchemaLookups** (error) reports a repeated `Schema.getGlobalDescribe`
+or `Schema.describeSObjects` on a possible path, including a lookup inside a loop.
+Cache the first result. Separate arms of an `if/else` each doing one lookup are safe.
+A returning or throwing branch does not carry its lookup into the next statement.
+
+### Resolution limits
+
+GE002 and GE003 start at each indexed non-test method in a top-level class. They
+follow unqualified, `this` and class-name calls by case-insensitive owner, name and
+argument count. Same-arity overloads and duplicate owners are skipped. A recursive
+call cycle terminates because each method keeps one shortest witness per operation kind.
+The trace uses method names and one-based lines. A helper's own repeated lookups
+are reported there. Callers see one representative lookup per invocation.
+
+This preview does not model runtime dispatch, receiver types, constructors, trigger
+bodies, external code or Salesforce entry points. A variable named like a class can
+be mistaken for that class. Loop bodies may repeat. Conditions are not evaluated,
+and complex control flow such as switch and exception handling can produce inaccurate
+paths. A clean scan cannot establish full coverage. Direct findings may overlap AL501
+and AL505. [Comparison with Salesforce Graph Engine](graph-engine-audit.md) is pending.
+
 ## Salesforce metadata
 
 Permission set, profile, Flow and LWC reference checks require an explicit inventory declaration for each type.

@@ -28,6 +28,7 @@ mod design;
 mod documentation;
 mod errorprone;
 pub(crate) mod flow;
+pub(crate) mod graph;
 mod javascript;
 pub(crate) mod lwc;
 pub(crate) mod metadata;
@@ -61,10 +62,11 @@ pub enum Category {
     Locker,
     AppExchange,
     Metadata,
+    Graph,
 }
 
 impl Category {
-    pub const ALL: [Category; 14] = [
+    pub const ALL: [Category; 15] = [
         Category::BestPractices,
         Category::CodeStyle,
         Category::Design,
@@ -79,6 +81,7 @@ impl Category {
         Category::Locker,
         Category::AppExchange,
         Category::Metadata,
+        Category::Graph,
     ];
 
     /// The category's name: PMD's (also its ruleset file name), or `flow`.
@@ -98,6 +101,7 @@ impl Category {
             Category::Locker => "locker",
             Category::AppExchange => "appexchange",
             Category::Metadata => "metadata",
+            Category::Graph => "graph",
         }
     }
 }
@@ -146,7 +150,7 @@ impl Meta {
     /// The PMD rule reference, usable in a PMD ruleset XML file (Apex rules
     /// only).
     pub fn pmd_ref(&self) -> Option<String> {
-        (self.is_apex() && self.category != Category::AppExchange)
+        (self.is_apex() && !matches!(self.category, Category::AppExchange | Category::Graph))
             .then(|| format!("category/apex/{}.xml/{}", self.category, self.name))
     }
 
@@ -170,7 +174,11 @@ impl Meta {
             )
         } else if matches!(
             self.category,
-            Category::Metadata | Category::Lwc | Category::Aura | Category::Locker
+            Category::Graph
+                | Category::Metadata
+                | Category::Lwc
+                | Category::Aura
+                | Category::Locker
         ) {
             format!(
                 "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#{}",
@@ -291,6 +299,7 @@ pub fn all() -> Vec<&'static dyn Rule> {
     v.extend(lwc::rules());
     v.extend(aura::rules());
     v.extend(metadata::rules());
+    v.extend(graph::rules());
     v.sort_by_key(|r| r.meta().code);
     v
 }

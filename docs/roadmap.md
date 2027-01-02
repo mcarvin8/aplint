@@ -88,7 +88,7 @@ See the [LWC and Aura audit](lwc-audit.md) for proposed rules and implementation
 - [x] Check package dependency visibility across Salesforce metadata
 - [x] Refresh [metadata diagnostics in LSP project mode](lsp.md#analysis-scope) across open documents
 - [x] [Audit native Salesforce Graph Engine feasibility](graph-engine-audit.md)
-- [ ] Prototype Apex type hierarchy and cross-method performance checks
+- [x] Prototype [Apex type hierarchy and cross-method performance checks](rules.md#apex-graph-preview)
 - [ ] Compare Graph Engine controls and pinned projects before expanding into nullability or security
 
 [Back to the documentation index](../README.md#documentation)

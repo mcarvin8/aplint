@@ -1,5 +1,11 @@
 # Salesforce Graph Engine feasibility audit
 
+**Implementation update**
+
+The [native preview](rules.md#apex-graph-preview) implements GE001 through GE003.
+The source audit below predates the prototype. Runtime comparisons and the remaining
+rules are still open.
+
 **Recommendation**
 
 Prototype native Apex analysis for three performance rules. Start with

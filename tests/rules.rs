@@ -110,6 +110,9 @@ fn rule_fixtures() {
                 .push("c/legacy".into());
         }
         let mut linter = Linter::with_options(vec![*rule], options);
+        if rule.meta().category == rules::Category::Graph {
+            linter.set_apex([src.as_str()]);
+        }
         if linter.needs_all_flows() {
             linter.set_flows(&flows);
         }

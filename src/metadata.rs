@@ -19,7 +19,7 @@ pub(crate) struct Project {
     pub paths: Vec<PathBuf>,
     pub namespace: Option<String>,
     pub dependencies: HashSet<String>,
-    incomplete: bool,
+    pub(crate) incomplete: bool,
 }
 
 impl Project {

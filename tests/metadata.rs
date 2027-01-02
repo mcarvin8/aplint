@@ -1040,7 +1040,16 @@ fn inactive_metadata_notice_is_specific_to_an_entirely_disabled_selection() {
         ),
     ] {
         let report = workspace(root, settings).lint(&[root]).unwrap();
-        assert_eq!(report.warnings.len(), usize::from(warn), "{settings}");
+        if settings == "select=['ALL']" {
+            assert_eq!(report.warnings.len(), 1);
+            assert!(report.warnings[0].contains("Graph preview"));
+        }
+        let metadata_notices = report
+            .warnings
+            .iter()
+            .filter(|w| w.contains("[metadata]"))
+            .count();
+        assert_eq!(metadata_notices, usize::from(warn), "{settings}");
         if warn {
             assert!(report.warnings[0].contains("[metadata]"));
         }

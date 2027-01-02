@@ -171,9 +171,10 @@ impl<'r> Linter<'r> {
 
     /// Whether a selected rule uses cross-file Apex references.
     pub fn needs_all_apex(&self) -> bool {
-        self.rules
-            .iter()
-            .any(|r| matches!(r.meta().code, "AL310" | "AL417"))
+        self.rules.iter().any(|r| {
+            matches!(r.meta().code, "AL310" | "AL417")
+                || r.meta().category == rules::Category::Graph
+        })
     }
 
     /// Index all Apex sources, including files omitted from diagnostic output.
@@ -216,12 +217,24 @@ impl<'r> Linter<'r> {
         let maps = self.rules.iter().any(|r| r.meta().code == "AL417");
         let ctx = Ctx::new(&file.src, "", &self.options);
         let root = file.tree.root_node();
-        if maps && !methods {
-            index.hierarchy(root, &ctx);
+        let graph = self
+            .rules
+            .iter()
+            .any(|r| r.meta().category == rules::Category::Graph);
+        if graph {
+            index.graph.get_or_insert_with(Default::default).record(
+                root,
+                &ctx,
+                self.rules
+                    .iter()
+                    .any(|r| matches!(r.meta().code, "GE002" | "GE003")),
+            );
         }
         if methods {
             let mut refs = project::References::default();
             visit(root, &mut |n| refs.record(n, &ctx, index));
+        } else if maps || graph {
+            index.hierarchy(root, &ctx);
         }
     }
 
