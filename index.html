@@ -145,6 +145,10 @@ npx aplint check force-app</code></pre>
       <p>Code Analyzer's Flow Scanner rules by the same names, including its dataflow rules for user data and
         record updates, followed across subflows. Lightning Flow Scanner rule names select the matching
         rule.</p></div>
+    <div class="feature" id="graph-feature" hidden><h3>Apex graph preview</h3>
+      <p>Follow helper calls to database operations in loops and repeated schema lookups.
+        Find types without implementations. Run <code>aplint check . --select graph</code>
+        to enable the <a href="rules/#graph">graph checks</a>.</p></div>
     <div class="feature" id="metadata-feature" hidden><h3>Salesforce metadata</h3>
       <p>Catch broken references in permission sets, Flows and LWC imports.
         Enable the <a href="rules/#metadata"><span id="metadata-count"></span> metadata rules</a>
@@ -305,6 +309,7 @@ steps:
   document.getElementById("version").textContent = `Latest release: v${r.aplint}`;
   document.getElementById("regex-feature").hidden = !r.regex_rules;
   document.getElementById("lwc-feature").hidden = !r.lwc_rules;
+  document.getElementById("graph-feature").hidden = !r.graph_rules;
   document.getElementById("metadata-feature").hidden = !r.metadata_rules;
   document.getElementById("metadata-count").textContent = r.metadata_rules || "";
   document.getElementById("aura-feature").hidden = !r.aura_rules;
@@ -344,7 +349,7 @@ steps:
     a.querySelector(".label").textContent = label; a.querySelector(".value").textContent = value;
     const t = document.createElement("div"); t.className = "tile"; t.append(a); box.append(t);
   }
-  const groups = [r.apex_rules, r.flow_rules, r.regex_rules, r.appexchange_rules, r.lwc_rules, r.aura_rules, r.metadata_rules].filter(Boolean);
+  const groups = [r.apex_rules, r.flow_rules, r.regex_rules, r.appexchange_rules, r.lwc_rules, r.aura_rules, r.metadata_rules, r.graph_rules].filter(Boolean);
   const total = groups.reduce((sum, count) => sum + count, 0);
   document.getElementById("stats-note").textContent =
     `${total} rules across ${groups.length} groups. ` +

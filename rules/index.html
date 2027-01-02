@@ -52,13 +52,13 @@
 "use strict";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const CATS = {bestpractices: "Best practices", codestyle: "Code style", design: "Design", documentation: "Documentation",
-              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex", appexchange: "AppExchange", lwc: "LWC", aura: "Aura", metadata: "Metadata", locker: "Lightning Locker"};
+              errorprone: "Error prone", performance: "Performance", security: "Security", flow: "Flow", regex: "Regex", appexchange: "AppExchange", lwc: "LWC", aura: "Aura", metadata: "Metadata", graph: "Apex graph", locker: "Lightning Locker"};
 const SEV = {error: "#dc3c3d", warning: "#fbb315", info: "#9c9c9c"};
 const REGEX_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-regex.html";
 const FLOW_DOC = "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-flow.html";
 const doc = r => r.category === "appexchange"
   ? "https://developer.salesforce.com/docs/platform/salesforce-code-analyzer/guide/rules-pmd-appexchange.html#" + r.name.toLowerCase()
-  : ["lwc", "aura", "locker", "metadata"].includes(r.category) ? "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#" + r.code.toLowerCase()
+  : ["lwc", "aura", "locker", "metadata", "graph"].includes(r.category) ? "https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#" + r.code.toLowerCase()
   : r.category === "flow" ? FLOW_DOC : r.category === "regex" ? REGEX_DOC
   : `https://docs.pmd-code.org/latest/pmd_rules_apex_${r.category}.html#${r.name.toLowerCase()}`;
 
@@ -86,12 +86,13 @@ const doc = r => r.category === "appexchange"
     toggle.setAttribute("aria-pressed", String(onlyFixable));
     render();
   };
-  const isApex = r => !["flow", "regex", "appexchange", "lwc", "aura", "locker", "metadata"].includes(r.category);
+  const isApex = r => !["flow", "regex", "appexchange", "lwc", "aura", "locker", "metadata", "graph"].includes(r.category);
   const apex = rules.filter(isApex).length;
   const flowCount = rules.filter(r => r.category === "flow").length;
   const axCount = rules.filter(r => r.category === "appexchange").length;
   const regexCount = rules.filter(r => r.category === "regex").length;
   const isAura = r => ["aura", "locker"].includes(r.category);
+  const graphCount = rules.filter(r => r.category === "graph").length;
   const metadataCount = rules.filter(r => r.category === "metadata").length;
   const auraCount = rules.filter(isAura).length;
   const languages = latest?.lwc_ts_speedup ? "JavaScript and TypeScript" : "JavaScript";
@@ -100,6 +101,7 @@ const doc = r => r.category === "appexchange"
     `aplint ${data.aplint} includes ${rules.length} rules. ${apex} cover PMD Apex and ${flowCount} cover Flow.` +
     (axCount ? " Salesforce AppExchange adds " + axCount + " Apex rules." : "") +
     (regexCount ? ` Code Analyzer contributes ${regexCount} built-in Regex rules.` : "") +
+    (graphCount ? ` ${graphCount} analyze Apex types and helper calls when enabled.` : "") +
     (metadataCount ? ` ${metadataCount} check metadata references when enabled.` : "") +
     (auraCount ? ` ${auraCount} check Aura JavaScript, including optional Locker checks.` : "") +
     (lwcCount ? ` Another ${lwcCount} check LWC ${languages}.` : "");
@@ -142,6 +144,7 @@ const doc = r => r.category === "appexchange"
       [r.code, r.name, r.description, r.category, ...r.aliases].some(s => s.toLowerCase().includes(needle)));
     const a = rules.filter(r => isApex(r) && hit(r));
     const f = rules.filter(r => r.category === "flow" && hit(r));
+    const graph = rules.filter(r => r.category === "graph" && hit(r));
     const metadata = rules.filter(r => r.category === "metadata" && hit(r));
     const aura = rules.filter(r => isAura(r) && hit(r));
     const lwc = rules.filter(r => r.category === "lwc" && hit(r));
@@ -154,6 +157,12 @@ const doc = r => r.category === "appexchange"
          <p class="muted">Run <code>aplint check force-app --select appexchange</code> to check only the Salesforce AppExchange rules.</p>
          ${table(ax, "AppExchange PMD")}` : "") +
       (cat === "all" || cat === "flow" ? `<h2 id="flow">Flow (Code Analyzer) <span class="muted">${f.length}</span></h2>${table(f, "Flow Scanner")}` : "") +
+      (graphCount && (cat === "all" || cat === "graph") ?
+        `<h2 id="graph">Apex graph preview <span class="muted">${graph.length}</span></h2>
+         <p>Run <code>aplint check . --select graph</code>. See
+         <a href="https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#apex-graph-preview">resolution limits</a>.
+         Salesforce Graph Engine parity has not been measured.</p>
+         ${table(graph, null)}` : "") +
       (metadataCount && (cat === "all" || cat === "metadata") ?
         `<h2 id="metadata">Salesforce metadata <span class="muted">${metadata.length}</span></h2>
          <p>Enable checks for complete metadata types in <code>aplint.toml</code>.
@@ -183,6 +192,7 @@ const doc = r => r.category === "appexchange"
   if (location.hash === "#aura") document.getElementById("aura")?.scrollIntoView();
   if (location.hash === "#locker") cats.querySelector('[data-cat="locker"]')?.click();
   if (location.hash === "#lwc") cats.querySelector('[data-cat="lwc"]')?.click();
+  if (location.hash === "#graph") cats.querySelector('[data-cat="graph"]')?.click();
   if (location.hash === "#metadata") cats.querySelector('[data-cat="metadata"]')?.click();
   if (location.hash === "#regex") cats.querySelector('[data-cat="regex"]')?.click();
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
