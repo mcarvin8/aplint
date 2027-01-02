@@ -233,7 +233,7 @@ impl<'r> Linter<'r> {
         if methods {
             let mut refs = project::References::default();
             visit(root, &mut |n| refs.record(n, &ctx, index));
-        } else if maps || graph {
+        } else if maps {
             index.hierarchy(root, &ctx);
         }
     }

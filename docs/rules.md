@@ -44,9 +44,10 @@ Outside a Salesforce project, provide all relevant files together.
 
 ### GE001
 
-**UnimplementedType** (info) reports a non-global top-level interface or abstract class
+**UnimplementedType** (info) reports a non-global interface or abstract class
 when the index contains no implementation or extension. A subclass counts even when
-abstract. Duplicate type names are skipped. Missing declared package directories cause
+abstract. Nested types use the enclosing class name. For example, implementing
+`Sender.Handler` leaves `Receiver.Handler` independent. Duplicate qualified names are skipped. Missing declared package directories cause
 an error with GE001 enabled. Exclusions and external packages can hide implementations.
 
 ### GE002
@@ -68,18 +69,17 @@ A returning or throwing branch does not carry its lookup into the next statement
 ### Resolution limits
 
 GE002 and GE003 start at each indexed non-test method in a top-level class. They
-follow unqualified, `this` and class-name calls by case-insensitive owner, name and
-argument count. Same-arity overloads and duplicate owners are skipped. A recursive
+follow unqualified, `this` and class-name calls, plus simple receivers declared as
+parameters or local variables. Matching uses case-insensitive owner, name and argument count. Same-arity overloads and duplicate owners are skipped. A recursive
 call cycle terminates because each method keeps one shortest witness per operation kind.
 The trace uses method names and one-based lines. A helper's own repeated lookups
 are reported there. Callers see one representative lookup per invocation.
 
-This preview does not model runtime dispatch, receiver types, constructors, trigger
-bodies, external code or Salesforce entry points. A variable named like a class can
-be mistaken for that class. Loop bodies may repeat. Conditions are not evaluated,
+This preview does not model runtime dispatch, inferred types, constructors, trigger
+bodies, external code or Salesforce entry points. Fields and chained calls can remain unresolved. Loop bodies may repeat. Conditions are not evaluated,
 and complex control flow such as switch and exception handling can produce inaccurate
 paths. A clean scan cannot establish full coverage. Direct findings may overlap AL501
-and AL505. [Comparison with Salesforce Graph Engine](graph-engine-audit.md) is pending.
+and AL505. See the [Salesforce Graph Engine control results](graph-validation.md).
 
 ## Salesforce metadata
 
