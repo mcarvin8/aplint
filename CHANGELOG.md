@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0](https://github.com/mcarvin8/aplint/compare/v0.14.1...v0.15.0) - 2027-01-02
+
+### ⛰️ Features
+
+
+- Prototype opt-in Apex graph checks across project files ([#159](https://github.com/mcarvin8/aplint/pull/159)) - ([4626471](https://github.com/mcarvin8/aplint/commit/4626471694653bd276768dca78b11876fb9ede0e))
+
+
 ## [0.14.1](https://github.com/mcarvin8/aplint/compare/v0.14.0...v0.14.1) - 2027-01-01
 
 ### ⛰️ Features
