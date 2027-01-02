@@ -240,12 +240,12 @@ def aura_report(path, version, rules):
 
 def rule_counts(rules):
     """Count built-ins from the release catalog, independent of benchmark findings."""
-    counts = dict(apex_rules=0, flow_rules=0, regex_rules=0, appexchange_rules=0, lwc_rules=0, aura_rules=0, metadata_rules=0)
+    counts = dict(apex_rules=0, flow_rules=0, regex_rules=0, appexchange_rules=0, lwc_rules=0, aura_rules=0, metadata_rules=0, graph_rules=0)
     for rule in rules:
         category = rule['category']
         if category == 'locker':
             category = 'aura'
-        key = category + '_rules' if category in ('flow', 'regex', 'appexchange', 'lwc', 'aura', 'metadata') else 'apex_rules'
+        key = category + '_rules' if category in ('flow', 'regex', 'appexchange', 'lwc', 'aura', 'metadata', 'graph') else 'apex_rules'
         counts[key] += 1
     return counts
 
