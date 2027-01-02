@@ -391,7 +391,10 @@ impl Config {
             .into_iter()
             .filter(|r| {
                 if select.is_empty() {
-                    r.meta().category != rules::Category::Locker
+                    !matches!(
+                        r.meta().category,
+                        rules::Category::Locker | rules::Category::Graph
+                    )
                 } else {
                     select.iter().any(|s| rules::matches(r.meta(), s))
                 }

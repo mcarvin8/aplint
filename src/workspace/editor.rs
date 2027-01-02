@@ -85,7 +85,7 @@ impl Workspace {
         if needs_apex && root.join("sfdx-project.json").is_file() {
             roots.insert(root.clone());
         }
-        let mut schema = packages(BTreeSet::new(), roots, &self.config)?;
+        let mut schema = packages(BTreeSet::new(), roots, self)?;
         let standalone = needs_apex && schema.package_paths.is_empty();
         let mut flows = HashMap::new();
         if standalone || needs_flows {

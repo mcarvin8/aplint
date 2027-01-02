@@ -143,9 +143,17 @@ Use `--diff` to preview changes to test methods, local declarations, braces, ann
 | [LWC JavaScript and TypeScript](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#lwc-javascript-and-typescript) | 48 | `lwc` |
 | Regex | 6 | `regex` |
 | [Salesforce metadata (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#salesforce-metadata) | 10 | `metadata` |
-| **Total** | **168** | `ALL` |
+| [Apex graph preview (opt-in)](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#apex-graph-preview) | 3 | `graph` |
+| **Total** | **171** | `ALL` |
 
 Search the [interactive rule catalog](https://mcarvin8.github.io/aplint/rules/) for default severities and per-rule agreement. Run `aplint rules --isolated --format json` for the full catalog, including opt-in rules.
+
+### Apex graph preview
+
+Run `aplint check . --select graph` to find unimplemented types, database operations
+inside loops and repeated mass schema lookups across Apex helper calls. See the
+[resolution limits](https://github.com/mcarvin8/aplint/blob/main/docs/rules.md#apex-graph-preview)
+before using these findings in CI.
 
 ### Salesforce metadata validation
 

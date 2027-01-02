@@ -560,3 +560,81 @@ fn package_visibility_cache_replays_dependency_edges() {
     change("Core");
     assert_eq!(compare(root, &[], "misses=1").trim(), "[]");
 }
+
+#[test]
+fn graph_follows_helpers_and_subtypes_outside_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir(root.join("app")).unwrap();
+    fs::create_dir(root.join("lib")).unwrap();
+    let project = root.join("sfdx-project.json");
+    fs::write(
+        &project,
+        r#"{"packageDirectories":[{"path":"app"},{"path":"lib"}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("package.xml"),
+        "<Package><types><members>Service</members><name>ApexClass</name></types></Package>",
+    )
+    .unwrap();
+    fs::write(
+        root.join("app/Service.cls"),
+        "public abstract class Service { void run(){while(true){Helper.save();}} }",
+    )
+    .unwrap();
+    let helper = root.join("lib/Helper.cls");
+    fs::write(&helper, "class Helper { static void save(){} }").unwrap();
+    let args = ["--select", "graph", "--manifest", "package.xml"];
+    let cold = compare(root, &args, "misses=1");
+    assert!(cold.contains("GE001") && !cold.contains("GE002"));
+    assert_eq!(cold, compare(root, &args, "hits=1"));
+    fs::write(&helper,"class Helper extends SERVICE { static void save(){inner();} static void inner(){insert new Account();Schema.getGlobalDescribe();} }").unwrap();
+    let changed = compare(root, &args, "partial=1");
+    assert!(
+        !changed.contains("GE001") && changed.contains("GE002") && changed.contains("GE003"),
+        "{changed}"
+    );
+    assert!(changed.contains("service.run:1 -> helper.save:1 -> helper.inner:1 -> DML"));
+    fs::remove_file(helper).unwrap();
+    assert_eq!(cold, compare(root, &args, "partial=1"));
+}
+
+#[test]
+fn graph_requires_explicit_selection_and_complete_package_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(root.join("Service.cls"), "interface Service {}").unwrap();
+    let default = check(root, &[]);
+    assert!(!String::from_utf8(default.stdout).unwrap().contains("GE001"));
+    assert!(
+        !String::from_utf8(default.stderr)
+            .unwrap()
+            .contains("Graph preview")
+    );
+    let all = check(root, &["--select", "ALL"]);
+    assert!(String::from_utf8(all.stdout).unwrap().contains("GE001"));
+    assert!(
+        String::from_utf8(all.stderr)
+            .unwrap()
+            .contains("Graph preview")
+    );
+    fs::write(
+        root.join("sfdx-project.json"),
+        r#"{"packageDirectories":[{"path":"."},{"path":"missing"}]}"#,
+    )
+    .unwrap();
+    for args in [
+        &["--select", "GE001"][..],
+        &["--select", "graph", "--cache"],
+    ] {
+        let result = check(root, args);
+        assert!(
+            String::from_utf8(result.stderr)
+                .unwrap()
+                .contains("requires all package directories")
+        );
+    }
+    let local = check(root, &["--select", "GE002"]);
+    assert!(local.status.success());
+}

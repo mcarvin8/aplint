@@ -325,7 +325,7 @@ impl Workspace {
         }
         let apex = linter
             .needs_all_apex()
-            .then(|| apex_sources(&files, &self.config))
+            .then(|| apex_sources(&files, self))
             .transpose()?;
         // Keep the full dependency set, but skip reading unrelated text files
         // outside the requested manifest.
@@ -459,7 +459,7 @@ impl Workspace {
 }
 
 fn cross_apex(code: &str) -> bool {
-    matches!(code, "AL310" | "AL417")
+    matches!(code, "AL310" | "AL417" | "GE001" | "GE002" | "GE003")
 }
 
 #[cfg(test)]

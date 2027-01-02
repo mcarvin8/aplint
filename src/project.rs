@@ -49,6 +49,7 @@ struct Chain {
 
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct Project {
+    pub graph: Option<Box<crate::rules::graph::Graph>>,
     pub standalone: bool,
     pub calls: Calls,
     pub tests: Calls,
@@ -438,6 +439,11 @@ impl Project {
         }
     }
     pub fn merge(mut self, other: Self) -> Self {
+        if let Some(graph) = other.graph {
+            self.graph
+                .get_or_insert_with(Default::default)
+                .merge(*graph);
+        }
         for (class, calls) in other.calls {
             self.calls.entry(class).or_default().extend(calls);
         }
@@ -784,6 +790,9 @@ impl Project {
 
     // Follow implements and extends edges only after all packages are indexed.
     pub fn finish(&mut self) {
+        if let Some(graph) = &mut self.graph {
+            graph.finish(&self.parents);
+        }
         let mut pending: Vec<_> = self.risky.drain().collect();
         let mut seen = HashSet::new();
         while let Some(name) = pending.pop() {

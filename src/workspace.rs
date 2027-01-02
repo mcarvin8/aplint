@@ -189,6 +189,13 @@ impl Workspace {
     }
 
     fn scope(&self, files: &mut Vec<PathBuf>, warnings: &mut Vec<String>) {
+        if self
+            .rules
+            .iter()
+            .any(|r| r.meta().category == crate::rules::Category::Graph)
+        {
+            warnings.push("Graph preview checks indexed Apex only. Missing sources, ambiguous methods and unresolved dispatch can affect results.".to_owned());
+        }
         if self.inactive_metadata && self.custom_rules().is_empty() {
             warnings.push("no metadata checks enabled. Set the corresponding complete-* options in [metadata] in aplint.toml only for complete local inventories".to_owned());
         }
@@ -226,7 +233,7 @@ impl Workspace {
             files.retain(|p| !snapshot.is_snapshot(p));
         }
         let parsed = if linter.needs_all_apex() {
-            prepare_apex(&mut linter, apex_sources(&files, config)?, |p| {
+            prepare_apex(&mut linter, apex_sources(&files, self)?, |p| {
                 std::fs::read_to_string(p).ok()
             })?
         } else {
@@ -444,7 +451,7 @@ struct ApexSources {
 }
 
 // Keep diagnostic paths separate from the Salesforce package index.
-fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
+fn apex_sources(files: &[PathBuf], workspace: &Workspace) -> Result<ApexSources> {
     let apex: BTreeSet<_> = files
         .iter()
         .filter(|p| crate::is_apex_path(p))
@@ -452,19 +459,26 @@ fn apex_sources(files: &[PathBuf], config: &Config) -> Result<ApexSources> {
         .collect();
     let dirs: BTreeSet<_> = apex.iter().filter_map(|p| p.parent()).collect();
     let roots: BTreeSet<_> = dirs.iter().filter_map(|p| project_root(p)).collect();
-    packages(apex, roots, config)
+    packages(apex, roots, workspace)
 }
 
 fn packages(
     mut apex: BTreeSet<PathBuf>,
     roots: BTreeSet<PathBuf>,
-    config: &Config,
+    workspace: &Workspace,
 ) -> Result<ApexSources> {
+    let config = &workspace.config;
     let mut objects = HashSet::new();
     let mut dependencies = HashSet::new();
     let mut package_paths = Vec::new();
     for root in roots {
         let project = Project::read(&root)?;
+        if project.incomplete && workspace.rules.iter().any(|r| r.meta().code == "GE001") {
+            anyhow::bail!(
+                "GE001 requires all package directories in {} to be available",
+                root.display()
+            );
+        }
         dependencies.extend(project.dependencies);
         let paths = project.paths;
         if paths.is_empty() {
@@ -531,8 +545,11 @@ mod tests {
         .unwrap();
 
         // Only the project's own inputs are restricted to its declared packages.
-        let index =
-            apex_sources(&[standalone.clone(), outside_package], &Config::new(&dir)).unwrap();
+        let index = apex_sources(
+            &[standalone.clone(), outside_package],
+            &super::Workspace::new(Config::new(&dir)).unwrap(),
+        )
+        .unwrap();
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(index.sources, BTreeSet::from([standalone, service]));
         assert_eq!(
